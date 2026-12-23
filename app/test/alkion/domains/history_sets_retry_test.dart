@@ -13,11 +13,13 @@ import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/widgets/ruler_picker.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/finished_catalog_workout.dart';
 import '../../support/icon_finders.dart';
+import '../../support/pump_until.dart';
 import '../../support/screen_harness.dart';
 import '../../support/sheet_motion_expect.dart';
 
@@ -129,6 +131,41 @@ Future<String> _open(
   return bench;
 }
 
+/// Taps [target] once it takes a tap, then waits until [arrives] is built.
+Future<void> _tapUntilFound(
+  WidgetTester tester,
+  Finder target,
+  Finder arrives,
+) async {
+  await tapWhenReady(tester, target);
+  await pumpUntil(
+    tester,
+    () => arrives.evaluate().isNotEmpty,
+    reason: 'to find $arrives after tapping $target',
+  );
+}
+
+/// Taps [target] once it takes a tap, then waits until [leaves] is gone.
+Future<void> _tapUntilGone(
+  WidgetTester tester,
+  Finder target,
+  Finder leaves,
+) async {
+  await tapWhenReady(tester, target);
+  await pumpUntilGone(
+    tester,
+    leaves,
+    reason: 'to lose $leaves after tapping $target',
+  );
+}
+
+/// Waits until the owed editors are exactly [keys].
+Future<void> _untilUnsaved(WidgetTester tester, List<String> keys) => pumpUntil(
+  tester,
+  () => listEquals(UnsavedEditors.instance.unsaved(), keys),
+  reason: 'the unsaved editors to be $keys',
+);
+
 void main() {
   setUp(UnsavedEditors.instance.resetForTesting);
   tearDown(UnsavedEditors.instance.resetForTesting);
@@ -183,9 +220,23 @@ void main() {
         ),
       ),
     );
-    await settleReal(tester, ticks: 3);
-    await tester.tap(findGlyph(AlkionGlyph.chevronRight).first);
-    await settleReal(tester, ticks: 5);
+    final chevron = findGlyph(AlkionGlyph.chevronRight).first;
+    await pumpUntil(
+      tester,
+      () => chevron.evaluate().isNotEmpty,
+      reason: 'the History card to be built',
+    );
+    await tapWhenReady(tester, chevron);
+    await pumpUntil(
+      tester,
+      () =>
+          find.text('Bench').evaluate().isNotEmpty &&
+          find
+              .byKey(const ValueKey('history-add-exercise'))
+              .evaluate()
+              .isNotEmpty,
+      reason: 'the opened workout with its sets and actions',
+    );
     return (repository: repository, session: session, operations: operations);
   }
 
@@ -246,30 +297,37 @@ void main() {
               .first;
     await tester.ensureVisible(control);
     await tester.pump();
-    await tester.tap(control);
-    await settleReal(tester, ticks: 5);
-    await tester.enterText(find.byKey(const Key('number-entry-field')), value);
-    await tester.tap(find.byKey(const Key('number-entry-done')));
-    await settleReal(tester, ticks: 5);
+    final field = find.byKey(const Key('number-entry-field'));
+    await _tapUntilFound(tester, control, field);
+    await tester.enterText(field, value);
+    await _tapUntilGone(
+      tester,
+      find.byKey(const Key('number-entry-done')),
+      field,
+    );
   }
 
-  Future<void> save(WidgetTester tester) async {
-    await tester.tap(find.text('Save'));
-    await settleReal(tester, ticks: 10);
-  }
+  /// Saves an edit that lands: the editor closes.
+  Future<void> save(WidgetTester tester) => _tapUntilGone(
+    tester,
+    find.text('Save'),
+    find.byType(CatalogHistoryEditor),
+  );
 
   /// Saves, expects the "Couldn't save" dialog and dismisses it.
   Future<void> saveFails(WidgetTester tester) async {
-    await save(tester);
+    await tapWhenReady(tester, find.text('Save'));
     await settleUntilFound(tester, find.text('OK'), where: 'write-failed');
-    await tester.tap(find.text('OK'));
-    await settleReal(tester, ticks: 3);
+    await _tapUntilGone(tester, find.text('OK'), find.text('OK'));
   }
 
   /// Closes the editor when nothing it holds is unsaved.
   Future<void> closeEditor(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Close'));
-    await settleReal(tester, ticks: 10);
+    await _tapUntilGone(
+      tester,
+      find.byTooltip('Close'),
+      find.byType(CatalogHistoryEditor),
+    );
     expect(find.byType(CatalogHistoryEditor), findsNothing);
   }
 
@@ -332,20 +390,30 @@ void main() {
     await openCard(tester, harness, fault, exerciseId: bench);
     final before = await tester.runAsync(harness.database.store.inventory);
     // The catalog block, then the row without catalog data.
+    await pumpUntil(
+      tester,
+      () => find.text('Bench').evaluate().length == 2,
+      reason: 'both Bench rows',
+    );
     expect(find.text('Bench'), findsNWidgets(2));
-    await tester.tap(find.text('Bench').last);
-    await settleReal(tester, ticks: 5);
+    await _tapUntilFound(
+      tester,
+      find.text('Bench').last,
+      find.text("Couldn't save"),
+    );
     expect(find.byType(CatalogHistoryEditor), findsNothing);
     expect(find.text("Couldn't save"), findsOneWidget);
-    await tester.tap(find.text('OK'));
-    await settleReal(tester, ticks: 3);
+    await _tapUntilGone(tester, find.text('OK'), find.text("Couldn't save"));
     expect(await tester.runAsync(harness.database.store.inventory), before);
     expect(fault.actions, isEmpty);
     expect(UnsavedEditors.instance.unsaved(), isEmpty);
 
     // Control: the catalog block opens its editor.
-    await tester.tap(find.text('Bench').first);
-    await settleReal(tester, ticks: 5);
+    await _tapUntilFound(
+      tester,
+      find.text('Bench').first,
+      find.byType(CatalogHistoryEditor),
+    );
     expect(find.byType(CatalogHistoryEditor), findsOneWidget);
     await closeEditor(tester);
     await harness.unmount(tester);
@@ -369,8 +437,11 @@ void main() {
           );
         });
         final card = await openCard(tester, harness, fault, exerciseId: bench);
-        await tester.tap(find.text('Bench'));
-        await settleReal(tester, ticks: 5);
+        await _tapUntilFound(
+          tester,
+          find.text('Bench'),
+          find.byType(CatalogHistoryEditor),
+        );
         expect(find.byType(CatalogHistoryEditor), findsOneWidget);
         // Every attempt fails until the "next flush" below.
         fault.remaining = 1000;
@@ -391,11 +462,17 @@ void main() {
         );
         // The editor can be closed: the edit no write covers is discarded
         // on the confirmed prompt; the owed write stays owed.
-        await tester.tap(find.byTooltip('Close'));
-        await settleReal(tester, ticks: 3);
+        await _tapUntilFound(
+          tester,
+          find.byTooltip('Close'),
+          find.text('Discard unsaved changes?'),
+        );
         expect(find.text('Discard unsaved changes?'), findsOneWidget);
-        await tester.tap(find.text('Discard').last);
-        await settleReal(tester, ticks: 10);
+        await _tapUntilGone(
+          tester,
+          find.text('Discard').last,
+          find.byType(CatalogHistoryEditor),
+        );
         expect(find.byType(CatalogHistoryEditor), findsNothing);
         expect(UnsavedEditors.instance.unsaved(), ['catalog_history']);
         // The next flush lands it, once.
@@ -452,8 +529,11 @@ void main() {
         fault = _ApplyFaults(harness.database.store, afterCommit: false);
       });
       final card = await openCard(tester, harness, fault, exerciseId: bench);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       fault.remaining = 1000;
       await typeMetric(tester, 'repetitions', '6', setId: 'w-0');
       await saveFails(tester);
@@ -462,8 +542,11 @@ void main() {
       final original = fault.actions.first.operationId;
 
       // Still failing: no second editor opens beside the owed write.
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.text("Couldn't save"),
+      );
       expect(find.byType(CatalogHistoryEditor), findsNothing);
       expect(find.text("Couldn't save"), findsOneWidget);
       expect(
@@ -475,13 +558,15 @@ void main() {
         findsNothing,
         reason: 'a transient failure offers no discard',
       );
-      await tester.tap(find.text('OK'));
-      await settleReal(tester, ticks: 3);
+      await _tapUntilGone(tester, find.text('OK'), find.text("Couldn't save"));
 
       // It lands on the retry before the editor opens on fresh revisions.
       fault.remaining = 0;
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 8);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
       expect(UnsavedEditors.instance.unsaved(), isEmpty);
       expect(
@@ -538,8 +623,11 @@ void main() {
         fault = _ApplyFaults(harness.database.store, afterCommit: false);
       });
       final card = await openCard(tester, harness, fault, exerciseId: bench);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       // Another writer moves the workout on after the editor read it.
       await otherWriterEdits(tester, harness, 'w-1', '6');
       await typeMetric(tester, 'repetitions', '7', setId: 'w-0');
@@ -557,28 +645,39 @@ void main() {
       });
 
       // History shows the mapped conflict and the explicit discard.
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.textContaining('This changed since you opened it.'),
+      );
       expect(find.byType(CatalogHistoryEditor), findsNothing);
       expect(
         find.textContaining('This changed since you opened it.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Discard'));
-      await settleReal(tester, ticks: 3);
-      await tester.tap(find.text('Keep editing'));
-      await settleReal(tester, ticks: 3);
+      await _tapUntilFound(
+        tester,
+        find.text('Discard'),
+        find.text('Keep editing'),
+      );
+      await _tapUntilGone(
+        tester,
+        find.text('Keep editing'),
+        find.text('Keep editing'),
+      );
       expect(UnsavedEditors.instance.unsaved(), [
         'catalog_history',
         'history_delete',
       ]);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
-      await tester.tap(find.text('Discard'));
-      await settleReal(tester, ticks: 3);
+      await _tapUntilFound(tester, find.text('Bench'), find.text('Discard'));
+      await _tapUntilFound(
+        tester,
+        find.text('Discard'),
+        find.text('Discard unsaved changes?'),
+      );
       expect(find.text('Discard unsaved changes?'), findsOneWidget);
-      await tester.tap(find.text('Discard').last);
-      await settleReal(tester, ticks: 3);
+      await tapWhenReady(tester, find.text('Discard').last);
+      await _untilUnsaved(tester, ['history_delete']);
       expect(UnsavedEditors.instance.unsaved(), ['history_delete']);
       UnsavedEditors.instance.discard('elsewhere');
       final operations = await rows(
@@ -596,8 +695,11 @@ void main() {
         'w-1': ('6', exactKg),
       });
       // The editor now opens and saves normally.
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 8);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
       await typeMetric(tester, 'repetitions', '7', setId: 'w-0');
       await save(tester);
@@ -620,19 +722,34 @@ void main() {
         fault = _ApplyFaults(harness.database.store, afterCommit: true);
       });
       final card = await openCard(tester, harness, fault, exerciseId: bench);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       fault.remaining = 1000;
       await typeMetric(tester, 'repetitions', '6', setId: 'w-0');
       await saveFails(tester);
       final owed = fault.actions.first.operationId;
-      await tester.tap(find.text('Add set'));
-      await settleReal(tester, ticks: 3);
+      final setRows = find.descendant(
+        of: find.byType(CatalogHistoryEditor),
+        matching: find.byType(CatalogSetValuesEditor),
+      );
+      await tapWhenReady(tester, find.text('Add set'));
+      await pumpUntil(
+        tester,
+        () => setRows.evaluate().length == 3,
+        reason: 'the added set row',
+      );
       await typeMetric(tester, 'reported_load', '20');
       await typeMetric(tester, 'repetitions', '5');
       // w-1 is the second row.
-      await tester.tap(find.byTooltip('Remove').at(1));
-      await settleReal(tester, ticks: 3);
+      await tapWhenReady(tester, find.byTooltip('Remove').at(1));
+      await pumpUntil(
+        tester,
+        () => setRows.evaluate().length == 2,
+        reason: 'the removed set row to leave',
+      );
       await saveFails(tester);
       expect(find.text('Not saved yet'), findsOneWidget);
       expect(
@@ -693,8 +810,11 @@ void main() {
         'history_delete',
         () => failing('a', 'recovery_required'),
       );
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 8);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.text("Couldn't save"), findsNothing);
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
       await closeEditor(tester);
@@ -705,15 +825,20 @@ void main() {
         'history_delete',
         () => failing('b', 'revision_conflict'),
       );
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(tester, find.text('Bench'), find.text('Discard'));
       expect(find.text('Discard'), findsOneWidget);
-      await tester.tap(find.text('OK'));
-      await settleReal(tester, ticks: 8);
+      await _tapUntilFound(
+        tester,
+        find.text('OK'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
       await closeEditor(tester);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 8);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.text('Discard'), findsNothing);
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
       await closeEditor(tester);
@@ -724,20 +849,31 @@ void main() {
         'history_delete',
         () => failing('c', 'revision_conflict'),
       );
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(tester, find.text('Bench'), find.text('Discard'));
       expect(find.byType(CatalogHistoryEditor), findsNothing);
-      await tester.tap(find.text('Discard'));
-      await settleReal(tester, ticks: 3);
+      await _tapUntilFound(
+        tester,
+        find.text('Discard'),
+        find.text('Discard unsaved changes?'),
+      );
       expect(find.text('Discard unsaved changes?'), findsOneWidget);
-      await tester.tap(find.text('Discard').last);
-      await settleReal(tester, ticks: 3);
+      await tapWhenReady(tester, find.text('Discard').last);
+      await pumpUntil(
+        tester,
+        () => !UnsavedEditors.instance.owed().any(
+          (o) => o.key == 'history_delete:1:w:5',
+        ),
+        reason: 'the discarded delete to leave the owed writes',
+      );
       expect(
         UnsavedEditors.instance.owed().map((o) => o.key),
         isNot(contains('history_delete:1:w:5')),
       );
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 8);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
       await closeEditor(tester);
       expect(fault.actions, isEmpty, reason: 'no History write was attempted');
@@ -763,6 +899,19 @@ void main() {
       'history_delete',
       () => slow.future,
     );
+    // The taps below are the test: quick, one frame apart. Both targets must
+    // take a tap first, or a lost tap would pass for "one editor".
+    await pumpUntil(
+      tester,
+      () =>
+          find.text('Bench').hitTestable().evaluate().isNotEmpty &&
+          find
+              .byKey(const ValueKey('history-add-exercise'))
+              .hitTestable()
+              .evaluate()
+              .isNotEmpty,
+      reason: 'the Bench row and Add exercise to take a tap',
+    );
     await tester.tap(find.text('Bench'));
     await tester.pump();
     await tester.tap(find.text('Bench'));
@@ -770,7 +919,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('history-add-exercise')));
     await tester.pump();
     await tester.runAsync(() async => slow.complete());
-    await settleReal(tester, ticks: 10);
+    await pumpUntil(
+      tester,
+      () => find.byType(CatalogHistoryEditor).evaluate().isNotEmpty,
+      reason: 'the editor to open',
+    );
+    expect(find.byType(CatalogHistoryEditor), findsOneWidget);
+    // Then time for a second editor or the picker to show, if it would.
+    await settleReal(tester, ticks: 5);
     expect(find.byType(CatalogHistoryEditor), findsOneWidget);
     expect(find.text('Add exercise'), findsOneWidget, reason: 'no picker');
     expect(find.text('Exercise catalog unavailable'), findsNothing);
@@ -820,31 +976,38 @@ void main() {
             : find.byKey(ValueKey('catalog-ruler-$metric')).first;
         await tester.ensureVisible(control);
         await tester.pump();
-        await tester.tap(control);
-        await settleReal(tester, ticks: 5);
-        await tester.enterText(
-          find.byKey(const Key('number-entry-field')),
-          value,
+        final field = find.byKey(const Key('number-entry-field'));
+        await _tapUntilFound(tester, control, field);
+        await tester.enterText(field, value);
+        await _tapUntilGone(
+          tester,
+          find.byKey(const Key('number-entry-done')),
+          field,
         );
-        await tester.tap(find.byKey(const Key('number-entry-done')));
-        await settleReal(tester, ticks: 5);
       }
 
       final card = await openCard(tester, harness, fault, exerciseId: bench);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
       await typeFirst('repetitions', '6');
-      await tester.tap(find.text('Save'));
-      await settleReal(tester, ticks: 10);
+      await _tapUntilGone(
+        tester,
+        find.text('Save'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.byType(CatalogHistoryEditor), findsNothing);
       // The card still holds the revision it was built with.
-      await tester.tap(find.byKey(const ValueKey('history-add-exercise')));
-      await settleReal(tester, ticks: 5);
-      await tester.enterText(
-        find.byKey(const Key('catalog-search')),
-        'Synthetic custom row',
+      final search = find.byKey(const Key('catalog-search'));
+      await _tapUntilFound(
+        tester,
+        find.byKey(const ValueKey('history-add-exercise')),
+        search,
       );
+      await tester.enterText(search, 'Synthetic custom row');
       await tester.pump();
       await tester.pump();
       final row = find.byKey(ValueKey(harness.catalog.exercises[custom]!.key));
@@ -858,8 +1021,16 @@ void main() {
             )
             .first,
       );
-      await tester.tap(row);
-      await settleReal(tester, ticks: 10);
+      await tapWhenReady(tester, row);
+      // The picker's sheet has left and the editor's is the only one.
+      await pumpUntil(
+        tester,
+        () =>
+            find.byType(CatalogPicker).evaluate().isEmpty &&
+            find.byType(CatalogHistoryEditor).evaluate().isNotEmpty &&
+            find.byType(BottomSheet).evaluate().length == 1,
+        reason: 'the picker to close and the editor to be the one sheet',
+      );
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
       // Add exercise opens the editor on the one sheet helper, tall.
       expectHelperSheet(tester, tall: true, reason: 'History add exercise');
@@ -869,8 +1040,11 @@ void main() {
       ]) {
         await typeFirst(metric, value);
       }
-      await tester.tap(find.text('Save'));
-      await settleReal(tester, ticks: 10);
+      await _tapUntilGone(
+        tester,
+        find.text('Save'),
+        find.byType(CatalogHistoryEditor),
+      );
       expect(find.text('OK'), findsNothing, reason: 'no conflict');
       expect(find.byType(CatalogHistoryEditor), findsNothing);
       final operations = await rows(
@@ -902,8 +1076,11 @@ void main() {
         fault = _ApplyFaults(harness.database.store, afterCommit: true);
       });
       final card = await openCard(tester, harness, fault, exerciseId: bench);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(
+        tester,
+        find.text('Bench'),
+        find.byType(CatalogHistoryEditor),
+      );
       fault.remaining = 1;
       await typeMetric(tester, 'repetitions', '6', setId: 'w-0');
       await saveFails(tester);
@@ -922,13 +1099,15 @@ void main() {
       expect(fault.actions.where((a) => a.operationId == head), hasLength(2));
       // Its owed write is discarded from History.
       await closeEditor(tester);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
+      await _tapUntilFound(tester, find.text('Bench'), find.text('Discard'));
       expect(find.byType(CatalogHistoryEditor), findsNothing);
-      await tester.tap(find.text('Discard'));
-      await settleReal(tester, ticks: 3);
-      await tester.tap(find.text('Discard').last);
-      await settleReal(tester, ticks: 3);
+      await _tapUntilFound(
+        tester,
+        find.text('Discard'),
+        find.text('Discard unsaved changes?'),
+      );
+      await tapWhenReady(tester, find.text('Discard').last);
+      await _untilUnsaved(tester, []);
       expect(UnsavedEditors.instance.unsaved(), isEmpty);
       final operations = await rows(
         tester,

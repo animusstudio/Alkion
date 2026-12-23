@@ -2,6 +2,7 @@
 
 2026-12-22 · [Supersets and drop sets](../plans/2026-12-22-supersets-and-drop-sets.md) · Approved.
 2026-12-22 · [Supersets and drop sets specification](../specs/2026-12-22-supersets-and-drop-sets.md) · Approved.
+2026-12-22 · [Tests wait on what they check, not on the clock](../plans/2026-12-22-test-real-time-waits.md) · First cut done; the CI rerun stays until ten clean runs.
 2026-12-22 · [A centred first page and sign-in, and a one-row Server group](../plans/2026-12-22-sign-in-and-server-look.md) · Done.
 2026-12-22 · [Saved data across catalog bundles](../plans/2026-12-22-saved-data-across-catalogs.md) · Implemented; ships with the merge of the branch below.
 2026-12-22 · [Common exercises and shorter names in the bundled catalog](../plans/2026-12-22-catalog-basics-names.md) · Implemented; export pair approved 2026-12-22, ships with the merge of its branch.
