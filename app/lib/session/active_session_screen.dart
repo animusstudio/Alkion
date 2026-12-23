@@ -406,7 +406,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
     _logFeedback.value = (event: _logFeedback.value.event + 1, set: r.set);
     if (r.newlyDone) {
-      catalogTopForSet(r.block, r.set).isPr
+      // A record is the set's own values, so its drops do not repeat it.
+      r.drop == null && catalogTopForSet(r.block, r.set).isPr
           ? HapticFeedback.heavyImpact()
           : HapticFeedback.mediumImpact();
       if (!r.set.isWarmup) {
