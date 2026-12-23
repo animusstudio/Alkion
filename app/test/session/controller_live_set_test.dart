@@ -129,31 +129,31 @@ void main() {
       final c = _c([a]);
       c.focusSet(a.workingSets[2]);
       expect(c.liveSet!.set.id, 'a3');
-      c.logLiveSet();
+      c.logLivePart();
       expect(a.workingSets[2].done, isTrue);
       expect(c.liveSet!.set.id, 'a1');
     });
   });
 
-  group('logLiveSet', () {
+  group('logLivePart', () {
     test('marks the live set done and reports it as newly done', () {
       final a = _b('a', work: [_s('a1'), _s('a2')]);
       final c = _c([a]);
-      var notifies = 0;
-      c.addListener(() => notifies++);
-      final r = c.logLiveSet()!;
+      final heard = <(bool, bool)>[];
+      c.addListener(() => heard.add((a.workingSets[0].done, c.resting)));
+      final r = c.logLivePart()!;
       expect(r.set.id, 'a1');
       expect(r.newlyDone, isTrue);
       expect(a.workingSets[0].done, isTrue);
       expect(c.liveSet!.set.id, 'a2');
-      expect(notifies, 1);
+      expect(heard, [(true, false), (true, true)], reason: 'log, then rest');
     });
 
     test('returns null when there is no live set', () {
       expect(
         _c([
           _b('a', work: [_s('a1', done: true)]),
-        ]).logLiveSet(),
+        ]).logLivePart(),
         isNull,
       );
     });
@@ -164,7 +164,7 @@ void main() {
       c.focusSet(a.workingSets[0]);
       // Corrected in the live card.
       c.updateCatalogMetric(a.workingSets[0], 'reported_load', '102.5');
-      final r = c.logLiveSet()!;
+      final r = c.logLivePart()!;
       expect(r.newlyDone, isFalse);
       expect(a.workingSets[0].done, isTrue);
       expect(syntheticLoadOf(a.workingSets[0]), '102.5');
@@ -178,7 +178,7 @@ void main() {
         final a = _b('a', work: [_s('a1')]);
         final b = _b('b', work: [_s('b1')], expanded: false);
         final c = _c([a, b]);
-        c.logLiveSet();
+        c.logLivePart();
         expect(a.expanded, isFalse);
         expect(b.expanded, isTrue);
       },
@@ -187,7 +187,7 @@ void main() {
     test('staying inside the same block keeps its expansion', () {
       final a = _b('a', work: [_s('a1'), _s('a2')]);
       final c = _c([a]);
-      c.logLiveSet();
+      c.logLivePart();
       expect(a.expanded, isTrue);
     });
 
@@ -204,7 +204,7 @@ void main() {
         expect(notified, 1);
         c.setExpanded(a, false);
         expect(notified, 1, reason: 'no change, no save');
-        c.logLiveSet();
+        c.logLivePart();
         expect(a.expanded, isFalse, reason: 'the next set is in it');
         expect(c.liveSet!.set.id, 'a2');
       });
@@ -213,7 +213,7 @@ void main() {
         final a = _b('a', work: [_s('a1')]);
         final b = _b('b', work: [_s('b1')], expanded: false);
         final c = _c([a, b]);
-        c.logLiveSet();
+        c.logLivePart();
         expect([a.expanded, b.expanded], [false, true]);
         c.undoLog(a.workingSets.single);
         expect(c.liveSet!.set.id, 'a1');
@@ -223,7 +223,7 @@ void main() {
       test('Undo inside a closed exercise keeps it closed', () {
         final a = _b('a', work: [_s('a1'), _s('a2')]);
         final c = _c([a]);
-        c.logLiveSet();
+        c.logLivePart();
         c.setExpanded(a, false);
         c.undoLog(a.workingSets.first);
         expect(c.liveSet!.set.id, 'a1');
@@ -304,7 +304,7 @@ void main() {
       final b = _b('b', work: [_s('b1'), _s('b2')]);
       final c = _c([a, b]);
       c.focusSet(b.workingSets[0]);
-      c.logLiveSet(); // next live is a1, in another block
+      c.logLivePart(); // next live is a1, in another block
       expect(b.expanded, isTrue);
       expect(a.expanded, isTrue);
     });
@@ -316,7 +316,7 @@ void main() {
       () {
         final a = _b('a', work: [_s('a1'), _s('a2')]);
         final c = _c([a]);
-        c.logLiveSet();
+        c.logLivePart();
         expect(c.rirPromptSetId, 'a1');
         // Rest starting and ending does not close it.
         c.startRest(90);
@@ -328,7 +328,7 @@ void main() {
     test('picking a value stores it and leaves the prompt open', () {
       final a = _b('a', work: [_s('a1'), _s('a2')]);
       final c = _c([a]);
-      c.logLiveSet();
+      c.logLivePart();
       c.setRirFromPrompt(a.workingSets[0], 3);
       expect(a.workingSets[0].rir, 3);
       expect(c.rirPromptSetId, 'a1');
@@ -337,8 +337,8 @@ void main() {
     test('logging the next working set moves the prompt to it', () {
       final a = _b('a', work: [_s('a1'), _s('a2')]);
       final c = _c([a]);
-      c.logLiveSet();
-      c.logLiveSet();
+      c.logLivePart();
+      c.logLivePart();
       expect(c.rirPromptSetId, 'a2');
     });
 
@@ -346,20 +346,20 @@ void main() {
       final a = _b('a', work: [_s('a1')]);
       final b = _b('b', warm: [_s('bw', warmup: true)], work: [_s('b1')]);
       final c = _c([a, b]);
-      c.logLiveSet();
+      c.logLivePart();
       expect(c.rirPromptSetId, 'a1');
-      c.logLiveSet(); // logs the warm-up bw
+      c.logLivePart(); // logs the warm-up bw
       expect(c.rirPromptSetId, isNull);
     });
 
     test('focusing any set closes the strip, including its own', () {
       final a = _b('a', work: [_s('a1'), _s('a2'), _s('a3')]);
       final c = _c([a]);
-      c.logLiveSet();
+      c.logLivePart();
       c.focusSet(a.workingSets[2]);
       expect(c.rirPromptSetId, isNull);
 
-      c.logLiveSet(); // logs a3, prompt on a3
+      c.logLivePart(); // logs a3, prompt on a3
       expect(c.rirPromptSetId, 'a3');
       c.focusSet(a.workingSets[2]); // its own set: becomes the live card
       expect(c.rirPromptSetId, isNull);
@@ -378,7 +378,7 @@ void main() {
             'restoreSet': (c, a, b) {
               final s = b.workingSets[0];
               final i = c.removeSet(b, s);
-              c.logLiveSet(); // reopen on a2 (a1 already logged)
+              c.logLivePart(); // reopen on a2 (a1 already logged)
               c.restoreSet(b, s, i);
             },
             'moveBlockTo': (c, a, b) => c.moveBlockTo(0, 1),
@@ -388,7 +388,7 @@ void main() {
         final a = _b('a', work: [_s('a1'), _s('a2')]);
         final b = _b('b', work: [_s('b1')]);
         final c = _c([a, b]);
-        c.logLiveSet();
+        c.logLivePart();
         expect(c.rirPromptSetId, isNotNull, reason: name);
         act(c, a, b);
         expect(c.rirPromptSetId, isNull, reason: name);
@@ -399,7 +399,7 @@ void main() {
       final c = _c([
         _b('a', work: [_s('a1')]),
       ]);
-      c.logLiveSet();
+      c.logLivePart();
       await c.discard();
       expect(c.rirPromptSetId, isNull);
     });
@@ -409,7 +409,7 @@ void main() {
     test('un-logging a different set closes an open strip', () {
       final a = _b('a', work: [_s('a1', done: true), _s('a2'), _s('a3')]);
       final c = _c([a]);
-      c.logLiveSet(); // logs a2, strip on a2
+      c.logLivePart(); // logs a2, strip on a2
       expect(c.rirPromptSetId, 'a2');
       c.markNotDone(a.workingSets[0]);
       expect(c.rirPromptSetId, isNull);
@@ -419,7 +419,7 @@ void main() {
     test('un-logs the set, makes it live and closes its prompt', () {
       final a = _b('a', work: [_s('a1'), _s('a2')]);
       final c = _c([a]);
-      c.logLiveSet();
+      c.logLivePart();
       c.markNotDone(a.workingSets[0]);
       expect(a.workingSets[0].done, isFalse);
       expect(c.liveSet!.set.id, 'a1');
@@ -623,18 +623,18 @@ void main() {
         in <
           (String, void Function(ActiveSessionController, BlockState), String)
         >[
-          ('a log', (c, a) => c.logLiveSet(), 'a2'),
+          ('a log', (c, a) => c.logLivePart(), 'a2'),
           (
             'an undo',
             (c, a) => c
-              ..logLiveSet()
+              ..logLivePart()
               ..undoLog(a.workingSets.first),
             'a1',
           ),
           (
             'Mark as not done',
             (c, a) => c
-              ..logLiveSet()
+              ..logLivePart()
               ..markNotDone(a.workingSets.first),
             'a1',
           ),
@@ -674,7 +674,7 @@ void main() {
       expect(c.liveSetShown, isTrue);
       c.closeLiveSet();
       expect(c.liveSetShown, isFalse);
-      c.logLiveSet();
+      c.logLivePart();
       expect(c.liveSet, isNull);
       expect(c.liveSetShown, isFalse);
     });

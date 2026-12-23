@@ -139,10 +139,10 @@ void main() {
         final c = ActiveSessionController()..seedForTest(draft(block));
         addTearDown(c.dispose);
         expect(block.allSets.map((s) => s.rir), everyElement(isNull));
-        c.logLiveSet();
+        c.logLivePart();
         expect(c.rirPromptSetId, isNull, reason: 'warmup');
         final working = block.workingSets.first;
-        c.logLiveSet();
+        c.logLivePart();
         expect(working.rir, isNull);
         expect(c.rirPromptSetId, policy == RirPolicy.off ? isNull : working.id);
         c.setRirFromPrompt(working, 0);
@@ -173,8 +173,8 @@ void main() {
         final b = catalogBlock(r);
         final c = ActiveSessionController()..seedForTest(draft(b));
         addTearDown(c.dispose);
-        c.logLiveSet();
-        c.logLiveSet();
+        c.logLivePart();
+        c.logLivePart();
         expect(c.rirPromptSetId, isNull);
         expect(r.hasRirTarget, isFalse);
         expect(b.workingSets.first.rir, isNull);

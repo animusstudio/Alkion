@@ -285,8 +285,8 @@ final class _World {
     }
     final first = w.logged;
     c.focusSet(first);
-    c.logLiveSet();
-    c.startRestAfterLog(first, 90);
+    c.restSecondsOf = (_) => 90;
+    c.logLivePart();
     await c.flushPersistence();
     final manager = w.manager = SessionManager(draftStore: w.drafts)
       ..onPersistenceError = w.errors.add
@@ -504,8 +504,8 @@ void main() {
       final at = w.clock.now;
       final set = w.moving;
       w.c.focusSet(set);
-      w.c.logLiveSet();
-      w.c.startRestAfterLog(set, 90);
+      w.c.restSecondsOf = (_) => 90;
+      w.c.logLivePart();
       await w.settle();
       expect(w.clock.now, at, reason: 'no debounce time elapsed');
       expect(w.drafts.saves, isNotEmpty);
@@ -526,8 +526,8 @@ void main() {
       final shown = w.mirror!.mirrors.length;
       final set = w.moving;
       w.c.focusSet(set);
-      w.c.logLiveSet();
-      w.c.startRestAfterLog(set, 90);
+      w.c.restSecondsOf = (_) => 90;
+      w.c.logLivePart();
       await w.settle();
       expect(w.drafts.saves, [Duration.zero, Duration.zero, Duration.zero]);
       expect(w.db.writes, hasLength(4));
@@ -544,7 +544,7 @@ void main() {
       late int removedAt;
       final events = <String, FutureOr<void> Function()>{
         'focus': () => w.c.focusSet(w.next),
-        'log': () => w.c.logLiveSet(),
+        'log': () => w.c.logLivePart(),
         'RIR prompt': () => w.c.setRirFromPrompt(w.next, 2),
         'unlog': () => w.c.undoLog(w.next),
         'value on a logged set': () {
@@ -649,7 +649,7 @@ void main() {
         final set = w.c.liveSet!.set;
         final sets = w.block.allSets.length;
         if (event == 'a set logged') {
-          w.c.logLiveSet();
+          w.c.logLivePart();
         } else {
           w.c.addSet(w.block);
         }
@@ -951,8 +951,8 @@ void main() {
       await w.drag(count: 15);
       final set = w.moving;
       w.c.focusSet(set);
-      w.c.logLiveSet();
-      w.c.startRestAfterLog(set, 120);
+      w.c.restSecondsOf = (_) => 120;
+      w.c.logLivePart();
       await w.settle();
       await w.endAndReopen();
       final stored = (await w.stored())!.blocks.single.workingSets;
@@ -1050,8 +1050,8 @@ void main() {
       final events = <void Function()>[
         () => w.c.focusSet(w.moving),
         () {
-          w.c.logLiveSet();
-          w.c.startRestAfterLog(w.moving, 75);
+          w.c.restSecondsOf = (_) => 75;
+          w.c.logLivePart();
         },
         () => w.c.addRestTime(30),
         () => w.c.addSet(w.block),
@@ -1094,9 +1094,8 @@ void main() {
       w.c.stopRest();
       await w.settle();
       expect(w.mirror!.mirrors.last.restStart, isNull);
-      final set = w.moving;
-      w.c.logLiveSet();
-      w.c.startRestAfterLog(set, 80);
+      w.c.restSecondsOf = (_) => 80;
+      w.c.logLivePart();
       w.tick('55', w.next);
       await w.settle();
       expect(w.mirror!.mirrors.last.restStart, w.c.restStart);
@@ -1108,11 +1107,10 @@ void main() {
       w.c.stopRest();
       await w.settle();
       final shown = w.mirror!.mirrors.length;
-      final set = w.moving;
       // The log's draft save passes; the refresh's token write is held.
       final hold = w.db.holdWrite(skip: 1);
-      w.c.logLiveSet();
-      w.c.startRestAfterLog(set, 80);
+      w.c.restSecondsOf = (_) => 80;
+      w.c.logLivePart();
       await hold.entered.future;
       expect(w.mirror!.mirrors, hasLength(shown));
       w.tick('55', w.next);
@@ -1221,7 +1219,7 @@ void main() {
       // state, which holds the logged set, is held.
       final hold = w.db.holdWrite(skip: 1);
       final set = w.c.liveSet!.set;
-      w.c.logLiveSet();
+      w.c.logLivePart();
       await hold.entered.future;
       expect(w.c.immediateChangeOwed, isTrue);
       hold.release();

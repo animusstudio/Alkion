@@ -421,7 +421,7 @@ void main() {
     // Carried: the logged values moved to the sets that follow.
     c.updateCatalogMetric(sets[0], 'reported_load', '42.5', unit: 'kg');
     c.updateCatalogMetric(sets[0], 'repetitions', '9');
-    c.logLiveSet();
+    c.logLivePart();
     expect(c.nextPendingSet!.set, same(c.liveSet!.set));
     expect(bar(), 'Log set 2 · 42.5 kg × 9');
     expect(rest(), 'Next · Set 2 · 42.5 kg × 9');
@@ -440,9 +440,9 @@ void main() {
 
     // In pounds a seed is 0 lb everywhere; a carried value keeps its unit.
     c.loadUnit = 'lb';
-    c.logLiveSet();
-    c.logLiveSet();
-    c.logLiveSet();
+    c.logLivePart();
+    c.logLivePart();
+    c.logLivePart();
     expect(bar(), 'Log set 1 · 0 lb × 8');
     expect(rest(), 'Next · Synthetic leg press · Set 1 · 0 lb × 8');
     expect(notificationNextName(c), 'Synthetic leg press');
@@ -555,7 +555,7 @@ void main() {
                 live: c.liveSet,
                 canFinish: c.canFinish,
                 unit: unit,
-                onLog: () => setState(() => c.logLiveSet()),
+                onLog: () => setState(() => c.logLivePart()),
                 onFinish: () {},
               ),
             ],
@@ -614,7 +614,7 @@ void main() {
                   live: c.liveSet,
                   canFinish: c.canFinish,
                   unit: unit,
-                  onLog: () => setState(() => c.logLiveSet()),
+                  onLog: () => setState(() => c.logLivePart()),
                   onFinish: () {},
                 ),
               ],

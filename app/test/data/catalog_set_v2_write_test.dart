@@ -638,7 +638,7 @@ void main() {
           );
         }
         c.focusSet(set);
-        c.logLiveSet(showRir: false);
+        c.logLivePart(showRir: false);
       }
 
       // Two logged sets; one logged and one planned; a planned block that

@@ -137,8 +137,8 @@ void main() {
       c.stopRest();
       earlier = DateTime.now().subtract(const Duration(minutes: 4));
       c.restEndedAt = earlier;
-      c.logLiveSet();
-      c.startRestAfterLog(logged, 600);
+      c.restSecondsOf = (_) => 600;
+      c.logLivePart();
       await c.flushPersistence();
     }
 

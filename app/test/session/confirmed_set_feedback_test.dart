@@ -250,7 +250,7 @@ void main() {
 
     /// Logs the first set at t=0 and hands the cue its event.
     Future<void> log(WidgetTester tester) async {
-      controller.logLiveSet();
+      controller.logLivePart();
       update(() => event++);
       await tester.pump();
     }
