@@ -161,7 +161,7 @@ void main() {
         }
         original[set.id] = set.catalog!.toJson();
         controller.focusSet(set);
-        controller.logLiveSet();
+        controller.logLivePart();
       }
       controller.startRest(150);
       await runtime!.flushPersistence();
@@ -295,7 +295,7 @@ void main() {
       );
       controller.updateCatalogMetric(set, 'repetitions', '007');
       controller.focusSet(set);
-      controller.logLiveSet();
+      controller.logLivePart();
       final sessionId = await finishWorkout(
         controller,
         runtime!.sessions,
@@ -744,7 +744,7 @@ void main() {
           controller.updateCatalogMetric(set, metric, _value(metric));
         }
         controller.focusSet(set);
-        controller.logLiveSet();
+        controller.logLivePart();
       }
       final id = await finishWorkout(
         controller,
@@ -860,7 +860,7 @@ void main() {
 
       void log(ActiveSessionController c, SetState s) {
         c.focusSet(s);
-        c.logLiveSet();
+        c.logLivePart();
       }
 
       // First workout: typed values, no history yet so nothing prefills;
@@ -1005,7 +1005,7 @@ void main() {
     controller.updateCatalogMetric(set, 'repetitions', '8');
     set.rawFields = {'rir': 'unclassified-original'};
     controller.focusSet(set);
-    controller.logLiveSet();
+    controller.logLivePart();
     final intent = controller.prepareFinish(WorkoutRepository.local(store));
     expect(intent.input['sets'].single['rir'], 'unclassified-original');
     await finishWorkout(

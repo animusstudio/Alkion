@@ -240,6 +240,24 @@ void main() {
     },
   );
 
+  test('supersets and drop sets A9: a finish that failed after its writes and '
+      'is tried again stores each set and drop once', () async {
+    final draft = draftWith();
+    final c = await controller(draft);
+    final block = draft.blocks.single;
+    c.addDrop(block, block.workingSets.first);
+    c.logLivePart();
+    await expectLater(
+      c.commitFinish(WorkoutRepository.local(_FailingCommit(db, db.zone))),
+      throwsStateError,
+    );
+    final id = await c.commitFinish(WorkoutRepository.local(db));
+    final sets = await SessionRepository.local(db).setsForSession(id);
+    expect(sets.map((s) => s.id), ['w1', 's1']);
+    expect(sets.last.catalog!.drops, hasLength(1));
+    expect(sets.last.catalog!.drops.single['reported_load']!.raw, '80');
+  });
+
   test('discard records no snapshot', () async {
     final c = await controller(draftWith());
     await c.discard();

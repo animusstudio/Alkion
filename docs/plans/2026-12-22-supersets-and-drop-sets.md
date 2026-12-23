@@ -28,9 +28,9 @@ The owner took the recommended column on 2026-12-23.
 ## Tasks
 
 T1 comes first. T2, T4 and T6 then own disjoint files and may run side by side. T3 follows T2
-and T4, and T5 follows T3. Each task adds the strings it uses, in the four languages, because
-a test fails on a string no code uses. T2 and T6 need none, so one task at a time owns the
-ARB files.
+and T4. T5 needs only T1 and runs beside T3. Each task adds the strings it uses, in the four
+languages, because a test fails on a string no code uses. T2 and T6 need none; T3 and T5 use
+different key prefixes, and the ARB files are joined when the second one is merged.
 
 - **T1 Stored data and counting (S1 to S5; A1 to A5).** `drops` in set evidence with its
   limits; one method that changes a set's metrics and keeps its drops, used at every place
@@ -162,10 +162,10 @@ superset past that section does the same harm. Third look, at the changes of `24
 | --- | --- | --- | --- |
 | Design review | Done | `945317c6`, `2433ef91` | FINDINGS on `03b87bd2` and `945317c6`, PASS on `2433ef91` |
 | T1 Stored data and counting | Done | `1dfbb90e` to `698a9642`, fixes to `88aec777` | FINDINGS (1 blocking, 3 minor) on `698a9642`; three fixed and checked, the fourth is T6 |
-| T2 Order, rounds, rest, drops | Built, in review | `f2b2ce4f` to `7571d99a` | |
-| T3 Live workout screen | Not started | | |
+| T2 Order, rounds, rest, drops | Done | `f2b2ce4f` to `7571d99a`, fixes to `6039b0b9` | FINDINGS (4 minor) on `7571d99a`; fixed and checked |
+| T3 Live workout screen | In work | | |
 | T4 Day editor and day view | Done | `0b50924b` to `664993b2`, fixes to `fe8ded67` | FINDINGS (2 minor) on `664993b2`; fixed and checked |
-| T5 History, summary, export | Not started | | |
+| T5 History, summary, export | In work | | |
 | T6 Sync | Done | `ad0f9fc5`, `89a58889`, fixes in `06ce2f97` | FINDINGS (3 minor) on `89a58889`; fixed and checked |
 | T7 Records and the phone | Not started | | |
 
@@ -173,5 +173,5 @@ Baseline run (A19), 2026-12-23: the sync code of `390fd3f8` kept the new day and
 whole, marked `unknownBody`, and synced the other records; a plain workout that names the day
 waited. The same store opened by `89a58889` then took both in.
 
-Next: the review of T2, then T3. No build goes out before T6: until then a workout with drops
+Next: T3 and T5, side by side in disjoint files, each with its review; then T7. No build goes out before T6: until then a workout with drops
 does not open on a second device.

@@ -127,7 +127,8 @@ them as written on 2026-12-23.
     is left, nothing starts.
   - Undo of a log or of a delete stops the rest it started and brings back what the rest row
     said before, but no rest that had been running, as today.
-  - Warm-ups start and end no rest, as today. Waiting is not kept when the app is killed.
+  - Warm-ups start and end no rest, as today. Waiting is not kept when the app is killed, nor
+    which set started the running rest: a drop added to that set then leaves the rest running.
 
   Without supersets and drops every working set is a round of its own, so nothing changes.
 - **S9 Drops while training.** The foot of the open part has "Add drop" when the exercise
