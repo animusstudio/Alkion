@@ -596,7 +596,10 @@ final class _Rows {
     final json = side.fields['catalog_set_bytes'];
     if (json is! Map) return null;
     try {
-      return CatalogSetEvidence.fromJson(catalogEvidenceObject(json));
+      // The engine hands it over with its selection inside.
+      return CatalogSetResolver.preResolved().fromJson(
+        catalogEvidenceObject(json),
+      );
     } on Object {
       // Of a newer app, or its selection is not on this phone.
       return null;
