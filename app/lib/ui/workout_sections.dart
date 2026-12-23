@@ -15,9 +15,10 @@ typedef WorkoutSectionGroup = ({
 });
 
 /// The [sections] of a finished workout in their order, with those of a
-/// superset ([setSupersets]) together where they stand together. A section
-/// away from its superset, such as a set added later at the end, is on its
-/// own, and so are the sections of one exercise.
+/// superset ([setSupersets]) together where at least two of its exercises have
+/// their first section. A later section of an exercise joins them only directly
+/// beside them; away from them, such as a set added later at the end, it is on
+/// its own, also next to another such section.
 List<WorkoutSectionGroup> workoutSectionGroups(
   List<ExerciseBlockData> sections,
 ) {
@@ -27,6 +28,7 @@ List<WorkoutSectionGroup> workoutSectionGroups(
     sections.expand((section) => section.sets),
   ).byBlock;
   final groups = <WorkoutSectionGroup>[];
+  final seen = <String>{};
   for (var i = 0; i < sections.length;) {
     final superset = supersets[exerciseOf(sections[i])];
     var end = i + 1;
@@ -36,7 +38,7 @@ List<WorkoutSectionGroup> workoutSectionGroups(
       end++;
     }
     final run = sections.sublist(i, end);
-    if (run.map(exerciseOf).toSet().length > 1) {
+    if (run.map(exerciseOf).where(seen.add).length > 1) {
       groups.add((isSuperset: true, sections: run));
     } else {
       for (final section in run) {

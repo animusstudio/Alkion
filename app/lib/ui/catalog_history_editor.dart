@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
 import '../theme/alkion_icon.dart';
+import '../session/catalog_set_defaults.dart';
 import '../session/catalog_set_values_editor.dart';
 import '../units/unit_service.dart';
 import '../data/exercise_repository.dart';
@@ -177,15 +178,14 @@ class _CatalogHistoryEditorState extends State<CatalogHistoryEditor>
                 set.selection.profile.optionalMetrics.contains(metric));
       });
 
-  /// The values a new drop of [set] opens with: those of the part before it,
-  /// which the user lowers.
-  static Map<String, CatalogMetricEvidence> _openingDrop(
-    CatalogSetEvidence set,
-  ) => {
-    for (final MapEntry(:key, :value)
-        in (set.drops.lastOrNull ?? set.metrics).entries)
-      if (value.state == ValueState.valid) key: value,
-  };
+  /// The values a new drop of [set] opens with: lighter than the part before
+  /// it, in the displayed unit, as in a live workout without a last one.
+  Map<String, CatalogMetricEvidence> _openingDrop(CatalogSetEvidence set) =>
+      catalogDropOpening(
+        selection: set.selection,
+        before: set.drops.lastOrNull ?? set.metrics,
+        loadUnit: context.read<UnitService>().uLabel,
+      );
 
   void _addDrop(_CatalogEditedRow row) {
     // The part before may still be gliding or hold typed text.

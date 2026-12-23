@@ -136,10 +136,11 @@ void main() {
     _Repository repository,
     List<LoggedSet> sets, {
     Locale locale = const Locale('en'),
+    Unit unit = Unit.kg,
   }) async {
     await tester.pumpWidget(
       ChangeNotifierProvider<UnitService>.value(
-        value: UnitService(),
+        value: UnitService()..setUnit(unit),
         child: wrapL10n(
           Builder(
             builder: (context) => ElevatedButton(
@@ -350,6 +351,49 @@ void main() {
     expect(saved.drops.single['reported_load']!.raw, '15');
     expect(saved.drops.single['repetitions']!.raw, '8');
   });
+
+  for (final (name, source, load, unit, opened) in [
+    ('80 % in kg', 'external', '60', Unit.kg, '47.5 kg'),
+    ('80 % in the displayed lb', 'external', '60', Unit.lb, '105 lb'),
+    ('no external load: as before it', 'unknown', '60', Unit.kg, '60 kg'),
+    ('an external load of 0: as before it', 'external', '0', Unit.kg, '0 kg'),
+    ('no valid load: none', 'external', 'abc', Unit.kg, null),
+  ]) {
+    testWidgets('S10 a new drop opens lighter than the part before: $name', (
+      tester,
+    ) async {
+      final set = CatalogSetEvidence(
+        selection: CatalogSelectionEvidence(
+          exerciseId: 'synthetic',
+          contextId: 'dumbbell',
+          contextRevision: 1,
+          profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+          displayLabel: 'Synthetic curl',
+          resistanceSource: source,
+        ),
+        metrics: loadAndReps(load, '8'),
+      );
+      setPhone(tester, width: 412, height: 2400);
+      final repository = _Repository();
+      await open(tester, repository, [_row('a', evidence: set)], unit: unit);
+      await tester.tap(find.text('Add drop'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      if (opened == null) {
+        // The drop misses its load, so nothing is saved.
+        expect(find.byKey(const Key('history-sets-required')), findsOneWidget);
+        expect(repository.prepared, isEmpty);
+        return;
+      }
+      final saved = repository.edited.single;
+      expect(saved.metrics['reported_load']!.raw, load);
+      final drop = saved.drops.single;
+      final value = drop['reported_load']!;
+      expect('${value.raw} ${value.unit}', opened);
+      expect(drop['repetitions']!.raw, '8');
+    });
+  }
 
   testWidgets('rows are numbered among the sets that stay', (tester) async {
     setPhone(tester, width: 412, height: 2400);

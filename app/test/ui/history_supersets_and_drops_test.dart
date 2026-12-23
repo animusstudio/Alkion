@@ -365,6 +365,21 @@ void main() {
       read([set('A', 'x'), set('B', 'x'), set('C', null), set('A', 'x')]),
       ['superset AB', 'C', 'A'],
     );
+    // So do sets added later to each of its exercises.
+    expect(
+      read([
+        set('A', 'x'),
+        set('B', 'x'),
+        set('C', null),
+        set('A', 'x'),
+        set('B', 'x'),
+      ]),
+      ['superset AB', 'C', 'A', 'B'],
+    );
+    // Directly beside its superset a later section joins it.
+    expect(read([set('A', 'x'), set('B', 'x'), set('A', 'x')]), [
+      'superset ABA',
+    ]);
     // Two supersets next to each other stay two.
     expect(read([set('A', 'x'), set('B', 'x'), set('C', 'y'), set('D', 'y')]), [
       'superset AB',
@@ -447,21 +462,21 @@ void main() {
       await tester.tap(find.byTooltip(_en.historyRemoveDrop(2)));
       await settleReal(tester, ticks: 4);
       expect(find.text(_en.historyDrop(3)), findsNothing);
-      // The second set's: a new drop opens with the part before it.
+      // The second set's: a new drop opens lighter than the part before.
       await tester.tap(find.text(_en.historyAddDrop).last);
       await settleReal(tester, ticks: 4);
-      type(4, 'reported_load', '25');
+      type(4, 'reported_load', '22');
       await tester.tap(find.text(_en.historyAddDrop).first);
     });
     expect(await stored('w-1'), [
       ['60', '9'],
       ['45', '8'],
       ['30', '6'],
-      ['25', '6'],
+      ['22', '6'],
     ]);
     expect(await stored('w-0'), [
       ['60', '8'],
-      ['60', '8'],
+      ['47.5', '8'],
     ]);
 
     await edit(
