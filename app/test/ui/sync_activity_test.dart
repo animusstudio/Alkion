@@ -761,12 +761,56 @@ void main() {
           ),
         ],
       );
+      await activity.refresh();
       await tester.tap(find.text('Use mine'));
       await settle(tester);
       expect(find.text('This has changed since. Look again.'), findsOneWidget);
       await open(tester, RecordKind.workout);
       expect(find.text('75 kg × 8'), findsOneWidget);
       expect(find.text('71 kg × 8'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    for (final (label, call, outcome, said) in [
+      (
+        'Use mine',
+        'useMine',
+        SyncRecordActionOutcome.nothingToUse,
+        l.syncActionNothingToUse,
+      ),
+      (
+        'Keep what\'s there now',
+        'keepCurrent',
+        SyncRecordActionOutcome.changedSinceShown,
+        l.syncActionChangedSince,
+      ),
+    ]) {
+      testWidgets('A8 the mark went while the sheet was open: $label still '
+          'reaches the engine, and the user is told', (tester) async {
+        source.outcome = outcome;
+        await mark(tester, clashed, clashes: bench());
+        await open(tester, RecordKind.workout);
+        synced();
+        await activity.refresh();
+        await settle(tester);
+        expect(find.byType(SyncNotesMark), findsNothing);
+        await tester.tap(find.text(label));
+        await settle(tester);
+        expect(source.calls, ['$call workouts/wire-r1']);
+        expect(find.text(said), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('A8 sync stopped while the sheet was open: the user is '
+        'told', (tester) async {
+      await mark(tester, clashed, clashes: bench());
+      await open(tester, RecordKind.workout);
+      sources.value = null;
+      await settle(tester);
+      await tester.tap(find.text('Use mine'));
+      await settle(tester);
+      expect(find.text(l.syncActionFailed), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

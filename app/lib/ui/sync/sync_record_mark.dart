@@ -33,17 +33,23 @@ class SyncRecordMark extends StatelessWidget {
     required this.kind,
     required this.id,
     this.padding = const EdgeInsets.only(top: 4),
+    this.editing = false,
   });
 
   final RecordKind kind;
   final String id;
+
+  /// The record is open in an editor here, which holds it: Use mine and Keep
+  /// could not run, so a clash is left to the mark in the record's list.
+  final bool editing;
   final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
-    final notes = context.select<SyncActivity?, SyncRecordNotes?>(
+    var notes = context.select<SyncActivity?, SyncRecordNotes?>(
       (a) => a?.notesFor(kind, id),
     );
+    if (editing) notes = notes?.withoutClash;
     if (notes == null) return const SizedBox.shrink();
     return SyncNotesMark(
       key: ValueKey('sync-mark-${kind.name}-$id'),
@@ -146,12 +152,17 @@ enum _Action { useServer, useMine, keepCurrent, sendAgain }
 /// clash it lists what differs ([SyncClashList]) over Use mine and Keep
 /// what's there now, which answer the whole list; the list is the
 /// confirmation.
+///
+/// The notes can be read again while the sheet is open, and the mark that
+/// opened it be gone. So nothing after the sheet needs [context]: an answer
+/// always runs, and why it changed nothing is always told.
 Future<void> showSyncRecordSheet(
   BuildContext context,
   SyncRecordNotes notes,
 ) async {
   final activity = context.read<SyncActivity?>();
   if (activity == null) return;
+  final host = Navigator.of(context).context;
   final l = AppLocalizations.of(context);
   final tokens = context.tokens;
   final rejected = notes.of(SyncNoteKind.rejected);
@@ -175,7 +186,7 @@ Future<void> showSyncRecordSheet(
       if (syncNoteSentence(l, note) case final sentence?) (note, sentence),
   ];
   final choice = await showWActionSheet<_Action>(
-    context,
+    host,
     pinActions: clashed,
     tall: lines.length > 3,
     title: syncNoteLabel(l, notes.headline.kind),
@@ -231,34 +242,40 @@ Future<void> showSyncRecordSheet(
         ),
     ],
   );
-  if (choice == null || !context.mounted) return;
+  if (choice == null) return;
   if (choice == _Action.sendAgain) {
-    await confirmSendEverythingAgain(context, activity);
+    if (host.mounted) await confirmSendEverythingAgain(host, activity);
     return;
   }
   if (choice == _Action.useServer) {
     // The phone's version is replaced: ask first, and say it comes back.
+    if (!host.mounted) return;
     final confirmed = await showWConfirm(
-      context,
+      host,
       title: l.syncUseServerVersionTitle,
       message: l.syncUseServerVersionBody,
       confirmLabel: l.syncUseServerVersion,
     );
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true) return;
   }
-  final outcome = switch (choice) {
-    _Action.useServer => await activity.useServerVersion(notes),
-    _Action.keepCurrent => await activity.keepCurrent(notes),
-    _ => await activity.useMine(notes),
-  };
-  if (!context.mounted) return;
+  SyncRecordActionOutcome outcome;
+  try {
+    outcome = switch (choice) {
+      _Action.useServer => await activity.useServerVersion(notes),
+      _Action.keepCurrent => await activity.keepCurrent(notes),
+      _ => await activity.useMine(notes),
+    };
+  } catch (_) {
+    // Sync stopped meanwhile, or the store needs recovery.
+    outcome = SyncRecordActionOutcome.failed;
+  }
   final text = syncOutcomeText(
     l,
     outcome,
     notes.local.kind,
     clash: choice != _Action.useServer,
   );
-  if (text != null) showWToast(context, text, error: true);
+  if (text != null && host.mounted) showWToast(host, text, error: true);
 }
 
 /// Why an action on a record of [kind] changed nothing, in plain words; null

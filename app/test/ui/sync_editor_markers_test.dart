@@ -10,12 +10,15 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/sync/engine/sync_engine.dart';
+import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/ui/add_weight_sheet.dart';
 import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/ui/day_editor.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/ui/record_hold.dart';
+import 'package:alkion/ui/sync/sync_activity.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +27,7 @@ import 'package:provider/provider.dart';
 import '../alkion/domains/local_screen_harness.dart';
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
+import 'sync_ui_support.dart' show FakeSource;
 
 // Sync engine plan C6, E-A12: every editor of a synced record holds it in
 // RecordsInUse while open and releases it on every way out.
@@ -117,6 +121,50 @@ LoggedSet _set(String id) => LoggedSet(
   ),
 );
 
+/// Sync notes on the record [id]: a clash and a change that
+/// waits.
+Future<SyncActivity> _noted(SyncLocalKind kind, String id) async {
+  final source = FakeSource()
+    ..snapshot = SyncActivitySnapshot(
+      status: const SyncStatus(waiting: 0, marks: []),
+      records: [
+        SyncRecordNotes(
+          collection: SyncCollection.splits,
+          wireId: 'w',
+          local: SyncLocalRecord(kind, id),
+          notes: const [
+            SyncNote(SyncNoteKind.waitingLong),
+            SyncNote(SyncNoteKind.changedElsewhere),
+          ],
+        ),
+      ],
+    );
+  final activity = SyncActivity(
+    ValueNotifier<SyncActivitySource?>(source),
+    disconnect: () async {},
+  );
+  await activity.refresh();
+  return activity;
+}
+
+/// An editor holds the record, so its mark leaves the clash and its answers
+/// out, and keeps every other note.
+Future<void> _expectNoClash(WidgetTester tester) async {
+  expect(find.text(l.syncMarkWaiting), findsOneWidget);
+  final sheets = find.byType(BottomSheet).evaluate().length;
+  await tester.tap(find.text(l.syncMarkWaiting));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(find.byType(BottomSheet).evaluate().length, sheets + 1);
+  expect(find.text(l.syncNoteWaitingLong), findsOneWidget);
+  expect(find.text(l.syncMarkChangedElsewhere), findsNothing);
+  expect(find.text(l.syncUseMine), findsNothing);
+  expect(find.text(l.syncKeepCurrent), findsNothing);
+  Navigator.of(tester.element(find.text(l.syncNoteWaitingLong))).pop();
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
 void main() {
   setUpAll(preloadAppFonts);
   late RecordsInUse inUse;
@@ -189,9 +237,14 @@ void main() {
 
   testWidgets('E-A12 the weigh-in sheet holds its entry and releases it on '
       'back', (tester) async {
+    final activity = await _noted(SyncLocalKind.bodyweight, 'bw1');
+    addTearDown(activity.dispose);
     await tester.pumpWidget(
-      Provider<RecordsInUse?>.value(
-        value: inUse,
+      MultiProvider(
+        providers: [
+          Provider<RecordsInUse?>.value(value: inUse),
+          ChangeNotifierProvider<SyncActivity?>.value(value: activity),
+        ],
         child: ChangeNotifierProvider<UnitService>.value(
           value: UnitService(),
           child: wrapL10n(
@@ -217,6 +270,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(l.bodyweightEditTitle), findsOneWidget);
     expect(inUse.inUse(RecordKind.bodyweight, 'bw1'), isTrue);
+    await _expectNoClash(tester);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text(l.bodyweightEditTitle), findsNothing);
@@ -278,6 +332,11 @@ void main() {
         await harness.open(tester);
         setPhone(tester, width: 412);
         final guard = EditorGuard();
+        final activity = await _noted(
+          SyncLocalKind.values.byName(kind.name),
+          id,
+        );
+        addTearDown(activity.dispose);
         await tester.pumpWidget(
           harness.wrap(
             Scaffold(
@@ -285,7 +344,10 @@ void main() {
                   ? DayEditor(id: id, onBack: () {}, guard: guard)
                   : ExerciseEditor(id: id, onBack: () {}, guard: guard),
             ),
-            extra: [Provider<RecordsInUse?>.value(value: inUse)],
+            extra: [
+              Provider<RecordsInUse?>.value(value: inUse),
+              ChangeNotifierProvider<SyncActivity?>.value(value: activity),
+            ],
           ),
         );
         expect(inUse.inUse(kind, id), isTrue, reason: 'held from the open');
@@ -295,6 +357,7 @@ void main() {
           where: '$name editor',
         );
         expect(inUse.inUse(kind, id), isTrue);
+        await _expectNoClash(tester);
         await harness.unmount(tester);
         expect(inUse.inUse(kind, id), isFalse);
       });

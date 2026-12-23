@@ -67,6 +67,21 @@ final class SyncRecordNotes {
   SyncNote get headline => notes.first;
   SyncNote? of(SyncNoteKind kind) =>
       notes.where((n) => n.kind == kind).firstOrNull;
+
+  /// The other notes, or null when a clash is all there is.
+  SyncRecordNotes? get withoutClash {
+    final others = [
+      for (final note in notes)
+        if (note.kind != SyncNoteKind.changedElsewhere) note,
+    ];
+    if (others.isEmpty) return null;
+    return SyncRecordNotes(
+      collection: collection,
+      wireId: wireId,
+      local: local,
+      notes: others,
+    );
+  }
 }
 
 /// What the screens read of sync at one time.

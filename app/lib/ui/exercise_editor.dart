@@ -516,6 +516,7 @@ class _ExerciseEditorState extends State<ExerciseEditor> with HoldsRecord {
           kind: RecordKind.exercise,
           id: widget.id,
           padding: const EdgeInsets.only(bottom: 8),
+          editing: true,
         ),
         ExcludeFocus(
           excluding: _controlsLocked,
