@@ -178,4 +178,19 @@ Integrated checks at `aa7a70db`: all PASS, figures in the [acceptance](../alkion
 Final review of `390fd3f8..1ce25646`: FINDINGS, three minor, all wording in the documents, fixed; no
 product fault. It followed one workout from the plan to a second device and a restored backup.
 
+With *Use mine* (main at `88c67ed6`) merged in, a review of the two together at `af7f44ac` was
+FAIL: after two devices changed the same superset, *Use mine* could end one both agree on, end one
+without naming it, or leave an ID that joins nothing. Fixed by one rule for the whole record (S17)
+in `9afce0a4`, tests in `8926b857`; re-check at `8684f7bb` PASS.
+
+Known, all minor and after two devices changed the same superset:
+
+- *Use mine* gives an exercise its old place back too. After a reorder on the other device that
+  can end that device's superset although only a value was changed here; the sheet names it.
+- If the superset change made here was on an exercise that did not clash itself, such as adding a
+  third one, it is neither offered nor named, and the other device's superset stays.
+- In a workout, an untouched exercise can count differently on the device that made the workout
+  and on the one that received it, so *Use mine* can offer to bring a member back on one only.
+- A swap of two members inside a superset is listed as a change of that superset.
+
 Next: the owner's word on publishing and on a phone build.
