@@ -160,7 +160,7 @@ void main() {
 
     final finished = await startWorkout();
     finished.focusSet(finished.draft.blocks.single.workingSets.single);
-    finished.logLiveSet();
+    finished.logLivePart();
     final sessionId = await finishWorkout(
       finished,
       runtime!.sessions,
@@ -362,7 +362,7 @@ void main() {
       live.updateCatalogMetric(set, 'reported_load', kg);
       live.updateCatalogMetric(set, 'repetitions', '8');
       live.focusSet(set);
-      live.logLiveSet(showRir: false);
+      live.logLivePart(showRir: false);
     }
     expect(first.catalog!.selection.digest, old.digest);
     expect(second.catalog!.selection.digest, now.digest);
@@ -599,7 +599,7 @@ void main() {
         final set = block.workingSets.single;
         controller.updateCatalogMetric(set, 'repetitions', '8');
         controller.focusSet(set);
-        controller.logLiveSet(showRir: false);
+        controller.logLivePart(showRir: false);
       }
       return finishWorkout(
         controller,

@@ -320,7 +320,7 @@ void main() {
       c.updateCatalogMetric(typedSet, 'reported_load', '88.5', unit: 'lb');
       c.updateCatalogMetric(typedSet, 'repetitions', '007');
       c.focusSet(prefilled.workingSets.first);
-      expect(c.logLiveSet()?.set, same(prefilled.workingSets.first));
+      expect(c.logLivePart()?.set, same(prefilled.workingSets.first));
       expect(
         prefilled.workingSets.first.catalog!.storedBytes,
         typedSet.catalog!.storedBytes,

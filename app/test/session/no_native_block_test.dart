@@ -82,7 +82,7 @@ void main() {
     c.updateCatalogMetric(set, 'reported_load', '60');
     c.updateCatalogMetric(set, 'repetitions', '5');
     c.focusSet(set);
-    c.logLiveSet(showRir: false);
+    c.logLivePart(showRir: false);
     await c.flushPersistence();
     expect((await DraftStore.local(db).load())!.blocks, hasLength(1));
   }

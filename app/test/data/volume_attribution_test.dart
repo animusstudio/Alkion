@@ -254,7 +254,7 @@ void main() {
           controller.updateCatalogMetric(set, metric, _metricValue(metric));
         }
         controller.focusSet(set);
-        controller.logLiveSet();
+        controller.logLivePart();
       }
       final week = weekStart(DateTime.now());
       final targets = catalogVolumeTargets(

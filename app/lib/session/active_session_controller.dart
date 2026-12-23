@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'notification_action.dart';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -19,10 +20,12 @@ import '../util/prescription_format.dart';
 import '../store/local_store.dart';
 import '../domain/catalog_execution.dart';
 import '../domain/local_action.dart';
+import '../domain/supersets.dart' show SupersetsByBlock;
 import '../domain/evidence.dart';
 import '../data/catalog_execution_repository.dart';
 import '../data/catalog_load_history.dart' show readCatalogLoadReference;
 import 'catalog_set_defaults.dart';
+import 'workout_order.dart';
 
 const uuid = Uuid();
 
@@ -100,6 +103,8 @@ RepPair? authoredRepRangeFor(Slot slot, Exercise exercise) {
 /// a load of 0 in [loadUnit], the displayed unit) and marked as seeded.
 /// Prefilled and seeded sets stay untouched (`catalogTouched == false`).
 /// [reference] is attached to the block with [attachCatalogReference].
+/// [plannedDrops] drops follow the last working set, each opened with
+/// [catalogDropOpening].
 BlockState buildCatalogBlock({
   required ResolvedSlot resolved,
   required CatalogSelectionEvidence selection,
@@ -109,6 +114,7 @@ BlockState buildCatalogBlock({
   int? originSlotRevision,
   CatalogLoadReference reference = const CatalogLoadReference(),
   String loadUnit = 'kg',
+  int? plannedDrops,
 }) {
   _validateSetCounts(resolved);
   final fixedReps = repRange != null && repRange.low == repRange.high
@@ -160,7 +166,50 @@ BlockState buildCatalogBlock({
     expanded: true,
   );
   attachCatalogReference(block, selection, reference);
+  if (plannedDrops != null && selection.offersDrops) {
+    final last = block.workingSets.last;
+    last.drops.addAll(List.generate(plannedDrops, (_) => DropState()));
+    refillDrops(block, last, loadUnit);
+  }
   return block;
+}
+
+/// Works out again what each open drop of [set] that nobody touched opens
+/// with ([catalogDropOpening]), in [loadUnit], following the part before it.
+/// Whether any value changed. The same set of the last workout is the one
+/// with its number among [block]'s working sets of that setup.
+bool refillDrops(BlockState block, SetState set, String loadUnit) {
+  final evidence = set.catalog;
+  if (evidence == null || set.drops.isEmpty) return false;
+  final selection = evidence.selection;
+  final index = block.workingSets
+      .where((other) => other.catalog?.selection.setupKey == selection.setupKey)
+      .toList()
+      .indexOf(set);
+  final last = index < 0
+      ? null
+      : (block.catalogLastSets[selection.compatibilityKey] ?? const [])
+            .where((other) => !other.isWarmup)
+            .elementAtOrNull(index)
+            ?.drops;
+  var changed = false;
+  var before = evidence.metrics;
+  for (final (i, drop) in set.drops.indexed) {
+    if (!drop.done && !drop.touched) {
+      final opening = catalogDropOpening(
+        selection: selection,
+        before: before,
+        loadUnit: loadUnit,
+        last: last?.elementAtOrNull(i),
+      );
+      if (!sameCatalogMetrics(drop.metrics, opening)) {
+        drop.metrics = opening;
+        changed = true;
+      }
+    }
+    before = drop.metrics;
+  }
+  return changed;
 }
 
 /// Whether a refused selection upgrade is about the catalog evidence itself,
@@ -199,15 +248,75 @@ void attachCatalogReference(
 /// A set together with the block it belongs to.
 typedef LiveSet = ({BlockState block, SetState set});
 
-/// A fresh workout opens with only its first exercise expanded; the live set
-/// expands the others as the workout reaches them.
+/// A fresh workout opens with only its first exercise or superset expanded;
+/// the live set expands the others as the workout reaches them.
 void expandOnlyFirst(List<BlockState> blocks) {
-  for (var i = 0; i < blocks.length; i++) {
-    blocks[i].expanded = i == 0;
+  for (final (i, group) in exerciseGroups(blocks).indexed) {
+    for (final block in group) {
+      block.expanded = i == 0;
+    }
   }
 }
 
 // ── Data classes ─────────────────────────────────────────────────────────────
+
+/// One drop of a set during an active session: a lighter part done right after
+/// it (supersets and drop sets S9). Its [id] is of the draft only: the tapped
+/// part, the rest and Undo know it by that, and the store keeps the drop
+/// inside its set without one.
+class DropState {
+  DropState({
+    String? id,
+    Map<String, CatalogMetricEvidence> metrics = const {},
+    this.done = false,
+    this.touched = false,
+  }) : id = id ?? uuid.v4(),
+       _metrics = Map.unmodifiable(metrics);
+
+  final String id;
+
+  /// Its own values, by the metrics of its set's selection.
+  Map<String, CatalogMetricEvidence> get metrics => _metrics;
+  set metrics(Map<String, CatalogMetricEvidence> value) =>
+      _metrics = Map.unmodifiable(value);
+  Map<String, CatalogMetricEvidence> _metrics;
+
+  bool done;
+
+  /// Whether the user gave it a value. Until then, and while it is open, it
+  /// follows the part before it ([refillDrops]).
+  bool touched;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'done': done,
+    'touched': touched,
+    'metrics': {
+      for (final MapEntry(:key, :value) in _metrics.entries)
+        key: value.toJson(),
+    },
+  };
+
+  factory DropState.fromJson(Object? raw) {
+    if (raw is! Map) throw const FormatException('Invalid draft drop');
+    final json = Map<String, dynamic>.from(raw);
+    _draftFields(json, {'id', 'done', 'touched', 'metrics'});
+    return DropState(
+      id: json['id'] as String,
+      done: json['done'] as bool,
+      touched: json['touched'] as bool,
+      metrics: _metricsFromJson(json['metrics']),
+    );
+  }
+}
+
+Map<String, CatalogMetricEvidence> _metricsFromJson(Object? raw) =>
+    (raw as Map).map(
+      (metric, value) => MapEntry(
+        metric as String,
+        CatalogMetricEvidence.fromJson(Map<String, dynamic>.from(value as Map)),
+      ),
+    );
 
 /// Mutable state for a single set during an active session.
 class SetState {
@@ -261,13 +370,52 @@ class SetState {
 
   /// The performed execution and exact typed input belong to this set. A
   /// block's default is never used to reinterpret an existing observation.
+  /// It never holds drops: those are [drops], and only [loggedCatalog] puts
+  /// the logged ones back.
   CatalogSetEvidence? get catalog => _catalog;
 
   /// Assigned evidence is the set's own: every mark of [catalogOrigins] is
   /// dropped. Only the seed and carry paths keep marks ([_open]).
   set catalog(CatalogSetEvidence? value) {
+    assert(value == null || value.drops.isEmpty, 'Drops belong in drops');
     _catalog = value;
     _origins.clear();
+  }
+
+  /// The drops done right after this set, in order, open and logged. Only a
+  /// working set is given any; a stored warm-up that holds some keeps them.
+  final List<DropState> drops;
+
+  /// The round of its superset this working set belongs to, or null outside
+  /// one. Kept in the draft and in a finish's recovery snapshot; only
+  /// `workout_order.dart` assigns it.
+  int? round;
+
+  /// Whether nothing of this set is open: its own values and every drop.
+  bool get complete => done && drops.every((drop) => drop.done);
+
+  /// What Finish stores of this set: its evidence with its logged drops.
+  CatalogSetEvidence? get loggedCatalog {
+    final logged = [
+      for (final drop in drops)
+        if (drop.done) drop.metrics,
+    ];
+    return logged.isEmpty ? _catalog : _catalog?.withDrops(logged);
+  }
+
+  /// Whether Finish can store this logged set: its own values and each logged
+  /// drop are valid, or stored so before and untouched since.
+  bool get storable {
+    final evidence = _catalog;
+    if (evidence == null) return true;
+    final stored = localRevision != null;
+    return (evidence.validForLogging || (stored && !catalogTouched)) &&
+        drops.every(
+          (drop) =>
+              !drop.done ||
+              evidence.validPart(drop.metrics) ||
+              (stored && !drop.touched),
+        );
   }
 
   CatalogSetEvidence? _catalog;
@@ -316,11 +464,15 @@ class SetState {
     CatalogSetEvidence? catalog,
     this.catalogTouched = false,
     Map<String, CatalogValueOrigin> catalogOrigins = const {},
+    List<DropState> drops = const [],
+    this.round,
   }) : _weightKg = weightKg,
        _reps = reps,
        _rir = rir,
        _catalog = catalog,
-       _origins = Map.of(catalogOrigins) {
+       _origins = Map.of(catalogOrigins),
+       drops = List.of(drops) {
+    assert(catalog == null || catalog.drops.isEmpty, 'Drops belong in drops');
     assert(
       catalogOrigins.keys.every((m) => catalog?.metrics.containsKey(m) == true),
       'A value origin needs its value',
@@ -371,6 +523,10 @@ class SetState {
       'catalogOrigins': {
         for (final MapEntry(:key, :value) in _origins.entries) key: value.name,
       },
+    // Each written only when used, in both forms: Resume brings back the
+    // rounds and the open drops of a finished workout.
+    if (round != null) 'round': round,
+    if (drops.isNotEmpty) 'drops': [for (final drop in drops) drop.toJson()],
   };
 
   /// Reads [toJson] and [toRecoveryJson]. Version 2 evidence resolves
@@ -397,6 +553,8 @@ class SetState {
       'catalog',
       'catalogTouched',
       'catalogOrigins',
+      'round',
+      'drops',
     });
     final catalog = json['catalog'] == null
         ? null
@@ -426,6 +584,18 @@ class SetState {
         origins[key] = origin;
       }
     }
+    final drops = [
+      for (final raw in json['drops'] as List? ?? const [])
+        DropState.fromJson(raw),
+    ];
+    if (catalog?.drops.isNotEmpty == true ||
+        drops.isNotEmpty && catalog == null) {
+      throw const FormatException('Invalid draft drops');
+    }
+    // Refuses too many drops and a metric outside the set's profile.
+    if (drops.isNotEmpty) {
+      catalog!.withDrops([for (final drop in drops) drop.metrics]);
+    }
     final value = SetState(
       id: json['id'] as String,
       weightKg: (json['weightKg'] as num).toDouble(),
@@ -444,6 +614,8 @@ class SetState {
       catalog: catalog,
       catalogTouched: json['catalogTouched'] == true,
       catalogOrigins: origins,
+      drops: drops,
+      round: json['round'] as int?,
     );
     value.weightUnavailable = json['weightUnavailable'] == true;
     return value;
@@ -487,14 +659,7 @@ final class CatalogCarry {
       isWarmup: json['isWarmup'] as bool,
       compatibilityKey: json['context'] as String,
       setId: json['setId'] as String,
-      metrics: (json['metrics'] as Map).map(
-        (metric, value) => MapEntry(
-          metric as String,
-          CatalogMetricEvidence.fromJson(
-            Map<String, dynamic>.from(value as Map),
-          ),
-        ),
-      ),
+      metrics: _metricsFromJson(json['metrics']),
     );
   }
 }
@@ -504,6 +669,11 @@ class BlockState {
   final String blockId;
   final String? originSlotId;
   final int? originSlotRevision;
+
+  /// The ID this exercise shares with its neighbours in a superset
+  /// ([exerciseGroups] reads it), or null. Only `workout_order.dart` and a
+  /// start change it.
+  String? supersetId;
   CatalogSelectionEvidence? catalogSelection;
   final RepPair? targetRepRange;
   final Map<String, CatalogMetricEvidence> catalogBaselines;
@@ -537,6 +707,7 @@ class BlockState {
     String? blockId,
     this.originSlotId,
     this.originSlotRevision,
+    this.supersetId,
     this.catalogSelection,
     this.targetRepRange,
     Map<String, CatalogMetricEvidence> catalogBaselines = const {},
@@ -560,6 +731,10 @@ class BlockState {
        catalogLastSets = Map.of(catalogLastSets),
        catalogCarried = List.of(catalogCarried);
 
+  /// This block under a new [blockId].
+  BlockState _withNewId() =>
+      BlockState.fromJson(toJson()..['blockId'] = uuid.v4());
+
   /// All sets in display order: warm-ups first, then working.
   List<SetState> get allSets => [...warmupSets, ...workingSets];
 
@@ -574,6 +749,7 @@ class BlockState {
     'blockId': blockId,
     'originSlotId': originSlotId,
     'originSlotRevision': originSlotRevision,
+    if (supersetId != null) 'supersetId': supersetId,
     if (catalogSelection != null)
       'catalogSelection': recovery
           ? catalogSelection!.digest
@@ -610,6 +786,14 @@ class BlockState {
                 for (final metric in set.metrics.entries)
                   metric.key: metric.value.toJson(),
               },
+              if (set.drops.isNotEmpty)
+                'drops': [
+                  for (final drop in set.drops)
+                    {
+                      for (final metric in drop.entries)
+                        metric.key: metric.value.toJson(),
+                    },
+                ],
             },
         ],
     },
@@ -664,6 +848,7 @@ class BlockState {
       'blockId',
       'originSlotId',
       'originSlotRevision',
+      'supersetId',
       'catalogSelection',
       'catalogRepRange',
       'targetRepRange',
@@ -817,6 +1002,7 @@ class BlockState {
       targetRepRange: targetRepRange,
       originSlotId: json['originSlotId'] as String?,
       originSlotRevision: json['originSlotRevision'] as int?,
+      supersetId: json['supersetId'] as String?,
       catalogSelection: switch (json['catalogSelection']) {
         null => null,
         final String digest =>
@@ -898,6 +1084,7 @@ bool _catalogBlockJson(Object? block) =>
             'blockId',
             'originSlotId',
             'originSlotRevision',
+            'supersetId',
             'catalogSelection',
             'catalogBaselines',
             'catalogDependencies',
@@ -917,6 +1104,8 @@ bool _catalogBlockJson(Object? block) =>
                         'catalog',
                         'catalogTouched',
                         'catalogOrigins',
+                        'round',
+                        'drops',
                       }.contains,
                     ),
               ),
@@ -942,15 +1131,14 @@ CatalogSetResolver _draftSelections(Object? raw) {
 CatalogLastSet _lastSetFromJson(Object? raw) {
   if (raw is! Map) throw const FormatException('Invalid draft last set');
   final json = Map<String, dynamic>.from(raw);
-  _draftFields(json, {'isWarmup', 'metrics'});
+  _draftFields(json, {'isWarmup', 'metrics', 'drops'});
   return CatalogLastSet(
     isWarmup: json['isWarmup'] as bool,
-    metrics: (json['metrics'] as Map).map(
-      (metric, value) => MapEntry(
-        metric as String,
-        CatalogMetricEvidence.fromJson(Map<String, dynamic>.from(value as Map)),
-      ),
-    ),
+    metrics: _metricsFromJson(json['metrics']),
+    drops: [
+      for (final drop in json['drops'] as List? ?? const [])
+        _metricsFromJson(drop),
+    ],
   );
 }
 
@@ -977,6 +1165,9 @@ class SessionDraft {
   final Map<String, int> setBases;
   final DateTime? restStart, restEndedAt;
   final int restTotal;
+
+  /// The ID of the tapped part (a set or a drop), and of the set whose RIR
+  /// strip is open.
   final String? focusedSetId, rirPromptSetId;
   Map<String, Object?> get timerJson => {
     'draftId': draftId,
@@ -1147,9 +1338,15 @@ final class _PendingUpgrade {
 }
 
 /// Everything [block] holds but whether it is expanded, which only shows or
-/// hides it.
-String _upgradeFingerprint(BlockState block) =>
-    jsonEncode(block.toJson()..remove('expanded'));
+/// hides it, and its superset and rounds, which say nothing of its values.
+String _upgradeFingerprint(BlockState block) => jsonEncode({
+  ...block.toJson()
+    ..remove('expanded')
+    ..remove('supersetId'),
+  'workingSets': [
+    for (final set in block.workingSets) set.toJson()..remove('round'),
+  ],
+});
 
 // ── ActiveSessionController ──────────────────────────────────────────────────
 
@@ -1192,6 +1389,7 @@ class ActiveSessionController extends ChangeNotifier {
     // Whether blocks or sets were added, removed or moved is not in the
     // draft file, so an adopted draft counts as edited: Discard asks first.
     _structureEdited = true;
+    tidySupersets(draft.blocks);
     _openEmptyPendingSets(draft);
   }
 
@@ -1237,6 +1435,7 @@ class ActiveSessionController extends ChangeNotifier {
           for (final metric in absent)
             if (opening.origins[metric] case final origin?) metric: origin,
         });
+        refillDrops(block, set, _loadUnit);
       }
     }
   }
@@ -1262,7 +1461,8 @@ class ActiveSessionController extends ChangeNotifier {
   /// Sets [loadUnit]. A seeded load that still follows a log (its set
   /// untouched, not logged, never stored) is re-expressed as `0` in [unit],
   /// so logging it stores what typing `0` in the displayed unit would. A
-  /// carried, prefilled or logged value is never converted. Listeners are
+  /// carried, prefilled or logged value is never converted. An open drop
+  /// nobody touched is worked out again in [unit]. Listeners are
   /// not told, because it may run while the screen builds: the header sets
   /// it on mount and the log bar before it reads. Whatever prints a seed
   /// with its unit (a pending row, the bar, the rest row) must depend on
@@ -1288,24 +1488,24 @@ class ActiveSessionController extends ChangeNotifier {
     for (final block in d.blocks) {
       for (final set in block.allSets) {
         final evidence = set.catalog;
-        if (evidence == null ||
-            !set._followsLog ||
-            set._origins['reported_load'] != CatalogValueOrigin.seed ||
-            evidence.metrics['reported_load']?.unit == unit) {
-          continue;
+        if (evidence != null &&
+            set._followsLog &&
+            set._origins['reported_load'] == CatalogValueOrigin.seed &&
+            evidence.metrics['reported_load']?.unit != unit) {
+          set._open(
+            evidence.withMetrics({
+              ...evidence.metrics,
+              'reported_load': CatalogMetricEvidence.fromInput(
+                '0',
+                metric: 'reported_load',
+                unit: unit,
+              ),
+            }),
+            Map.of(set._origins),
+          );
+          changed = true;
         }
-        set._open(
-          evidence.withMetrics({
-            ...evidence.metrics,
-            'reported_load': CatalogMetricEvidence.fromInput(
-              '0',
-              metric: 'reported_load',
-              unit: unit,
-            ),
-          }),
-          Map.of(set._origins),
-        );
-        changed = true;
+        if (refillDrops(block, set, unit)) changed = true;
       }
     }
     if (!changed) return;
@@ -1415,8 +1615,10 @@ class ActiveSessionController extends ChangeNotifier {
   /// value at most once per [timedSaveInterval], and a tick is durable no
   /// later than that interval plus the write itself after it. Otherwise it
   /// is an immediate change like any other.
-  void valueChanged(SetState set) {
-    if (set.done || finishPending) {
+  ///
+  /// With [drop] the value is of that drop of [set].
+  void valueChanged(SetState set, {DropState? drop}) {
+    if ((drop?.done ?? set.done) || finishPending) {
       notifyListeners();
       return;
     }
@@ -1529,9 +1731,7 @@ class ActiveSessionController extends ChangeNotifier {
           in _notificationRestEdits ?? <_RestState Function(_RestState)>[]) {
         state = edit(state);
       }
-      restStart = state.start;
-      restTotal = state.total;
-      restEndedAt = state.endedAt;
+      _setRest(state);
     }
     final intent = _draftStore?.pendingNotificationIntent;
     if (intent != null) {
@@ -1791,6 +1991,8 @@ class ActiveSessionController extends ChangeNotifier {
     final selections = <CatalogSelectionEvidence>[];
     final catalogTargets = <Map<String, CatalogMetricEvidence>>[];
     final authoredRepRanges = <RepPair?>[];
+    final plannedDrops = <int?>[], supersetIds = <String?>[];
+    final supersets = slotSupersets(template.slots).byBlock;
     // The muscle resolution key of each slot whose upgrade writes, by slot.
     final upgrades = <int, String>{};
     final upgradeRequests = <String, CatalogSelectionEvidence>{};
@@ -1823,6 +2025,8 @@ class ActiveSessionController extends ChangeNotifier {
         selections.add(slot.catalog!);
         catalogTargets.add(slot.catalogTargets);
         authoredRepRanges.add(authoredRepRangeFor(slot, exercise));
+        plannedDrops.add(slot.plannedDrops);
+        supersetIds.add(supersets[slot]?.id);
       }
 
       // The planned current assessment becomes an immutable active selection.
@@ -1910,7 +2114,8 @@ class ActiveSessionController extends ChangeNotifier {
         originSlotRevision: originSlotRevisions[i],
         reference: references[i],
         loadUnit: _loadUnit,
-      );
+        plannedDrops: plannedDrops[i],
+      )..supersetId = supersetIds[i];
       block.catalogDependencies.addAll(dependencies[i]);
       blocks.add(block);
       if (upgrades[i] case final key?) {
@@ -1923,6 +2128,7 @@ class ActiveSessionController extends ChangeNotifier {
       }
     }
 
+    tidySupersets(blocks);
     expandOnlyFirst(blocks);
     _pendingUpgrades
       ..clear()
@@ -2040,6 +2246,9 @@ class ActiveSessionController extends ChangeNotifier {
         block.catalogLastSets
           ..clear()
           ..addAll(fresh.catalogLastSets);
+        for (final set in block.workingSets) {
+          refillDrops(block, set, _loadUnit);
+        }
         block.catalogDependencies
           ..clear()
           ..addAll(owned[index].dependencies);
@@ -2069,6 +2278,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// Seeds the controller directly — for use in tests only.
   @visibleForTesting
   void seedForTest(SessionDraft draft) {
+    tidySupersets(draft.blocks);
     _draft = draft;
     notifyListeners();
   }
@@ -2084,6 +2294,21 @@ class ActiveSessionController extends ChangeNotifier {
 
   bool get resting => restStart != null;
 
+  /// Sets the rest. A running rest ends the wait of a round.
+  void _setRest(_RestState state) {
+    restStart = state.start;
+    restTotal = state.total;
+    restEndedAt = state.endedAt;
+    if (restStart != null) _waiting = const [];
+  }
+
+  /// Changes the rest by [edit], also on the one a notification action in
+  /// flight commits: its queued edits are replayed there in order.
+  void _editRest(_RestState Function(_RestState) edit) {
+    _notificationRestEdits?.add(edit);
+    _setRest(edit((start: restStart, total: restTotal, endedAt: restEndedAt)));
+  }
+
   void startRest(int seconds) {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
@@ -2091,12 +2316,7 @@ class ActiveSessionController extends ChangeNotifier {
     final start = DateTime.now();
     // Log Set remains responsive. Its new rest is ordered after the in-flight
     // notification, with the tap's absolute start rather than a later retry.
-    _notificationRestEdits?.add(
-      (_) => (start: start, total: seconds, endedAt: null),
-    );
-    restStart = start;
-    restTotal = seconds;
-    restEndedAt = null;
+    _editRest((_) => (start: start, total: seconds, endedAt: null));
     notifyListeners();
   }
 
@@ -2109,14 +2329,13 @@ class ActiveSessionController extends ChangeNotifier {
     if (restStart == null || callbacksFrozen) {
       return;
     }
-    _notificationRestEdits?.add(
+    _editRest(
       (state) => (
         start: state.start,
         total: state.start == null ? state.total : state.total + seconds,
         endedAt: state.endedAt,
       ),
     );
-    restTotal += seconds;
     notifyListeners();
   }
 
@@ -2126,13 +2345,16 @@ class ActiveSessionController extends ChangeNotifier {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
     }
-    final start = restStart;
-    if (start == null) {
+    if (restStart == null) {
       return;
     }
-    final due = start.add(Duration(seconds: restTotal));
+    _endRest();
+    notifyListeners();
+  }
+
+  void _endRest() {
     final now = DateTime.now();
-    _notificationRestEdits?.add((state) {
+    _editRest((state) {
       final deadline = state.start?.add(Duration(seconds: state.total));
       return (
         start: null,
@@ -2144,10 +2366,6 @@ class ActiveSessionController extends ChangeNotifier {
             : deadline,
       );
     });
-    restEndedAt = now.isBefore(due) ? now : due;
-    restStart = null;
-    restTotal = 0;
-    notifyListeners();
   }
 
   /// Sets rest state directly (used to reconcile after a background +30s tap
@@ -2159,21 +2377,135 @@ class ActiveSessionController extends ChangeNotifier {
     if (this.restStart == restStart && this.restTotal == restTotal) {
       return;
     }
-    _notificationRestEdits?.add(
+    _editRest(
       (state) => (start: restStart, total: restTotal, endedAt: state.endedAt),
     );
-    this.restStart = restStart;
-    this.restTotal = restTotal;
+    notifyListeners();
+  }
+
+  // ── One rest per round (supersets and drop sets S8) ──────────────────────
+  //
+  // A round is what [WorkoutPart.sameRound] says: outside a superset one
+  // working set with its drops. A newly logged part either completes its
+  // round, and the rest starts, or leaves something open, and the round
+  // waits. All of this is in memory only, like the live set's open bit.
+
+  /// The rest of an exercise in seconds: its own setting, else the app's for
+  /// its kind. The live screen supplies it from the settings.
+  int Function(BlockState block) restSecondsOf = _defaultRestSeconds;
+
+  static int _defaultRestSeconds(BlockState block) =>
+      block.exercise.defaultRestSeconds ?? (block.exercise.compound ? 180 : 90);
+
+  /// The logged parts of the round that waits, in the order they were logged;
+  /// empty when none waits.
+  List<String> _waiting = const [];
+
+  /// Whether a round waits: something of it is logged, something is open, and
+  /// no rest runs. The rest row then says "No rest" and offers [restNow].
+  bool get roundWaiting => _waiting.isNotEmpty;
+
+  /// Every part logged in this workout since it was opened, in the order it
+  /// was logged.
+  final _logOrder = <String>[];
+
+  /// The rest a round started: when, the round's logged parts with the last
+  /// one at the end, and the "rested" mark it replaced.
+  ({DateTime start, List<String> parts, DateTime? endedBefore})? _roundRest;
+
+  /// What the rest row said before the last log, for its Undo. A rest that
+  /// ran then does not come back.
+  ({String part, List<String> waiting, DateTime? endedAt})? _beforeLog;
+
+  /// The same for the last deleted part, with what the deletion left and, for
+  /// a working set, where it was: Undo changes the rest only while nothing
+  /// else has.
+  ({
+    String part,
+    RemovedSet? set,
+    List<String> waiting,
+    DateTime? start,
+    DateTime? endedAt,
+    List<String> waitingAfter,
+    DateTime? startAfter,
+  })?
+  _beforeRemoval;
+
+  /// The parts of [part]'s round, open and logged.
+  List<WorkoutPart> _roundOf(WorkoutPart part) =>
+      parts.where(part.sameRound).toList();
+
+  /// The logged ones of [round], in the order they were logged.
+  List<String> _loggedIn(List<WorkoutPart> round) {
+    final logged = {
+      for (final part in round)
+        if (part.done) part.id,
+    };
+    return [
+      ...logged.where((id) => !_logOrder.contains(id)),
+      ..._logOrder.where(logged.contains),
+    ];
+  }
+
+  void _startRoundRest(List<String> logged, int seconds) {
+    final start = DateTime.now();
+    _roundRest = (start: start, parts: logged, endedBefore: restEndedAt);
+    _editRest((_) => (start: start, total: seconds, endedAt: null));
+  }
+
+  /// Starts the rest of [round]: the longest of its exercises'.
+  void _restAfterRound(List<WorkoutPart> round) => _startRoundRest(
+    _loggedIn(round),
+    round.map((part) => restSecondsOf(part.block)).reduce(math.max),
+  );
+
+  /// Lets [round] wait: a running rest ends.
+  void _waitFor(List<WorkoutPart> round) {
+    if (resting) _endRest();
+    _waiting = _loggedIn(round);
+  }
+
+  /// After a change of the parts: a round goes on waiting while one of its
+  /// logged parts has an open one in its round. Else the rest starts for the
+  /// round that now holds the last of them, or nothing when none is left.
+  void _settleWaiting() {
+    if (_waiting.isEmpty || finishPending) return;
+    final all = parts.toList();
+    final logged = [
+      for (final id in _waiting) ...all.where((p) => p.id == id && p.done),
+    ];
+    final waiting = [
+      for (final part in logged)
+        if (all.any((other) => !other.done && other.sameRound(part))) part.id,
+    ];
+    if (waiting.isEmpty && logged.isNotEmpty) {
+      _restAfterRound(_roundOf(logged.last));
+    } else {
+      _waiting = waiting;
+    }
+  }
+
+  /// "Rest now": starts the rest of the round that waits early. Works while a
+  /// notification action is being saved, as a log does.
+  void restNow() {
+    if (finishPending) {
+      throw const StoreException('finish_retry_required');
+    }
+    final last = parts.where((part) => part.id == _waiting.lastOrNull);
+    if (last.isEmpty) return;
+    _restAfterRound(_roundOf(last.first));
     notifyListeners();
   }
 
   // ── Live set ───────────────────────────────────────────────────────────
   //
-  // One source for "the set the log bar acts on": [liveSet]. The rest row's
-  // and the notification's next-set line read it through [nextPendingSet].
-  // Whether that set's editor is open is one more bit, [liveSetOpen], so at
-  // most one set is open and it is always the bar's set. The tapped set and
-  // the RIR strip are saved with the draft; open or closed is not.
+  // One source for "the part the log bar acts on": [livePart], a set or a
+  // drop. The rest row's and the notification's next line read it through
+  // [nextPart]. Whether that part's editor is open is one more bit,
+  // [liveSetOpen], so at most one part is open and it is always the bar's.
+  // The tapped part and the RIR strip are saved with the draft; open or
+  // closed is not. Every call that takes a `drop` acts on that drop of the
+  // set, and on the set's own values without one.
 
   String? _focusedSetId;
   String? _rirPromptSetId;
@@ -2188,7 +2520,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// Whether the live set's values are on screen: its editor is open and its
   /// exercise shows its sets. When false the log bar names the values (D9).
   bool get liveSetShown {
-    final live = liveSet;
+    final live = livePart;
     return live != null && _liveSetOpen && live.block.expanded;
   }
 
@@ -2201,60 +2533,61 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   /// Closes the RIR strip. It has no timer: only an action on another set or
-  /// a change to the set list closes it.
-  void _closeRirPrompt() => _rirPromptSetId = null;
+  /// a change to the set list closes it. The strip of [unlessOf] stays, for
+  /// an action on one of that set's drops.
+  void _closeRirPrompt({SetState? unlessOf}) {
+    if (unlessOf?.id != _rirPromptSetId) _rirPromptSetId = null;
+  }
 
   /// Whether any set in the workout has been logged (warm-ups included): the
   /// header keeps its rest row from then on.
   bool get hasLoggedSet =>
-      _draft?.blocks.any((b) => b.allSets.any((s) => s.done)) ?? false;
+      _draft?.blocks.any(
+        (b) => b.allSets.any((s) => s.done || s.drops.any((d) => d.done)),
+      ) ??
+      false;
 
-  LiveSet? _firstPending() {
-    final d = _draft;
-    if (d == null) {
-      return null;
-    }
-    for (final b in d.blocks) {
-      for (final s in b.allSets) {
-        if (!s.done) {
-          return (block: b, set: s);
-        }
-      }
-    }
-    return null;
-  }
+  /// Every part of the workout in the order it is done ([workoutOrder]).
+  Iterable<WorkoutPart> get parts => workoutOrder(_draft?.blocks ?? const []);
 
-  /// The set the log bar acts on: the tapped set while it still exists,
-  /// otherwise the first not-done set in on-screen order (blocks top to
-  /// bottom, warm-ups before working sets). Null when every set is done.
-  LiveSet? get liveSet {
-    final d = _draft;
-    if (d == null) {
-      return null;
-    }
+  /// [set]'s part, or its [drop]'s, or null when it is not in the workout.
+  WorkoutPart? partOf(SetState set, {DropState? drop}) =>
+      parts.where((part) => part.id == (drop?.id ?? set.id)).firstOrNull;
+
+  /// The part the log bar acts on: the tapped one while it still exists, else
+  /// the first open one in the workout's order. Null when nothing is open.
+  WorkoutPart? get livePart {
     final focused = _focusedSetId;
-    if (focused != null) {
-      for (final b in d.blocks) {
-        for (final s in b.allSets) {
-          if (s.id == focused) {
-            return (block: b, set: s);
-          }
-        }
+    WorkoutPart? open;
+    for (final part in parts) {
+      if (part.id == focused) return part;
+      if (!part.done) {
+        if (focused == null) return part;
+        open ??= part;
       }
     }
-    return _firstPending();
+    return open;
   }
 
-  /// What the header's "Next ·" line and the notification name: the live set
-  /// while it is still to do, otherwise the first set still to do. A logged
-  /// set open for correction is never "next".
-  LiveSet? get nextPendingSet {
-    final live = liveSet;
-    if (live != null && !live.set.done) {
+  /// What the header's "Next ·" line and the notification name: the live part
+  /// while it is still to do, otherwise the first one still to do. A logged
+  /// part open for correction is never "next".
+  WorkoutPart? get nextPart {
+    final live = livePart;
+    if (live != null && !live.done) {
       return live;
     }
-    return _firstPending();
+    return parts.where((part) => !part.done).firstOrNull;
   }
+
+  /// The set of [livePart]; it may be logged while one of its drops is live.
+  LiveSet? get liveSet => _setOf(livePart);
+
+  /// The set of [nextPart].
+  LiveSet? get nextPendingSet => _setOf(nextPart);
+
+  static LiveSet? _setOf(WorkoutPart? part) =>
+      part == null ? null : (block: part.block, set: part.set);
 
   /// The logged set whose RIR strip is open, or null.
   String? get rirPromptSetId => _rirPromptSetId;
@@ -2262,56 +2595,102 @@ class ActiveSessionController extends ChangeNotifier {
   /// Makes [set] the live set and opens it (a tap on its row, the closed
   /// row of the live set included). Closes the RIR strip: a tap on another
   /// set moves on, and a tap on the prompted set turns it into the open set.
-  void focusSet(SetState set) {
+  /// A tap on a [drop] of the prompted set leaves the strip.
+  void focusSet(SetState set, {DropState? drop}) {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
     }
-    if (_focusedSetId == set.id && _rirPromptSetId == null && _liveSetOpen) {
+    final id = drop?.id ?? set.id;
+    final keepsStrip = drop != null && _rirPromptSetId == set.id;
+    if (_focusedSetId == id &&
+        (_rirPromptSetId == null || keepsStrip) &&
+        _liveSetOpen) {
       return;
     }
-    _focusedSetId = set.id;
+    _focusedSetId = id;
     _liveSetOpen = true;
-    _closeRirPrompt();
+    if (!keepsStrip) _closeRirPrompt();
     notifyListeners();
   }
 
-  /// Logs the live set, or — when it is already logged — confirms the
-  /// correction made in the live card. Focus then falls back to the first
-  /// not-done set; when that is in another block, the block just finished
-  /// collapses (only if every set in it is done) and the next one expands.
-  /// A valid target may offer the optional RIR strip; no-target logging closes it.
-  /// The logged values are carried to the pending sets that follow a log
-  /// ([_carryFrom]). Returns null when there is no live set.
-  ({BlockState block, SetState set, bool newlyDone})? logLiveSet({
-    bool? showRir,
-  }) {
-    final live = liveSet;
+  /// The log bar: logs the live part ([_logLive]), then decides the rest of
+  /// its round (S8). A newly logged part that leaves something open in its
+  /// round ends a running rest and lets the round wait; else the round's rest
+  /// starts. A warm-up and a correction change no rest.
+  ({BlockState block, SetState set, DropState? drop, bool newlyDone})?
+  logLivePart({bool? showRir}) {
+    if (finishPending) {
+      throw const StoreException('finish_retry_required');
+    }
+    final logged = _logLive(showRir: showRir);
+    if (logged == null || !logged.newlyDone || logged.set.isWarmup) {
+      return logged;
+    }
+    final part = partOf(logged.set, drop: logged.drop)!;
+    final round = _roundOf(part);
+    _beforeLog = (part: part.id, waiting: _waiting, endedAt: restEndedAt);
+    if (round.every((part) => part.done)) {
+      _restAfterRound(round);
+    } else {
+      _waitFor(round);
+    }
+    notifyListeners();
+    return logged;
+  }
+
+  /// Logs the live part without its rest, or — when it is already logged —
+  /// confirms the correction made in the live card. Focus then falls back to
+  /// the first open part; when that is in another exercise or superset, the
+  /// one just finished collapses (only if everything in it is done) and the
+  /// next one expands. A valid target may offer the optional RIR strip;
+  /// no-target logging closes it, and logging a drop leaves the strip of its
+  /// set. The logged values are carried to the pending sets that follow a log
+  /// ([_carryFrom]); a drop's are not. Returns null when nothing is live.
+  ({BlockState block, SetState set, DropState? drop, bool newlyDone})?
+  _logLive({bool? showRir}) {
+    final live = livePart;
     if (live == null) {
       return null;
     }
-    if (live.set.catalog != null && !live.set.catalog!.validForLogging) {
+    if (!live.loggable) {
       throw const StoreException('catalog_measurements_required');
     }
-    final newlyDone = !live.set.done;
-    live.set.done = true;
-    _carryFrom(live.block, live.set, newlyDone: newlyDone);
+    final newlyDone = !live.done;
+    if (live.drop case final drop?) {
+      drop.done = true;
+    } else {
+      live.set.done = true;
+      _carryFrom(live.block, live.set, newlyDone: newlyDone);
+    }
+    if (newlyDone && !live.isWarmup) {
+      _logOrder
+        ..remove(live.id)
+        ..add(live.id);
+    }
     _focusedSetId = null;
-    if (newlyDone &&
+    if (live.drop != null) {
+      _closeRirPrompt(unlessOf: live.set);
+    } else if (newlyDone &&
         !live.set.isWarmup &&
         (showRir ?? live.block.resolved.hasRirTarget)) {
       _rirPromptSetId = live.set.id;
     } else {
       _closeRirPrompt();
     }
-    final next = liveSet;
-    if (next != null && !identical(next.block, live.block)) {
-      if (live.block.allSets.every((s) => s.done)) {
-        live.block.expanded = false;
+    final next = livePart;
+    if (next != null && !live.group.contains(next.block)) {
+      if (live.group.every((b) => b.allSets.every((s) => s.complete))) {
+        _expand(live.group, false);
       }
-      next.block.expanded = true;
+      _expand(next.group, true);
     }
     notifyListeners();
-    return (block: live.block, set: live.set, newlyDone: newlyDone);
+    return (
+      block: live.block,
+      set: live.set,
+      drop: live.drop,
+      newlyDone: newlyDone,
+    );
   }
 
   /// Un-logs [set] and makes it the live set. Use [undoLog] for a user's
@@ -2319,91 +2698,100 @@ class ActiveSessionController extends ChangeNotifier {
   /// No value changes, on [set] or on the sets its log carried to; [set]
   /// keeps its marks, so an untouched one follows later logs again. When
   /// [set] is in another exercise than the live set was, that exercise
-  /// opens, as a log moving on does.
-  void markNotDone(SetState set) {
-    final before = liveSet?.block;
-    set.done = false;
-    _focusedSetId = set.id;
-    _closeRirPrompt();
+  /// opens, as a log moving on does. A round that waited for it settles. A
+  /// [drop] keeps the values it was logged with: it follows no other part
+  /// again (S10).
+  void markNotDone(SetState set, {DropState? drop}) {
+    final before = livePart?.block;
+    if (drop == null) {
+      set.done = false;
+    } else {
+      drop
+        ..done = false
+        ..touched = true;
+    }
+    _focusedSetId = drop?.id ?? set.id;
+    _logOrder.remove(_focusedSetId);
+    _closeRirPrompt(unlessOf: drop == null ? null : set);
     _openLiveBlock(before);
+    _settleWaiting();
     notifyListeners();
+  }
+
+  static void _expand(List<BlockState> group, bool expanded) {
+    for (final block in group) {
+      block.expanded = expanded;
+    }
   }
 
   /// Opens or closes [block]'s sets (a tap on its header) and saves that
   /// with the draft. Any exercise can be closed, the one holding the live
-  /// set included; the log bar keeps logging that set.
+  /// set included; the log bar keeps logging that set. The exercises of a
+  /// superset open and close together.
   void setExpanded(BlockState block, bool expanded) {
-    if (block.expanded == expanded) return;
-    block.expanded = expanded;
+    final group = exerciseGroupOf(draft.blocks, block);
+    if (group.every((b) => b.expanded == expanded)) return;
+    _expand(group, expanded);
     notifyListeners();
   }
 
-  /// Opens the exercise holding the live set when an edit moved the live set
-  /// out of [before] into another exercise. An exercise the user closed
-  /// stays closed while the live set stays in it.
+  /// Opens the exercise or superset holding the live part when an edit moved
+  /// the live part out of the one of [before]. One the user closed stays
+  /// closed while the live part stays in it.
   void _openLiveBlock(BlockState? before) {
-    final after = liveSet?.block;
-    if (after != null && !identical(after, before)) after.expanded = true;
+    final after = livePart;
+    if (after != null && !after.group.contains(before)) {
+      _expand(after.group, true);
+    }
   }
 
-  /// The rest the last log started: which set, its start, and the "rested"
-  /// mark it replaced. In memory only, like the live set.
-  ({String setId, DateTime start, DateTime? endedBefore})? _logRest;
+  /// Whether the running rest is the one logging [set] (or its [drop])
+  /// started: an older rest, or one started (or restarted) since, is not.
+  bool restStartedBy(SetState set, {DropState? drop}) =>
+      _restRunning && _roundRest!.parts.last == (drop?.id ?? set.id);
 
-  /// Starts the rest after [set] was newly logged, remembering that this log
-  /// started it so [undoLog] can stop exactly this rest.
-  void startRestAfterLog(SetState set, int seconds) {
-    final endedBefore = restEndedAt;
-    startRest(seconds);
-    _logRest = (setId: set.id, start: restStart!, endedBefore: endedBefore);
-  }
+  /// Whether the running rest is the one [_roundRest] tells of.
+  bool get _restRunning => resting && _roundRest?.start == restStart;
 
-  /// Whether the running rest is the one logging [set] started: an older
-  /// rest, or one started (or restarted) since, is not.
-  bool restStartedBy(SetState set) {
-    final owner = _logRest;
-    final start = restStart;
-    return owner != null &&
-        start != null &&
-        owner.setId == set.id &&
-        owner.start == start;
-  }
-
-  /// Undo of a log: [set] is not done again and becomes the live set, and
-  /// the rest stops only if this set's log started it ([restStartedBy]),
-  /// with the header's previous "rested" mark back — also when a
-  /// notification rest action is still saving. False, with nothing
-  /// changed, when [set] is no longer a logged set of this workout or a
-  /// Finish is pending (a late toast action after the workout moved on).
-  bool undoLog(SetState set) {
-    final d = _draft;
-    if (d == null ||
-        finishPending ||
-        !set.done ||
-        !d.blocks.any((b) => b.allSets.contains(set))) {
+  /// Undo of a log: [set] (or its [drop]) is not done again and becomes the
+  /// live part. The rest stops only if this log started it ([restStartedBy]),
+  /// and the rest row says again what it said before the log (the "rested"
+  /// mark, or a round that waited), but no rest that had been running — also
+  /// when a notification rest action is still saving. False, with nothing
+  /// changed, when it is no longer a logged part of this workout or a Finish
+  /// is pending (a late toast action after the workout moved on).
+  bool undoLog(SetState set, {DropState? drop}) {
+    final part = partOf(set, drop: drop);
+    if (finishPending || part == null || !part.done) {
       return false;
     }
-    final owner = _logRest;
-    final stop = restStartedBy(set);
-    if (owner?.setId == set.id) _logRest = null;
-    if (stop) {
-      final start = owner!.start;
-      final endedBefore = owner.endedBefore;
-      // A notification rest action in flight replays its queued edits on its
-      // committed rest: stop that rest the same way, if it is still this one
-      // (+30s keeps the start; a skip or a new rest does not).
-      _notificationRestEdits?.add(
-        (state) => state.start == start
-            ? (start: null, total: 0, endedAt: endedBefore)
-            : state,
+    final before = _beforeLog?.part == part.id ? _beforeLog : null;
+    final stops = restStartedBy(set, drop: drop);
+    final waited = _waiting.lastOrNull == part.id;
+    if (stops) {
+      _dropRest(
+        restStart,
+        before == null ? _roundRest!.endedBefore : before.endedAt,
       );
-      restStart = null;
-      restTotal = 0;
-      restEndedAt = endedBefore;
+    } else if (waited && before != null) {
+      _dropRest(null, before.endedAt);
     }
-    markNotDone(set);
+    if (before != null) {
+      _beforeLog = null;
+      if (stops || waited) _waiting = before.waiting;
+    }
+    markNotDone(set, drop: drop);
     return true;
   }
+
+  /// Leaves no rest and the mark [endedAt], if the rest is still the one that
+  /// started at [start] (+30s keeps the start; a skip or a new rest does not).
+  /// A notification rest action in flight replays this on its committed rest.
+  void _dropRest(DateTime? start, DateTime? endedAt) => _editRest(
+    (state) => state.start == start
+        ? (start: null, total: 0, endedAt: endedAt)
+        : state,
+  );
 
   /// A tap on the RIR strip: stores [rir]; the strip stays open.
   void setRirFromPrompt(SetState set, int? rir) {
@@ -2426,7 +2814,11 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Working sets not logged yet; warm-ups never count. Finishing leaves
   /// these out of the saved workout, so Finish asks first while any remain.
-  int get unloggedWorkingSets => totalWork - doneWork;
+  /// A set with an open drop counts as one of them.
+  int get unloggedWorkingSets => draft.blocks
+      .expand((b) => b.workingSets)
+      .where((s) => !s.complete)
+      .length;
 
   /// Whether discarding would lose anything the user did: a set is done or
   /// one of its values was touched, or blocks or sets were added, removed
@@ -2442,7 +2834,8 @@ class ActiveSessionController extends ChangeNotifier {
                 s.weightTouched ||
                 s.repsTouched ||
                 s.rirTouched ||
-                s.catalogTouched,
+                s.catalogTouched ||
+                s.drops.any((d) => d.done || d.touched),
           ),
         );
   }
@@ -2452,15 +2845,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// Whether the session can be finished (at least one working set done).
   bool get canFinish =>
       doneWork >= 1 &&
-      !draft.blocks
-          .expand((b) => b.allSets)
-          .any(
-            (s) =>
-                s.done &&
-                s.catalog != null &&
-                !s.catalog!.validForLogging &&
-                (s.localRevision == null || s.catalogTouched),
-          );
+      !draft.blocks.expand((b) => b.allSets).any((s) => s.done && !s.storable);
 
   /// Number of exercise contexts that have beaten their best in this
   /// session, using the current local best evidence: per block, each
@@ -2500,33 +2885,51 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Stores [text] as [set]'s [metric]. With [asValueChange] (the live
   /// editor's ruler, typed value or removal) listeners hear it through
-  /// [valueChanged]; otherwise it is an immediate change.
+  /// [valueChanged]; otherwise it is an immediate change. With [drop] the
+  /// value is that drop's. The open drops after it that nobody touched follow
+  /// ([refillDrops]).
   void updateCatalogMetric(
     SetState set,
     String metric,
     String text, {
     String? unit,
     bool asValueChange = false,
+    DropState? drop,
   }) {
     final evidence = set.catalog;
     if (evidence == null) throw const StoreException('catalog_set_required');
-    set.catalog = evidence.withMetrics({
-      ...evidence.metrics,
+    final current = drop?.metrics ?? evidence.metrics;
+    final changed = evidence.withMetrics({
+      ...current,
       metric: CatalogMetricEvidence.fromInput(
         text,
         metric: metric,
         unit:
             unit ??
-            evidence.metrics[metric]?.unit ??
+            current[metric]?.unit ??
             CatalogMetricEvidence.defaultUnit(metric),
       ),
     });
-    set.catalogTouched = true;
+    if (drop == null) {
+      set.catalog = changed;
+      set.catalogTouched = true;
+    } else {
+      drop
+        ..metrics = changed.metrics
+        ..touched = true;
+    }
+    _refillDrops(set);
     if (asValueChange) {
-      valueChanged(set);
+      valueChanged(set, drop: drop);
     } else {
       notifyListeners();
     }
+  }
+
+  void _refillDrops(SetState set) {
+    if (set.drops.isEmpty) return;
+    final block = draft.blocks.where((b) => b.workingSets.contains(set));
+    if (block.isNotEmpty) refillDrops(block.first, set, _loadUnit);
   }
 
   /// Appends one new occurrence and preserves all prior pending/logged sets,
@@ -2539,7 +2942,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// last log of that kind and context left ([CatalogCarry]), else the seed
   /// ([catalogSetSeed]), each marked. It stays untouched. When the new set
   /// becomes the live set in another exercise than the live set was in,
-  /// that exercise opens, as a log moving on does.
+  /// that exercise opens, as a log moving on does. In a superset the set is
+  /// for this exercise alone and goes into the first round after its last
+  /// one; [addRound] adds one to every exercise.
   SetState appendCatalogSet(
     BlockState block,
     CatalogSelectionEvidence selection, {
@@ -2547,7 +2952,55 @@ class ActiveSessionController extends ChangeNotifier {
     List<OperationDependency> dependencies = const [],
   }) {
     if (finishPending) throw const StoreException('finish_retry_required');
-    final before = liveSet?.block;
+    final before = livePart?.block;
+    final group = exerciseGroupOf(draft.blocks, block);
+    final added = _addSet(
+      block,
+      selection,
+      isWarmup: isWarmup,
+      dependencies: dependencies,
+      round: isWarmup || group.length == 1
+          ? null
+          : roundForAddedSet(group, block),
+    );
+    _setsAdded(before);
+    return added;
+  }
+
+  void _setsAdded(BlockState? before) {
+    _structureEdited = true;
+    _closeRirPrompt();
+    // Added to a finished exercise above the live one, the new set is the
+    // live set: its exercise opens. Added to the live exercise it changes
+    // nothing, and an exercise the user closed stays closed.
+    _openLiveBlock(before);
+    notifyListeners();
+  }
+
+  /// "Add round": one new set of every exercise of [block]'s superset, in one
+  /// new round at the end; each opens as [appendCatalogSet] says. Outside a
+  /// superset it adds one set.
+  void addRound(BlockState block) {
+    if (finishPending) throw const StoreException('finish_retry_required');
+    final group = exerciseGroupOf(draft.blocks, block);
+    if (group.any((b) => b.catalogSelection == null)) {
+      throw const StoreException(catalogBytesRequired);
+    }
+    final before = livePart?.block;
+    final round = group.length == 1 ? null : newRound(group);
+    for (final member in group) {
+      _addSet(member, member.catalogSelection!, round: round);
+    }
+    _setsAdded(before);
+  }
+
+  SetState _addSet(
+    BlockState block,
+    CatalogSelectionEvidence selection, {
+    bool isWarmup = false,
+    List<OperationDependency> dependencies = const [],
+    int? round,
+  }) {
     final key = selection.compatibilityKey;
     final index = (isWarmup ? block.warmupSets : block.workingSets)
         .where((set) => set.catalog?.selection.setupKey == selection.setupKey)
@@ -2581,6 +3034,7 @@ class ActiveSessionController extends ChangeNotifier {
         metrics: opening.metrics,
       ),
       catalogOrigins: opening.origins,
+      round: round,
     )..weightUnavailable = true;
     block.catalogSelection = selection;
     for (final dependency in dependencies) {
@@ -2592,14 +3046,111 @@ class ActiveSessionController extends ChangeNotifier {
     }
     (isWarmup ? block.warmupSets : block.workingSets).add(added);
     _setsEdited.add(block);
+    return added;
+  }
+
+  // ── Drops (supersets and drop sets S9, S10) ───────────────────────────────
+
+  /// Whether [set] offers "Add drop": a working set that records a load and
+  /// repetitions and has room for one more.
+  bool canAddDrop(SetState set) =>
+      !set.isWarmup &&
+      set.drops.length < maxCatalogDrops &&
+      (set.catalog?.selection.offersDrops ?? false);
+
+  /// "Add drop": adds one after [set]'s last part, opened with
+  /// [catalogDropOpening]. On a logged set it becomes the live part and opens,
+  /// unless a part of this set is live and still open; if the set's round
+  /// started the running rest, that rest ends and the round waits. Null, with
+  /// nothing changed, when [canAddDrop] is false.
+  DropState? addDrop(BlockState block, SetState set) {
+    if (finishPending) throw const StoreException('finish_retry_required');
+    if (!canAddDrop(set)) return null;
+    final live = livePart;
+    final drop = DropState();
+    set.drops.add(drop);
+    refillDrops(block, set, _loadUnit);
+    _setsEdited.add(block);
     _structureEdited = true;
-    _closeRirPrompt();
-    // Added to a finished exercise above the live one, the new set is the
-    // live set: its exercise opens. Added to the live exercise it changes
-    // nothing, and an exercise the user closed stays closed.
+    _closeRirPrompt(unlessOf: set);
+    if (set.done && !(live != null && identical(live.set, set) && !live.done)) {
+      _focusedSetId = drop.id;
+      _liveSetOpen = true;
+      _openLiveBlock(live?.block);
+    }
+    if (set.done && _restRunning) {
+      final round = _roundOf(partOf(set)!);
+      if (round.any((part) => _roundRest!.parts.contains(part.id))) {
+        _waitFor(round);
+      }
+    }
+    notifyListeners();
+    return drop;
+  }
+
+  /// Removes [drop] from [set] and returns its place there (-1 if it was not
+  /// there), for [restoreDrop]. The drops after it follow the part before.
+  int removeDrop(BlockState block, SetState set, DropState drop) {
+    final before = livePart?.block;
+    final index = set.drops.indexOf(drop);
+    if (index < 0) return index;
+    _removePart(drop.id, () => set.drops.remove(drop));
+    refillDrops(block, set, _loadUnit);
+    if (_focusedSetId == drop.id) _focusedSetId = null;
+    _setsEdited.add(block);
+    _structureEdited = true;
+    _closeRirPrompt(unlessOf: set);
     _openLiveBlock(before);
     notifyListeners();
-    return added;
+    return index;
+  }
+
+  /// Undo for [removeDrop]: puts [drop] back at [index] (clamped), and the
+  /// rest row back to what it said before. A no-op once [set] or its exercise
+  /// has left the workout or [set] is full.
+  void restoreDrop(BlockState block, SetState set, DropState drop, int index) {
+    if (partOf(set) == null || set.drops.length >= maxCatalogDrops) return;
+    final before = livePart?.block;
+    set.drops.insert(index.clamp(0, set.drops.length), drop);
+    refillDrops(block, set, _loadUnit);
+    _setsEdited.add(block);
+    _closeRirPrompt(unlessOf: set);
+    _restoreRest(drop.id);
+    _openLiveBlock(before);
+    notifyListeners();
+  }
+
+  /// Takes a part out of the workout by [remove] and settles a round that
+  /// waited, keeping what Undo needs ([_restoreRest]).
+  void _removePart(String part, void Function() remove, {RemovedSet? set}) {
+    final waiting = _waiting, start = restStart, endedAt = restEndedAt;
+    remove();
+    _settleWaiting();
+    _beforeRemoval = (
+      part: part,
+      set: set,
+      waiting: waiting,
+      start: start,
+      endedAt: endedAt,
+      waitingAfter: _waiting,
+      startAfter: restStart,
+    );
+  }
+
+  /// Undo of a delete: stops the rest the deletion started and brings back
+  /// the round that waited before it, unless the rest row changed since.
+  void _restoreRest(String part) {
+    final was = _beforeRemoval;
+    if (was == null || was.part != part) return;
+    _beforeRemoval = null;
+    if (finishPending ||
+        restStart != was.startAfter ||
+        !listEquals(_waiting, was.waitingAfter)) {
+      return;
+    }
+    if (was.startAfter != was.start) _dropRest(was.startAfter, was.endedAt);
+    _waiting = was.waiting;
+    _settleWaiting();
   }
 
   /// Toggles [set] within [block] between done and not done.
@@ -2683,6 +3234,7 @@ class ActiveSessionController extends ChangeNotifier {
       }
       if (changed) {
         set._open(current.withMetrics(metrics), origins);
+        refillDrops(block, set, _loadUnit);
       }
     }
   }
@@ -2699,13 +3251,21 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   /// Removes [set] (warm-up or working) from [block] and returns its index in
-  /// its own list (-1 if it was not there), for [restoreSet].
+  /// its own list (-1 if it was not there), for [restoreSet]. No other set
+  /// changes its round.
   int removeSet(BlockState block, SetState set) {
-    final before = liveSet?.block;
+    final before = livePart?.block;
     final list = set.isWarmup ? block.warmupSets : block.workingSets;
     final index = list.indexOf(set);
-    list.remove(set);
-    if (_focusedSetId == set.id) {
+    _removePart(
+      set.id,
+      () => list.remove(set),
+      set: set.isWarmup || index < 0
+          ? null
+          : (block: block, set: set, index: index),
+    );
+    if (_focusedSetId == set.id ||
+        set.drops.any((drop) => drop.id == _focusedSetId)) {
       _focusedSetId = null;
     }
     _setsEdited.add(block);
@@ -2717,18 +3277,30 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   /// Undo for [removeSet]: puts [set] back at [index] (clamped) in its own
-  /// list. A no-op when the session has since finished/been discarded, or
+  /// list, and the rest row back to what it said before. In a superset it
+  /// comes back into its round, or into a new last round when that is taken.
+  /// A no-op when the session has since finished/been discarded, or
   /// [block] has since left the workout.
   void restoreSet(BlockState block, SetState set, int index) {
     final d = draftOrNull;
     if (d == null || !d.blocks.contains(block)) {
       return;
     }
-    final before = liveSet?.block;
+    final before = livePart?.block;
     final list = set.isWarmup ? block.warmupSets : block.workingSets;
-    list.insert(index.clamp(0, list.length), set);
+    var at = index.clamp(0, list.length);
+    if (!set.isWarmup) {
+      final group = exerciseGroupOf(d.blocks, block);
+      if (group.length == 1) {
+        set.round = null;
+      } else {
+        at = placeRestoredSet(group, block, set);
+      }
+    }
+    list.insert(at, set);
     _setsEdited.add(block);
     _closeRirPrompt();
+    _restoreRest(set.id);
     _openLiveBlock(before);
     notifyListeners();
   }
@@ -2743,9 +3315,15 @@ class ActiveSessionController extends ChangeNotifier {
     appendCatalogSet(block, selection, isWarmup: true);
   }
 
+  /// The exercises as the workout shows them ([exerciseGroups]).
+  List<List<BlockState>> get groups =>
+      exerciseGroups(_draft?.blocks ?? const []);
+
   /// Moves the block at [from] so it ends up at [to] (both indexes into the
   /// current list; [to] is the block's final position). Drag-and-drop uses
-  /// this; an out-of-range or no-op move is ignored.
+  /// this; an out-of-range or no-op move is ignored. An exercise of a superset
+  /// moves inside it; to a place outside it takes the whole superset along,
+  /// and nothing ever lands between the exercises of one.
   void moveBlockTo(int from, int to) {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
@@ -2758,24 +3336,111 @@ class ActiveSessionController extends ChangeNotifier {
         to >= blocks.length) {
       return;
     }
-    final before = liveSet?.block;
-    blocks.insert(to, blocks.removeAt(from));
+    final groups = this.groups;
+    int groupAt(int index) =>
+        groups.indexWhere((group) => group.contains(blocks[index]));
+    final source = groupAt(from), target = groupAt(to);
+    if (source != target) return moveGroupTo(source, target);
+    _move(() => blocks.insert(to, blocks.removeAt(from)));
+  }
+
+  /// Moves the exercise or superset at [from] so it ends up at [to], both
+  /// indexes into [groups]. An out-of-range or no-op move is ignored.
+  void moveGroupTo(int from, int to) {
+    if (finishPending) {
+      throw const StoreException('finish_retry_required');
+    }
+    final groups = this.groups;
+    if (from == to ||
+        from < 0 ||
+        to < 0 ||
+        from >= groups.length ||
+        to >= groups.length) {
+      return;
+    }
+    groups.insert(to, groups.removeAt(from));
+    _move(() => draft.blocks.setAll(0, [for (final group in groups) ...group]));
+  }
+
+  void _move(void Function() move) {
+    final before = livePart?.block;
+    move();
     _structureEdited = true;
     _closeRirPrompt();
     _openLiveBlock(before);
     notifyListeners();
   }
 
-  /// Removes [block] from the session.
+  /// Removes [block] from the session. A superset left with one exercise
+  /// ends, and a round that waited settles.
   void removeBlock(BlockState block) {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
     }
-    final before = liveSet?.block;
+    final before = livePart?.block;
     draft.blocks.remove(block);
+    tidySupersets(draft.blocks);
+    _settleWaiting();
     _structureEdited = true;
     _closeRirPrompt();
     _openLiveBlock(before);
+    notifyListeners();
+  }
+
+  // ── Supersets (supersets and drop sets S11) ───────────────────────────────
+
+  /// The exercises done in turns with [block], in order, or [block] alone.
+  List<BlockState> groupOf(BlockState block) =>
+      exerciseGroupOf(draft.blocks, block);
+
+  /// Adds [added] at the end of [anchor]'s superset, or makes one of the two
+  /// ([addToSuperset]). It leaves its own superset first.
+  void joinSuperset(BlockState anchor, BlockState added) {
+    final blocks = draft.blocks;
+    if (!blocks.contains(anchor) ||
+        !blocks.contains(added) ||
+        groupOf(anchor).contains(added)) {
+      return;
+    }
+    _regroup(() => _join(anchor, added));
+  }
+
+  void _join(BlockState anchor, BlockState added) {
+    final removed = _beforeRemoval?.set;
+    final concerned =
+        removed != null &&
+        (identical(removed.block, added) ||
+            groupOf(anchor).contains(removed.block));
+    addToSuperset(
+      draft.blocks,
+      anchor,
+      added,
+      newId: uuid.v4(),
+      removed: concerned ? removed : null,
+    );
+  }
+
+  /// Takes [block] out of its superset, to just below it. A superset of two
+  /// ends instead, both exercises staying where they are.
+  void leaveSuperset(BlockState block) =>
+      _regroup(() => takeOutOfSuperset(draft.blocks, block));
+
+  /// Ends [block]'s superset: its exercises become ordinary ones where they
+  /// are.
+  void splitSuperset(BlockState block) =>
+      _regroup(() => endSuperset(draft.blocks, block));
+
+  /// Changes a superset: no value, log or running rest changes, and the live
+  /// part stays live as if it had been tapped. Only a round that waits may
+  /// end by it ([_settleWaiting]).
+  void _regroup(void Function() change) {
+    if (finishPending) throw const StoreException('finish_retry_required');
+    final live = livePart;
+    change();
+    if (live != null) _focusedSetId = live.id;
+    _structureEdited = true;
+    _closeRirPrompt();
+    _settleWaiting();
     notifyListeners();
   }
 
@@ -2788,6 +3453,7 @@ class ActiveSessionController extends ChangeNotifier {
     required SessionRepository sessionRepo,
     bool allowRepeat = false,
     CatalogSelectionEvidence? catalogSelection,
+    BlockState? supersetWith,
   }) async {
     if (catalogSelection == null) {
       throw const StoreException(catalogBytesRequired);
@@ -2797,6 +3463,7 @@ class ActiveSessionController extends ChangeNotifier {
       catalogSelection,
       sessionRepo: sessionRepo,
       allowRepeat: allowRepeat,
+      supersetWith: supersetWith,
     );
   }
 
@@ -2805,12 +3472,15 @@ class ActiveSessionController extends ChangeNotifier {
   /// in that context, as a block built from a plan does, which also gives
   /// the "Last" row and the PR baseline; a resumed workout's own finished
   /// rows are left out. Does nothing if the workout already has a block in
-  /// that context, unless [allowRepeat].
+  /// that context, unless [allowRepeat]. With [supersetWith], still in the
+  /// workout by then, the new block joins that exercise's superset
+  /// ([joinSuperset]).
   Future<void> addCatalogBlock(
     Exercise exercise,
     CatalogSelectionEvidence selection, {
     required SessionRepository sessionRepo,
     bool allowRepeat = false,
+    BlockState? supersetWith,
   }) async {
     final current = draft;
     final reference = await sessionRepo.catalogLoadReference(
@@ -2843,6 +3513,13 @@ class ActiveSessionController extends ChangeNotifier {
       loadUnit: _loadUnit,
     );
     block.catalogDependencies.addAll(dependencies);
+    if (supersetWith != null && current.blocks.contains(supersetWith)) {
+      _regroup(() {
+        current.blocks.add(block);
+        _join(supersetWith, block);
+      });
+      return;
+    }
     current.blocks.add(block);
     _structureEdited = true;
     _closeRirPrompt();
@@ -2899,18 +3576,29 @@ class ActiveSessionController extends ChangeNotifier {
       throw const StoreException(catalogBytesRequired);
     }
 
-    // Collect the done sets in on-screen order, per block. set_number runs
-    // across the whole workout (not per exercise) — it is the only persisted
-    // record of exercise order: History and the summary order exercises by
-    // their first set_number (see SessionRepository.setsForSession).
+    // A set added in History comes back as a section of its own with its
+    // exercise's block ID. Two sections with one ID would read as one exercise
+    // that lies apart and end a superset (S14), so in a workout with a
+    // superset the later one gets an ID of its own.
+    final supersets = exerciseGroups(d.blocks);
+    if (supersets.length < d.blocks.length) {
+      final seen = <String>{};
+      for (final (i, block) in d.blocks.indexed) {
+        if (!seen.add(block.blockId)) d.blocks[i] = block._withNewId();
+      }
+    }
+
+    // Collect the done sets per block, exercise by exercise also in a
+    // superset. set_number runs across the whole workout (not per exercise) —
+    // it is the only persisted record of exercise order: History and the
+    // summary order exercises by their first set_number (see
+    // SessionRepository.setsForSession).
     final sets = <SetWrite>[];
     var setNum = 1;
     for (final block in d.blocks) {
       for (final s in block.allSets.where((s) => s.done)) {
-        final evidence = s.catalog;
-        if (evidence == null ||
-            (!evidence.validForLogging &&
-                (s.localRevision == null || s.catalogTouched))) {
+        final evidence = s.loggedCatalog;
+        if (evidence == null || !s.storable) {
           throw const StoreException('catalog_measurements_required');
         }
         sets.add(
@@ -2927,6 +3615,7 @@ class ActiveSessionController extends ChangeNotifier {
             blockId: block.blockId,
             originSlotId: block.originSlotId,
             originSlotRevision: block.originSlotRevision,
+            supersetId: block.supersetId,
           ),
         );
       }
@@ -3065,12 +3754,20 @@ class ActiveSessionController extends ChangeNotifier {
     restStart = null;
     restTotal = 0;
     restEndedAt = null;
-    _logRest = null;
+    _resetLive();
+    _notify();
+    return intent.action.target.id;
+  }
+
+  void _resetLive() {
+    _waiting = const [];
+    _logOrder.clear();
+    _roundRest = null;
+    _beforeLog = null;
+    _beforeRemoval = null;
     _focusedSetId = null;
     _rirPromptSetId = null;
     _liveSetOpen = true;
-    _notify();
-    return intent.action.target.id;
   }
 
   Future<String> finish(
@@ -3107,10 +3804,7 @@ class ActiveSessionController extends ChangeNotifier {
     restStart = null;
     restTotal = 0;
     restEndedAt = null;
-    _logRest = null;
-    _focusedSetId = null;
-    _rirPromptSetId = null;
-    _liveSetOpen = true;
+    _resetLive();
     _savePending = false;
     _savedChanges = _changes;
     _notify();

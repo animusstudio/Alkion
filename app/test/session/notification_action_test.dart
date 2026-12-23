@@ -137,8 +137,8 @@ void main() {
       c.stopRest();
       earlier = DateTime.now().subtract(const Duration(minutes: 4));
       c.restEndedAt = earlier;
-      c.logLiveSet();
-      c.startRestAfterLog(logged, 600);
+      c.restSecondsOf = (_) => 600;
+      c.logLivePart();
       await c.flushPersistence();
     }
 
@@ -177,6 +177,116 @@ void main() {
       expect(c.restStart, restStart);
       expect(c.restTotal, 600);
       expect(c.restStartedBy(logged), isTrue);
+    });
+  });
+
+  group('supersets and drop sets A7: while a rest action is being saved', () {
+    late List<BlockState> blocks;
+    setUp(() async {
+      BlockState block(String id) {
+        final selection = syntheticSelection(id, externalLoad: true);
+        final exercise = Exercise(
+          id: id,
+          name: id,
+          slug: id,
+          compound: true,
+          defaultRestSeconds: id == 'press' ? 120 : 60,
+          isTemplate: false,
+        );
+        return BlockState(
+          exercise: exercise,
+          catalogSelection: selection,
+          supersetId: 'ss',
+          resolved: ResolvedSlot(
+            exercise: exercise,
+            workSets: 2,
+            warmupSets: 0,
+            repLow: 5,
+            repHigh: 8,
+            rirLow: null,
+            rirHigh: null,
+          ),
+          warmupSets: [],
+          workingSets: [
+            for (var i = 0; i < 2; i++) syntheticLiveSet('$id-$i', selection),
+          ],
+          expanded: true,
+        );
+      }
+
+      c.seedForTest(
+        SessionDraft(
+          templateId: null,
+          name: 'Synthetic workout',
+          focus: '',
+          startedAt: DateTime.now(),
+          blocks: blocks = [block('press'), block('row')],
+        ),
+      );
+      await c.flushPersistence();
+    });
+
+    /// Runs [edits] while +30s on the running rest waits for its COMMIT, and
+    /// returns what is stored after both.
+    Future<SessionDraft> during(void Function() edits) async {
+      final action = (await drafts.notificationAction())!;
+      actions.gate = true;
+      final applying = c.applyNotificationAction(action);
+      await actions.entered.future;
+      expect(c.callbacksFrozen, isTrue);
+      edits();
+      actions.release.complete();
+      expect(await applying, isTrue);
+      await c.flushPersistence();
+      return (await drafts.load())!;
+    }
+
+    test('a log lets the round wait: the rest ends, +30s included', () async {
+      final saved = await during(() {
+        c.logLivePart();
+        expect(c.roundWaiting, isTrue);
+        expect(c.resting, isFalse);
+      });
+      expect(c.roundWaiting, isTrue);
+      expect(c.resting, isFalse);
+      expect(saved.restStart, isNull);
+      expect(saved.restEndedAt, c.restEndedAt);
+      c.logLivePart();
+      expect(c.restTotal, 120);
+    });
+
+    test('Rest now starts the rest of the round', () async {
+      final saved = await during(() {
+        c.logLivePart();
+        c.restNow();
+      });
+      expect((c.roundWaiting, c.restTotal), (false, 120));
+      expect((saved.restStart, saved.restTotal), (c.restStart, 120));
+    });
+
+    test('undo of the log that let it wait leaves nothing', () async {
+      final saved = await during(() {
+        c.logLivePart();
+        expect(c.undoLog(blocks[0].workingSets[0]), isTrue);
+      });
+      expect((c.roundWaiting, c.resting, c.restEndedAt), (false, false, null));
+      expect((saved.restStart, saved.restEndedAt), (null, null));
+    });
+
+    test('a delete that ends the wait starts the rest, and its Undo stops '
+        'it', () async {
+      final row = blocks[1];
+      final set = row.workingSets.first;
+      late DateTime? ended;
+      final saved = await during(() {
+        c.logLivePart();
+        ended = c.restEndedAt;
+        final at = c.removeSet(row, set);
+        expect(c.restTotal, 120);
+        c.restoreSet(row, set, at);
+      });
+      expect((c.roundWaiting, c.resting, c.restEndedAt), (true, false, ended));
+      expect((saved.restStart, saved.restEndedAt), (null, ended));
     });
   });
 

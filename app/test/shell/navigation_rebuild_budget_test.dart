@@ -799,7 +799,7 @@ void main() {
     // the live screen, as a notification action would, shows in the weekly
     // volume on the next frame.
     _fillLive(controller);
-    expect(controller.logLiveSet(showRir: false), isNotNull);
+    expect(controller.logLivePart(showRir: false), isNotNull);
     await tester.pump();
     expect(_weeklyLive(tester), greaterThan(liveShown));
     await settleReal(tester, ticks: 10);

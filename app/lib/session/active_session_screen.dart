@@ -161,6 +161,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     super.didChangeDependencies();
     _manager = context.read<SessionManager>();
     _controller = context.read<ActiveSessionController>();
+    if (context.read<SettingsService?>() case final settings?) {
+      _controller!.restSecondsOf = (block) => _restSeconds(settings, block);
+    }
     _messenger = ScaffoldMessenger.maybeOf(context);
   }
 
@@ -376,30 +379,26 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
 
   // ── Rest / log-bar handling ───────────────────────────────────────────────
 
-  int _restSecondsFor(BlockState b) {
-    final settings = context.read<SettingsService>();
-    return b.exercise.defaultRestSeconds ??
-        (b.exercise.compound
-            ? settings.restCompoundSeconds
-            : settings.restIsolationSeconds);
-  }
+  /// The rest of [b]: its own setting, else the app's for its kind, read when
+  /// a rest starts. The controller decides when that is.
+  static int _restSeconds(SettingsService settings, BlockState b) =>
+      b.exercise.defaultRestSeconds ??
+      (b.exercise.compound
+          ? settings.restCompoundSeconds
+          : settings.restIsolationSeconds);
 
-  /// The log bar: logs the live set (the bar has already committed any
-  /// in-flight typed value), starts rest after a newly logged working set,
-  /// and scrolls the next live set, open or closed, into view while its
-  /// exercise is open.
+  /// The log bar: logs the live part (the bar has already committed any
+  /// in-flight typed value) with the rest of its round, and scrolls the next
+  /// live set, open or closed, into view while its exercise is open.
   void _logLive(ActiveSessionController c) {
     // Settling may synchronously report the ruler's final value. Read the
     // immutable evidence only after the barrier, never from a stale snapshot.
     commitPendingInput();
-    final live = c.liveSet;
-    if (live?.set.catalog case final evidence?) {
-      if (!evidence.validForLogging) {
-        showWToast(context, AppLocalizations.of(context).catalogRequired);
-        return;
-      }
+    if (c.livePart?.loggable == false) {
+      showWToast(context, AppLocalizations.of(context).catalogRequired);
+      return;
     }
-    final r = c.logLiveSet(
+    final r = c.logLivePart(
       showRir: context.read<SettingsService>().rirControls == RirControls.show,
     );
     if (r == null) {
@@ -407,12 +406,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
     _logFeedback.value = (event: _logFeedback.value.event + 1, set: r.set);
     if (r.newlyDone) {
-      catalogTopForSet(r.block, r.set).isPr
+      // A record is the set's own values, so its drops do not repeat it.
+      r.drop == null && catalogTopForSet(r.block, r.set).isPr
           ? HapticFeedback.heavyImpact()
           : HapticFeedback.mediumImpact();
       if (!r.set.isWarmup) {
-        c.startRestAfterLog(r.set, _restSecondsFor(r.block));
-        _offerUndo(c, r.block, r.set);
+        _offerUndo(c, r.block, r.set, drop: r.drop);
       } else {
         // A working set's toast is a live region and speaks for itself.
         _announce(AppLocalizations.of(context).sessionWarmupLogged);
@@ -439,7 +438,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   /// "Set N logged · Undo" for about three seconds after a newly logged
   /// working set. It replaces any earlier toast, so only the latest log can
   /// be undone from here.
-  void _offerUndo(ActiveSessionController c, BlockState block, SetState set) {
+  void _offerUndo(
+    ActiveSessionController c,
+    BlockState block,
+    SetState set, {
+    DropState? drop,
+  }) {
     final l = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     _trackUndoToast(
@@ -449,7 +453,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
         duration: const Duration(seconds: 3),
         action: WToastAction(
           label: l.commonUndo,
-          onPressed: () => _undo(c, set),
+          onPressed: () => _undo(c, set, drop: drop),
         ),
       ),
     );
@@ -458,11 +462,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   /// Un-logs [set] (Undo, or "Mark as not done"): it becomes the live set
   /// again and the rest its log started stops. A no-op once the set is gone,
   /// already not done, or a Finish is pending.
-  void _undo(ActiveSessionController c, SetState set) {
+  void _undo(ActiveSessionController c, SetState set, {DropState? drop}) {
     if (!mounted) return;
     // Switching the live set: settle any in-flight value first.
     commitPendingInput();
-    c.undoLog(set);
+    c.undoLog(set, drop: drop);
   }
 
   /// "Delete set" at the foot of the open set, after the block confirmed a

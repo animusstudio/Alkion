@@ -73,7 +73,7 @@ void main() {
         c.updateCatalogMetric(set, 'reported_load', kg);
         c.updateCatalogMetric(set, 'repetitions', '8');
         c.focusSet(set);
-        c.logLiveSet(showRir: false);
+        c.logLivePart(showRir: false);
       }
       return finishWorkout(
         c,

@@ -265,7 +265,7 @@ final class _Live {
   /// Logs [set] as the live set, as the log bar does, without its rest.
   void log(SetState set, {bool? showRir}) {
     controller.focusSet(set);
-    controller.logLiveSet(showRir: showRir);
+    controller.logLivePart(showRir: showRir);
   }
 
   /// Ends the test with a widget without tickers, so the screen's timer and
