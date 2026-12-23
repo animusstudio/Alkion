@@ -20,7 +20,8 @@ supersets branch below; code at `4590a563`.
   the other languages can take two); dragging up and down with long and short rows, and no row
   above moving while an exercise is edited (A4); four languages at 320 and 412 dp, text 1.0 and
   2.0 (A5).
-- Limits: host only; a phone, TalkBack and the real drag shadow were not looked at. At 320 dp and
+- On a phone, 2026-12-23: installed and looked at by the owner, nothing to change.
+- Limits: the checks above are host only; TalkBack and the real drag shadow were not checked. At 320 dp and
   2.0 text the names of a superset are cut while it is dragged, as before.
 
 ## Use my values after a sync clash: host checks, 2026-12-23
