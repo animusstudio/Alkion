@@ -215,6 +215,27 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
                 ),
               ),
               Field(
+                key: const Key('training-keep-screen-on'),
+                label: l.trainingKeepScreenOn,
+                glitch: true,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AbsorbPointer(
+                    absorbing: _saving || _error != null,
+                    child: Toggle(
+                      enabled: !_saving && _error == null,
+                      value: widget.settings.keepScreenOn,
+                      semanticLabel: l.trainingKeepScreenOn,
+                      onChanged: (value) {
+                        if (_saving || _error != null) return;
+                        commitPendingInput();
+                        _write(() => widget.settings.setKeepScreenOn(value));
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              Field(
                 label: l.profileCompoundRest,
                 child: _restStepper(
                   l.profileCompoundRest,

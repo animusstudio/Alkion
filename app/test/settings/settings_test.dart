@@ -54,6 +54,46 @@ void main() {
       },
     );
 
+    test('keep screen on: on without the key, kept, never synced', () async {
+      Future<Map<String, dynamic>> stored() async {
+        final row = await database.readTransaction(
+          (tx) => tx.localState(LocalStateKind.semanticSetting, 'settings'),
+        );
+        return jsonDecode(
+              utf8.decode((row!['payload_bytes'] as List).cast<int>()),
+            )
+            as Map<String, dynamic>;
+      }
+
+      Future<List<int>> syncRows() async => [
+        for (final table in ['sync_changes', 'sync_setting_revisions'])
+          (await database.readTransaction(
+            (tx) => tx.getAll('SELECT * FROM $table'),
+          )).length,
+      ];
+
+      final svc = SettingsService.local(database);
+      await svc.load();
+      expect(svc.keepScreenOn, isTrue);
+      await svc.setMode('light');
+      expect(await stored(), isNot(contains('keep_screen_on')));
+      final before = await syncRows();
+
+      await svc.setKeepScreenOn(false);
+      expect((await stored())['keep_screen_on'], isFalse);
+      expect((await stored())['mode'], 'light');
+      expect(await syncRows(), before);
+      final reloaded = SettingsService.local(database);
+      await reloaded.load();
+      expect(reloaded.keepScreenOn, isFalse);
+
+      await reloaded.setKeepScreenOn(true);
+      final again = SettingsService.local(database);
+      await again.load();
+      expect(again.keepScreenOn, isTrue);
+      expect(await syncRows(), before);
+    });
+
     test('defaults: dark mode, accents[0], Athlete, no connection', () async {
       final svc = SettingsService.local(database);
       await svc.load();

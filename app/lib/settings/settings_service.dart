@@ -298,6 +298,11 @@ class SettingsService extends ChangeNotifier {
   /// Whether the first-start notification explainer was shown. An absent key
   /// reads as not yet explained.
   bool get notificationsExplained => _notificationsExplained;
+  bool _keepScreenOn = true;
+
+  /// Whether the screen stays on while a workout is open. A value of this
+  /// phone, not synced; an absent key reads as on.
+  bool get keepScreenOn => _keepScreenOn;
   Map<String, dynamic> _loaded = {};
   RepEntry get repEntry => _repEntry;
   RirControls get rirControls => _rirControls;
@@ -345,6 +350,7 @@ class SettingsService extends ChangeNotifier {
         : RirControls.off;
     _muscleTargetsEnabled = data['training_muscle_targets'] == true;
     _notificationsExplained = data['notifications_explained'] == true;
+    _keepScreenOn = data['keep_screen_on'] != false;
     _bodyStyle = data['body_style'] == 'female' ? 'female' : 'male';
     _mode = data['mode'] as String? ?? 'dark';
     _profileName = data['profile_name'] as String? ?? 'Athlete';
@@ -377,6 +383,9 @@ class SettingsService extends ChangeNotifier {
     'locale': _localeOverride,
     'bodyweight_goal': _bodyweightGoal.name,
     if (_notificationsExplained) 'notifications_explained': true,
+    // Written once it was turned off or already stored.
+    if (!_keepScreenOn || _loaded.containsKey('keep_screen_on'))
+      'keep_screen_on': _keepScreenOn,
   };
   bool _unboundOwed = false;
   Future<void> _save() {
@@ -409,6 +418,11 @@ class SettingsService extends ChangeNotifier {
 
   Future<void> setMuscleTargetsEnabled(bool value) {
     _muscleTargetsEnabled = value;
+    return _save();
+  }
+
+  Future<void> setKeepScreenOn(bool value) {
+    _keepScreenOn = value;
     return _save();
   }
 

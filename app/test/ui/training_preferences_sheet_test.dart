@@ -208,6 +208,27 @@ void main() {
     await harness.unmount(tester);
   });
 
+  testWidgets('the screen-on switch starts on and stores off', (tester) async {
+    await openSheet(tester);
+    final toggle = find.descendant(
+      of: find.byKey(const Key('training-keep-screen-on')),
+      matching: find.byType(Toggle),
+    );
+    expect(tester.widget<Toggle>(toggle).value, isTrue);
+    await tester.ensureVisible(toggle);
+    await tester.pump();
+    await tester.tap(toggle);
+    await settleReal(tester, ticks: 10);
+    expect(tester.widget<Toggle>(toggle).value, isFalse);
+    await tester.runAsync(() async {
+      final reopened = SettingsService.local(harness.database);
+      await reopened.load();
+      expect(reopened.keepScreenOn, isFalse);
+      reopened.dispose();
+    });
+    await harness.unmount(tester);
+  });
+
   testWidgets('a tab tap while a write runs selects nothing', (tester) async {
     await openSheet(tester);
     final rir = settings.rirControls;
@@ -237,6 +258,7 @@ void main() {
         Key('training-preferences-hint'),
         Key('training-rep-entry'),
         Key('training-rir-controls'),
+        Key('training-keep-screen-on'),
       ]) {
         final tabs = find.byKey(key);
         await tester.ensureVisible(tabs);

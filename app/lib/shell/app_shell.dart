@@ -13,8 +13,10 @@ import '../ui/profile_screen.dart';
 import '../ui/progress_screen.dart';
 import '../ui/today_screen.dart';
 import '../session/session_manager.dart';
+import '../settings/settings_service.dart';
 import '../theme/motion.dart';
 import '../theme/workout_canvas.dart';
+import '../util/keep_screen_on.dart';
 import '../util/timing_log.dart';
 import '../widgets/settle.dart';
 import '../widgets/w_toast.dart';
@@ -69,6 +71,10 @@ class _AppShellState extends State<AppShell>
   /// ([CoveredValue]).
   CoveredValue<bool>? _away;
 
+  /// The screen stays on while the workout's screen is open, if the user
+  /// wants that.
+  KeepScreenOn? _keepScreenOn;
+
   /// What the tab content's top inset follows.
   Listenable? _inset;
 
@@ -93,6 +99,15 @@ class _AppShellState extends State<AppShell>
       (m) => m.active != null && m.routeState.value != WorkoutRouteState.open,
     );
     _inset = Listenable.merge([_tab, away]);
+    final settings = context.read<SettingsService>();
+    _keepScreenOn?.dispose();
+    _keepScreenOn = KeepScreenOn(
+      Listenable.merge([manager, manager.routeState, settings]),
+      () =>
+          settings.keepScreenOn &&
+          manager.active != null &&
+          manager.routeState.value == WorkoutRouteState.open,
+    );
   }
 
   void _routeChanged() {
@@ -153,6 +168,7 @@ class _AppShellState extends State<AppShell>
     _waves.dispose();
     _manager?.routeState.removeListener(_routeChanged);
     _away?.dispose();
+    _keepScreenOn?.dispose();
     _starting.dispose();
     super.dispose();
   }
