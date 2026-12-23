@@ -833,6 +833,9 @@ final class FaultPlan {
   String? failOn;
   bool fired = false;
 
+  /// Runs once, after the next read of the engine's state ended.
+  Future<void> Function()? afterRead;
+
   void point([String? name]) {
     if ((points++ == failAt || (name != null && name == failOn)) && !fired) {
       fired = true;
@@ -850,8 +853,13 @@ final class FaultyStorage implements SyncStorage<LocalTransaction> {
   final bool withoutEpoch;
 
   @override
-  Future<T> read<T>(Future<T> Function(SyncStorageReader sync) body) =>
-      inner.read(body);
+  Future<T> read<T>(Future<T> Function(SyncStorageReader sync) body) async {
+    final result = await inner.read(body);
+    final after = plan.afterRead;
+    plan.afterRead = null;
+    await after?.call();
+    return result;
+  }
 
   @override
   Future<T> transaction<T>(
@@ -1042,6 +1050,8 @@ final class _FaultyWriter implements SyncStorageWriter {
     SyncAccountKey key,
     String epoch,
   ) => w.recordsWithReplacedRows(key, epoch);
+  @override
+  Future<T> rehearse<T>(Future<T> Function() body) => w.rehearse(body);
   @override
   Future<List<LocalRevision>> revisionsOf(SyncLocalRecord record) =>
       w.revisionsOf(record);

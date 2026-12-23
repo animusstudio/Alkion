@@ -981,6 +981,9 @@ final class _Writer extends _Reader implements SyncStorageWriter {
   }
 
   @override
+  Future<T> rehearse<T>(Future<T> Function() body) => _tx.rehearse(body);
+
+  @override
   Future<T> asServerRecord<T>(
     SyncAccountKey key,
     SyncCollection collection,

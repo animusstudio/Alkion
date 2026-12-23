@@ -394,7 +394,9 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
       return const SyncApplyRefused.malformed();
     }
     // A workout in progress started from the day keeps it as it was.
-    if (existing != null && await activeDraftNames(tx, dayId)) {
+    if (existing != null &&
+        !record.rehearsal &&
+        await activeDraftNames(tx, dayId)) {
       return const SyncApplyRefused.localWork();
     }
     final names = CatalogLocalIds(tx.profileId);

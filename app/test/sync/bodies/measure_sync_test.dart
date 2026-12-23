@@ -574,6 +574,24 @@ void main() {
       expect(await b.engine.clashes(), isEmpty);
     });
 
+    test('A3 the same weight written another way on each phone lists '
+        'nothing', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final day = await weigh(a.store, '2026-09-01', '80');
+      await a.synced();
+      final b = await phone(server);
+      await b.synced();
+      await later();
+      await reweigh(a.store, day, '81');
+      await later();
+      await reweigh(b.store, await weighIdOn(b, '2026-09-01'), '81.0');
+      await b.synced();
+      expect((await a.synced()).superseded, 1);
+      expect((await weighRow(a.store, day))['weight_kg'], '81.0');
+      expect(await a.engine.clashes(), isEmpty);
+    });
+
     test('A5 A8 a weigh-in and a goal removed elsewhere come back, unless '
         'another live one took their place: then nothing is written and the '
         'answer says so', () async {

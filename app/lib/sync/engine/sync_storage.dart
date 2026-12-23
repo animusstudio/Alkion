@@ -229,12 +229,13 @@ final class SyncRecordState {
   final List<LocalRevision>? settled;
   final DateTime? settledAt;
 
-  /// The phone's own revisions whose replacement needs no mark, in this
-  /// epoch and at most one per stored row, the newest: what a change the
-  /// server answered `applied` held, what a server record left standing when
-  /// it was adopted, what the record had when both sides met with the same
-  /// content (protocol 15), and what the user gave up with Keep. Null when
-  /// there is none.
+  /// The revisions whose replacement needs no mark, in this epoch and at
+  /// most one per stored row, the newest: the phone's own that a change the
+  /// server answered `applied` held, that a server record left standing
+  /// when it was adopted or would have when it had to wait, and that the
+  /// user gave up with Keep; and what the record had when both sides met
+  /// with the same content (protocol 15), whoever wrote it. Null when there
+  /// is none.
   final List<LocalRevision>? matched;
   final SyncRejection? rejection;
 
@@ -644,6 +645,11 @@ abstract interface class SyncStorageWriter implements SyncStorageReader {
     SyncCollection collection,
     String wireId,
   );
+
+  /// Runs [body], a write through this writer or the store's write context,
+  /// and takes back all it wrote, inside this transaction. Never nested; an
+  /// error out of [body] must end the transaction.
+  Future<T> rehearse<T>(Future<T> Function() body);
 
   /// Runs [write] as the application of one server record (plan E6): every
   /// record revision the store's write context writes inside it needs no

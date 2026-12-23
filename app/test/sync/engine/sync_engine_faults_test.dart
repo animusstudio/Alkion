@@ -1016,6 +1016,27 @@ void main() {
     Future<Object?> setsOf(Phone p, String id) async =>
         (await p.row('muscle_targets', id))!['target_sets'];
 
+    test('A3 a format that fails while the engine only asks what a waiting '
+        'answer holds does not put the record aside for good', () async {
+      final p = await phone(await serve());
+      final chest = await p.target('chest', 10);
+      await p.synced();
+      await later();
+      await p.editTarget(chest, {'target_sets': 12});
+      await later();
+      await p.serverPut(ex, wire('chest'), targetBody('chest', 14));
+      p.busy = (_) => true;
+      final failing = p.format<TargetFormat>().failApply..add(wire('chest'));
+      final result = await p.synced();
+      expect([result.superseded, result.keptAside], [1, 1]);
+      expect(await setsOf(p, chest), 12);
+      failing.clear();
+      p.busy = null;
+      expect((await p.synced()).downloaded, 1);
+      expect(await setsOf(p, chest), 14);
+      expect(await p.clashesOf(ex, wire('chest')), isNotNull);
+    });
+
     test('A8 Use mine and Keep leave a record in use alone, and one a '
         'running cycle may change', () async {
       final (p, chest, shown) = await clash();

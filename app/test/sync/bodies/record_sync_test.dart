@@ -10,6 +10,7 @@ import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/sync/bodies/record_body_support.dart';
 import 'package:alkion/sync/engine/clashes.dart';
+import 'package:alkion/sync/engine/sync_api.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,13 +74,16 @@ void main() {
     String draftId, {
     String? session,
   }) async {
+    final earlier = await store.readTransaction(
+      (tx) => tx.localState(LocalStateKind.draft, WorkoutRepository.activeKey),
+    );
     await commitWorkflowState(
       store,
       PreparedWorkflowState(
         store,
         {'draftId': draftId, 'sessionId': ?session, 'blocks': const []},
         {'draftId': draftId, 'restStart': null, 'restTotal': 0},
-        0,
+        earlier?['revision'] as int? ?? 0,
       ),
     );
   }
@@ -1037,6 +1041,229 @@ void main() {
       expect(await listed(a, wo, id), isEmpty);
     });
 
+    /// [a] changed set 1 to 81 and the other phone set 3 to 93; what the
+    /// server answers to [a] holds both.
+    Future<(Phone, Phone, String)> bothChanged() async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      await relift(b.store, id, 3, '93');
+      await b.synced();
+      return (a, b, id);
+    }
+
+    /// The other phone takes [a]'s 81 and corrects it to 91.
+    Future<void> corrects(Phone b, String id) async {
+      await b.synced();
+      expect((await setLoads(b.store, id))[1], '81');
+      await later();
+      await relift(b.store, id, 1, '91');
+      await b.synced();
+    }
+
+    test('A3 a set the server held is not lost when the other phone corrects '
+        'it, although the answer was lost and another set was changed '
+        'meanwhile', () async {
+      final (a, b, id) = await bothChanged();
+      a.api.after = (call) async {
+        if (call == 'push') {
+          throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+        }
+      };
+      expect((await a.sync()).outcome, SyncCycleOutcome.unreachable);
+      a.api.after = null;
+      await relift(a.store, id, 5, '85');
+      await corrects(b, id);
+      await a.synced();
+      await a.synced();
+      expect(await setLoads(a.store, id), ['60', '91', '62', '93', '64', '85']);
+      expect(await listed(a, wo, id), isEmpty);
+    });
+
+    test('A3 nor when the workout was open in an editor as the answer '
+        'arrived', () async {
+      final (a, b, id) = await bothChanged();
+      a.busy = (_) => true;
+      expect((await a.synced()).keptAside, 1);
+      expect(await setLoads(a.store, id), ['60', '81', '62', '63', '64', '65']);
+      await corrects(b, id);
+      await a.synced();
+      a.busy = null;
+      await a.synced();
+      expect(await setLoads(a.store, id), ['60', '91', '62', '93', '64', '65']);
+      expect(await listed(a, wo, id), isEmpty);
+    });
+
+    test('A3 nor when it was resumed as a workout in progress', () async {
+      final (a, b, id) = await bothChanged();
+      final draft = newId();
+      await startDraft(a.store, draft, session: id);
+      expect((await a.synced()).keptAside, 1);
+      await corrects(b, id);
+      // Still in progress as the correction arrives.
+      await a.synced();
+      await a.store.writeTransaction((tx) async {
+        final row = (await tx.getOptional(
+          "SELECT state_key,revision FROM local_state WHERE state_kind='draft' AND status='active'",
+        ))!;
+        await tx.retireLocalState(
+          LocalStateKind.draft,
+          row['state_key'] as String,
+          expectedRevision: row['revision'] as int,
+        );
+      });
+      await a.synced();
+      expect(await setLoads(a.store, id), ['60', '91', '62', '93', '64', '65']);
+      expect(await listed(a, wo, id), isEmpty);
+    });
+
+    test('A3 a set the waiting answer did replace is still listed, whether '
+        'the workout was open or changed meanwhile', () async {
+      for (final open in [true, false]) {
+        final (a, b, id) = await workout();
+        await relift(a.store, id, 1, '81');
+        await relift(a.store, id, 4, '84');
+        await later();
+        await relift(b.store, id, 4, '94');
+        await b.synced();
+        if (open) {
+          a.busy = (_) => true;
+          await a.synced();
+          a.busy = null;
+          await corrects(b, id);
+        } else {
+          a.afterCall = (call) async {
+            if (call != 'push') return;
+            a.afterCall = null;
+            await relift(a.store, id, 5, '85');
+            await corrects(b, id);
+            await relift(b.store, id, 4, '95');
+            await b.synced();
+          };
+          await a.synced();
+        }
+        await a.synced();
+        expect((await setLoads(a.store, id)).take(5), [
+          '60',
+          '91',
+          '62',
+          '63',
+          open ? '94' : '95',
+        ]);
+        expect(await listed(a, wo, id), [
+          'workoutSet $id-set-4: ${open ? 94 : 95} / 84',
+        ]);
+      }
+    });
+
+    test('A3 an item the server held is not lost when the answer had to wait '
+        'for an exercise this phone did not have yet', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final curl = await seedCatalogExercise(
+        a.store,
+        bundle,
+        SyntheticVariant.curl,
+      );
+      final day = await catalogDay(a.store, 'Synthetic pull day', curl);
+      final item = (await a.rows('day_template_items')).single['id'] as String;
+      Future<void> plan(Phone p, int sets) => saveDay(
+        p.store,
+        day,
+        items: {
+          item: {'target_working_sets': sets},
+        },
+      );
+      await a.synced();
+      final b = await phone(server);
+      await b.synced();
+      await later();
+      final press = await seedCatalogExercise(
+        b.store,
+        bundle,
+        SyntheticVariant.standingPress,
+      );
+      final other = (await b.rows(
+        'day_template_items',
+      )).singleWhere((row) => row['id'] == item);
+      final from = await catalogDay(b.store, 'Synthetic press day', press);
+      final pressed = (await b.rows(
+        'day_template_items',
+      )).singleWhere((row) => row['day_template_id'] == from);
+      await saveDay(
+        b.store,
+        day,
+        items: {
+          newId(): {
+            ...projectionFields(pressed),
+            'day_template_id': other['day_template_id'],
+            'position': 2,
+          },
+        },
+      );
+      await b.synced();
+      await plan(a, 5);
+      a.api.before = (call) async {
+        if (call == 'feed') {
+          throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+        }
+      };
+      expect((await a.sync()).outcome, SyncCycleOutcome.unreachable);
+      expect(await marks(a), ['keptAside splits/$day missingDependency']);
+      await b.synced();
+      await later();
+      await plan(b, 6);
+      await b.synced();
+      a.api.before = null;
+      await a.synced();
+      expect(
+        (await a.row('day_template_items', item))!['target_working_sets'],
+        6,
+      );
+      expect(await listed(a, SyncCollection.splits, day), isEmpty);
+    });
+
+    test('A3 the same number written another way is no difference; a text '
+        'is', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      await relift(a.store, id, 2, '82');
+      await later();
+      await relift(b.store, id, 1, '81.0');
+      await relift(b.store, id, 2, '82.00');
+      await b.synced();
+      expect((await a.synced()).superseded, 1);
+      expect(await setLoads(a.store, id), [
+        '60',
+        '81.0',
+        '82.00',
+        '63',
+        '64',
+        '65',
+      ]);
+      expect(await listed(a, wo, id), isEmpty);
+
+      Future<void> note(Phone p, String text) => rawEdit(
+        p.store,
+        LocalRef(p.store.profileId, RecordKind.workout, id),
+        LocalActionKind.workoutEdit,
+        [
+          (
+            LocalRef(p.store.profileId, RecordKind.workout, id),
+            {'notes': text},
+            false,
+          ),
+        ],
+      );
+      await b.synced();
+      await later();
+      await note(a, '81');
+      await later();
+      await note(b, '81.0');
+      await b.synced();
+      await a.synced();
+      expect((await a.clashesOf(wo, id))!.rows.single.changed, {'notes'});
+    });
+
     test('A3 the same correction made on both phones lists nothing', () async {
       final (a, b, id) = await workout();
       await relift(a.store, id, 1, '81');
@@ -1300,6 +1527,77 @@ void main() {
       await a.synced();
       expect(await setLoads(a.store, id), ['60', '81', '62', '93', '64', '65']);
       await agree(a, b);
+    });
+
+    test('A5 sets removed elsewhere that were changed here each keep the '
+        'number they had, and a live one has the number on the '
+        'screen', () async {
+      final (a, b, id) = await workout();
+      await dropSet(b.store, id, 1);
+      await dropSet(b.store, id, 2);
+      await dropSet(b.store, id, 4);
+      await relift(b.store, id, 0, '70');
+      await later();
+      for (final (index, load) in [(1, '81'), (2, '82'), (4, '84')]) {
+        await relift(a.store, id, index, load);
+      }
+      await b.synced();
+      await later();
+      await relift(b.store, id, 0, '71');
+      await relift(b.store, id, 5, '75');
+      await later();
+      await b.synced();
+      await a.synced();
+      expect(
+        {
+          for (final row in (await a.clashesOf(wo, id))!.rows)
+            row.row.id: row.place.number,
+        },
+        {'$id-set-1': 2, '$id-set-2': 3, '$id-set-4': 5},
+      );
+    });
+
+    test('A10 after both phones met with the same content, a value this phone '
+        'had before and set again is listed when it is replaced', () async {
+      final (a, b, id) = await workout();
+      await relift(b.store, id, 1, '91');
+      await b.synced();
+      await a.synced();
+      a.server.reset();
+      await b.synced();
+      final met = await a.synced();
+      expect([met.firstConnection, met.downloaded], [true, 0]);
+      expect(await listed(a, wo, id), isEmpty);
+      await later();
+      await relift(a.store, id, 1, '61');
+      await later();
+      await relift(b.store, id, 1, '71');
+      await b.synced();
+      await a.synced();
+      expect((await setLoads(a.store, id))[1], '71');
+      expect(await listed(a, wo, id), ['workoutSet $id-set-1: 71 / 61']);
+    });
+
+    test('A8 a set changed here in the moment of the answer: nothing is '
+        'written and the answer says so', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      await relift(a.store, id, 2, '82');
+      await later();
+      await relift(b.store, id, 1, '91');
+      await relift(b.store, id, 2, '92');
+      await b.synced();
+      a.faults = FaultPlan();
+      a.restart();
+      await a.synced();
+      final shown = await a.clashesOf(wo, id);
+      expect(shown!.rows, hasLength(2));
+      a.faults!.afterRead = () => relift(a.store, id, 1, '99');
+      expect(
+        await a.engine.useMine(wo, id, shown),
+        SyncRecordActionOutcome.changedSinceShown,
+      );
+      expect(await setLoads(a.store, id), ['60', '99', '92', '63', '64', '65']);
     });
 
     test('A6 a workout deleted elsewhere while a set was changed here comes '

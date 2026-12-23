@@ -72,6 +72,7 @@ final class SyncIncomingRecord {
     required this.deleted,
     required this.editedAt,
     required this.body,
+    this.rehearsal = false,
   });
   final String wireId;
   final String version;
@@ -80,6 +81,11 @@ final class SyncIncomingRecord {
   /// The envelope's edit time as text; the format checks it when it uses it.
   final String editedAt;
   final Map<String, Object?> body;
+
+  /// The engine only asks what the record would write and takes it all back
+  /// ([SyncStorageWriter.rehearse]): a workout in progress is then no
+  /// reason to refuse.
+  final bool rehearsal;
 }
 
 sealed class SyncApplyResult {

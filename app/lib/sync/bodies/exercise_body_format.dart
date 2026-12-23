@@ -452,7 +452,9 @@ final class ExerciseBodyFormat
     }
     // A workout in progress that uses the exercise is never changed under
     // it: the record waits until the workout ends (plan E8).
-    if (existing != null && await activeDraftNames(tx, exercise)) {
+    if (existing != null &&
+        !record.rehearsal &&
+        await activeDraftNames(tx, exercise)) {
       return const SyncApplyRefused.localWork();
     }
     final bindingId = binding == null

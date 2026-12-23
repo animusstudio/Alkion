@@ -102,6 +102,30 @@ void main() {
     }
   });
 
+  test('a rehearsal keeps its result and none of its writes, and leaves '
+      'what the transaction wrote before', () async {
+    Future<int> put(LocalTransaction tx, String key) => tx.putLocalState(
+      LocalStateKind.semanticSetting,
+      key,
+      _bytes('{}'),
+      expectedRevision: 0,
+    );
+    await storage.transaction((sync, tx) async {
+      await put(tx, 'before');
+      expect(await sync.rehearse(() => put(tx, 'tried')), 1);
+      await put(tx, 'after');
+    });
+    expect(
+      [
+        for (final row in await store.getAll(
+          "SELECT state_key FROM local_state WHERE state_key IN ('before','tried','after') ORDER BY state_key",
+        ))
+          row['state_key'],
+      ],
+      ['after', 'before'],
+    );
+  });
+
   test('the connection key is the one the connection record uses', () {
     expect(syncConnectionStateKey, LocalSyncConnectionRecords.key);
   });

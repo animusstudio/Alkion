@@ -19,9 +19,31 @@ const _bookkeeping = {
   'contextRevision',
 };
 
-/// [value] without the bookkeeping inside it, as text to compare.
-String _said(Object? value) {
+/// The columns that hold a measured value as the text it was typed as. In a
+/// set's evidence that is the `raw` of a quantity (`state`, `raw`, `unit`).
+const _measured = {'weight_kg', 'base_weight_kg', 'plate_step_kg'};
+
+final _number = RegExp(r'^\s*([+-]?)0*(\d+)(?:[.,](\d*?)0*)?\s*$');
+
+/// A measured value as the number it is ("81", "81.0" and "81,0" are one),
+/// or itself when it is none.
+Object? _quantity(Object? value) {
+  final match = _number.firstMatch('$value');
+  if (match == null) return value;
+  final fraction = match[3] ?? '';
+  final digits = '${match[2]}${fraction.isEmpty ? '' : '.$fraction'}';
+  return match[1] == '-' && digits != '0' ? '-$digits' : digits;
+}
+
+/// What [value], the field [key] of a row, says, as text to compare: without
+/// the bookkeeping inside it and with a measured value as its number.
+String _said(String key, Object? value) {
   Object? plain(Object? value) => switch (value) {
+    {'state': _, 'raw': final Object raw, 'unit': final Object? unit}
+        when _number.hasMatch('$raw') =>
+      {'raw': _quantity(raw), 'unit': unit},
+    final double number when number == number.truncateToDouble() =>
+      number.toInt(),
     final Map map => {
       for (final MapEntry(:key, :value) in map.entries)
         if (!_bookkeeping.contains(key)) key: plain(value),
@@ -29,7 +51,10 @@ String _said(Object? value) {
     final List list => [for (final entry in list) plain(entry)],
     _ => value,
   };
-  return canonicalJson(plain(value), strict: false);
+  return canonicalJson(
+    _measured.contains(key) ? _quantity(value) : plain(value),
+    strict: false,
+  );
 }
 
 /// One stored row where the server's value replaced one of the user's.
@@ -68,6 +93,7 @@ final class SyncRecordClashes {
     required this.returns,
     required this.recordRemoved,
     this.since,
+    this.current = const [],
   });
   final SyncCollection collection;
   final String wireId;
@@ -86,6 +112,10 @@ final class SyncRecordClashes {
 
   /// When the server's version was adopted.
   final DateTime? since;
+
+  /// Every stored row of the record at the revision this was worked out
+  /// from: what a return compares before it writes.
+  final List<LocalRevision> current;
 
   /// Whether [other] names the same revisions on both sides, so an answer
   /// to one is an answer to the other.
@@ -107,14 +137,16 @@ bool _same(SyncRowContent a, SyncRowContent b) =>
 /// it was written and stays as it is.
 Set<String> _changed(SyncRowContent now, SyncRowContent yours) => {
   for (final MapEntry(:key, :value) in yours.fields.entries)
-    if (!_bookkeeping.contains(key) && _said(value) != _said(now.fields[key]))
+    if (!_bookkeeping.contains(key) &&
+        _said(key, value) != _said(key, now.fields[key]))
       key,
 };
 
 /// The clashes of the record [state] stands for under [key] in [epoch], or
 /// null. A row clashes when the server record whose version the phone holds
 /// now wrote its current revision directly over one of the user's own, the
-/// server never held that one, its content differs from the current, and it
+/// server never held that one ([SyncRecordState.matched]), its content
+/// differs from the current, and it
 /// differs from what the server last held of the row before: a save that
 /// wrote a row again without changing it lost nothing. No change may be
 /// open for the record, and nothing may have been edited since the record
@@ -169,7 +201,8 @@ Future<SyncRecordClashes?> recordClashes(
   for (final row in written) {
     final LocalRevision(:kind, :id) = row.row;
     final mine = held[(kind, id)];
-    if (!row.overOwn || mine == row.previous) continue;
+    // Held at the current revision: both sides met with it.
+    if (!row.overOwn || (mine != null && mine >= row.previous)) continue;
     final now = await sync.contentOf(row.row);
     final yours = await sync.contentOf(LocalRevision(kind, id, row.previous));
     if (now == null || yours == null || _same(now, yours)) continue;
@@ -209,6 +242,7 @@ Future<SyncRecordClashes?> recordClashes(
     }),
     recordRemoved: removed,
     since: state.settledAt,
+    current: current,
   );
 }
 
