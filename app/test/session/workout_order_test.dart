@@ -144,11 +144,12 @@ class _Workout {
 
   String get live => c.livePart == null ? '-' : name(c.livePart!);
 
+  /// What the Next line and the notification named before each log.
+  final nextNamed = <String>[], notified = <String?>[];
+
   void log() {
-    final next = c.livePart!;
-    // One answer for the bar, the Next line and the notification (A10).
-    expect(c.nextPart?.id, next.id);
-    expect(notificationNextName(c), next.block.exercise.name);
+    nextNamed.add(name(c.nextPart!));
+    notified.add(notificationNextName(c));
     final r = c.logLivePart()!;
     _undo = () => c.undoLog(r.set, drop: r.drop);
   }
@@ -375,6 +376,13 @@ void main() {
         final w = build();
         change?.call(w);
         expect(w.logAll(), want);
+        // A10: the Next line names the part the bar logs, and the
+        // notification that part's exercise.
+        final parts = want.split(' ').where((word) => word != '|').toList();
+        expect(w.nextNamed, parts);
+        expect(w.notified, [
+          for (final part in parts) RegExp('^[a-z]+').stringMatch(part),
+        ]);
         // S7: at most one set in a round, in the order of the rounds.
         for (final group in w.c.groups.where((g) => g.length > 1)) {
           for (final block in group) {
@@ -396,6 +404,45 @@ void main() {
         ].join(' '),
         'press1:1 row1:1 press2:2 row2:2',
       );
+    });
+
+    test('a set deleted just before a superset is made comes back at its '
+        'place, in the first exercise and in the one that joins', () {
+      for (final (anchor, added, want) in [
+        (0, 1, 'press2 | press3 row1 | row2 | row3 |'),
+        (1, 0, 'press2 | row1 press3 | row2 | row3 |'),
+      ]) {
+        for (final undone in [true, false]) {
+          final w = _Workout.plain();
+          final deleted = w.set(0, 2);
+          w.delete(w.c.partOf(deleted));
+          w.join(anchor, added);
+          if (undone) {
+            w.undo();
+            expect(w.set(0, 2), same(deleted));
+          }
+          // The set after the deleted one stayed live; log in the order.
+          w.c.focusSet(w.c.parts.firstWhere((part) => !part.done).set);
+          expect(
+            w.logAll(),
+            startsWith(
+              undone
+                  ? want
+                  // Without Undo no exercise is left alone in a round.
+                  : anchor == 0
+                  ? 'press2 row1 | row2 | row3 |'
+                  : 'row1 press2 | row2 | row3 |',
+            ),
+          );
+        }
+      }
+      // The last set comes back into the round after the one before it.
+      final w = _Workout.plain();
+      w.delete(w.c.partOf(w.set(0, 3)));
+      w
+        ..join(0, 1)
+        ..undo();
+      expect(w.logAll(), startsWith('press2 row1 | press3 row2 | row3 |'));
     });
 
     test('a set deleted before a join moves its round with the others', () {
