@@ -190,7 +190,7 @@ Exercise pickers; the Profile band, rows, tabs and swatches.
 | Wording | Sessions, variants and setups in Progress only | One vocabulary | T4 to T6 |
 | Profile | Settings groups and the Animus section are bordered panels with hairlines inside | Label and hairline rows | T8 |
 | Today | Weekly volume is a bordered card with pill tracks; stat tiles have no rules | Flat section with dot bars; shared band | Done in the [Today plan](2026-12-17-today-ui.md) (T1) |
-| Plan | Plan volume is a bordered card while the day view shows the same figure flat; day-editor slots are stacked cards | Flat volume block; review the slots | Volume block done in the [Today plan](2026-12-17-today-ui.md) (T4); the day-editor slots stay a follow-up |
+| Plan | Plan volume is a bordered card while the day view shows the same figure flat; day-editor slots are stacked cards | Flat volume block; review the slots | Volume block done in the [Today plan](2026-12-17-today-ui.md) (T4); the day-editor slots done in the [day editor plan](2026-12-23-day-editor-lines.md) |
 | Workout summary | Filled stat tiles with a bottom line | Shared band | Done in the [Today plan](2026-12-17-today-ui.md) (T5) |
 | Controls | The boxed segment is written three times; section headings come in five near-identical styles | One segment widget, one section label | Follow-up |
 | Shapes | Stadium toggles and chips beside 8-radius controls | One shape for small toggles | Follow-up |

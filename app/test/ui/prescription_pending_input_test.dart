@@ -5,7 +5,7 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/settings/settings_service.dart' show RirControls;
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/ui/editor_guard.dart';
@@ -62,7 +62,7 @@ class _CardHostState extends State<_CardHost> {
   bool expanded = true;
 
   @override
-  Widget build(BuildContext context) => DaySlotCard(
+  Widget build(BuildContext context) => DaySlotRow(
     instanceKey: widget.slot.instanceKey,
     draft: widget.slot.draft,
     exercise: _exercise,

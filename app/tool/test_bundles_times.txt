@@ -298,7 +298,7 @@ test/ui/bodyweight_history_card_test.dart 3.2
 test/ui/catalog_history_editor_test.dart 0.7
 test/ui/catalog_volume_agreement_test.dart 2.7
 test/ui/character_body_test.dart 0.2
-test/ui/day_slot_card_test.dart 6.8
+test/ui/day_slot_row_test.dart 6.8
 test/ui/day_view_test.dart 10.0
 test/ui/editor_guard_test.dart 0.0
 test/ui/editor_save_failure_test.dart 3.6

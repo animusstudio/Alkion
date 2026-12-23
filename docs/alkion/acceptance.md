@@ -6,6 +6,24 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Day editor without cards: host checks, 2026-12-23
+
+[Plan](../plans/2026-12-23-day-editor-lines.md) T1, branch `feat/day-editor-lines-20261223`, on the
+supersets branch below; code at `4590a563`.
+
+- PASS on the host at `4590a563`: `make -C app test` (6,325 passed, 4 skipped),
+  `make -C app analyze`, `make -C app format`.
+- PASS on the host at `baeeeef6`, with *Use my values* and the superset rules for it merged in:
+  the whole suite in two shards (6,438 passed, 4 skipped), analyze and format.
+- What was checked: no fill, outline or gap and exactly one hairline between neighbours in both
+  themes (A1, A2, A6); artwork in one line and the values on one line at 412 dp in English (A3;
+  the other languages can take two); dragging up and down with long and short rows, and no row
+  above moving while an exercise is edited (A4); four languages at 320 and 412 dp, text 1.0 and
+  2.0 (A5).
+- On a phone, 2026-12-23: installed and looked at by the owner, nothing to change.
+- Limits: the checks above are host only; TalkBack and the real drag shadow were not checked. At 320 dp and
+  2.0 text the names of a superset are cut while it is dragged, as before.
+
 ## Use my values after a sync clash: host checks, 2026-12-23
 
 [Plan](../plans/2026-12-23-use-my-values.md), branch `fix/use-my-values-20261223` (baseline

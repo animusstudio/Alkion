@@ -4,14 +4,19 @@ import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/motion.dart';
+import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/editor_guard.dart';
+import 'package:alkion/ui/slot_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/app_fonts.dart';
 import '../support/screen_harness.dart';
 
 // Supersets in the day editor over a real store (supersets and drop sets S11,
@@ -44,6 +49,8 @@ Future<void> _seed(
 }
 
 void main() {
+  setUpAll(preloadAppFonts);
+
   final harness = ScreenHarness();
   tearDown(harness.close);
 
@@ -53,20 +60,24 @@ void main() {
   Future<void> mount(
     WidgetTester tester, {
     Locale locale = const Locale('en'),
+    Brightness brightness = Brightness.dark,
   }) async {
     guard = EditorGuard();
     closed = 0;
     await tester.pumpWidget(
       harness.wrap(
-        Scaffold(
-          body: DayEditor(id: 'd1', onBack: () => closed++, guard: guard),
+        Theme(
+          data: buildTheme(brightness, defaultWorkoutAccent),
+          child: Scaffold(
+            body: DayEditor(id: 'd1', onBack: () => closed++, guard: guard),
+          ),
         ),
         locale: locale,
       ),
     );
     await settleUntilFound(
       tester,
-      find.byType(DaySlotCard),
+      find.byType(DaySlotRow),
       where: 'day editor',
     );
     // The dissolve over the loaded editor takes no pointer.
@@ -78,6 +89,7 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     Map<int, String> supersets = const {},
+    Brightness brightness = Brightness.dark,
   }) async {
     await harness.open(tester, seed: (d) => _seed(d, supersets: supersets));
     setPhone(tester, width: 412);
@@ -85,7 +97,7 @@ void main() {
       tester.view.physicalSize.width,
       2600 * tester.view.devicePixelRatio,
     );
-    await mount(tester);
+    await mount(tester, brightness: brightness);
     expect(guard.isDirty(), isFalse);
   }
 
@@ -97,12 +109,12 @@ void main() {
 
   /// The day on screen, top to bottom.
   String shown(WidgetTester tester) {
-    final cards = find.byType(DaySlotCard).evaluate().map((element) {
-      final card = element.widget as DaySlotCard;
+    final cards = find.byType(DaySlotRow).evaluate().map((element) {
+      final card = element.widget as DaySlotRow;
       return (
         letter: _names[card.displayName ?? card.exercise.name] ?? '?',
         top: tester.getTopLeft(find.byWidget(card)).dy,
-        joined: card.superset && card.divided,
+        joined: card.superset && !card.first,
       );
     }).toList()..sort((a, b) => a.top.compareTo(b.top));
     final text = StringBuffer();
@@ -113,9 +125,12 @@ void main() {
     return text.toString();
   }
 
-  DaySlotCard cardOf(WidgetTester tester, String name) => tester
-      .widgetList<DaySlotCard>(find.byType(DaySlotCard))
+  DaySlotRow cardOf(WidgetTester tester, String name) => tester
+      .widgetList<DaySlotRow>(find.byType(DaySlotRow))
       .singleWhere((card) => (card.displayName ?? card.exercise.name) == name);
+
+  Rect rectOf(WidgetTester tester, String name) =>
+      tester.getRect(find.byWidget(cardOf(tester, name)));
 
   Finder keyOf(WidgetTester tester, String name, String part) => find.byKey(
     ValueKey('day-slot-$part-${cardOf(tester, name).instanceKey}'),
@@ -156,6 +171,87 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await gesture.up();
     await settle(tester);
+  }
+
+  final addExercise = find.widgetWithText(TextButton, en.dayEditorAddExercise);
+
+  /// Every painted box of the exercise list and of Add exercise.
+  Iterable<({Rect rect, Decoration decoration})> boxes(WidgetTester tester) =>
+      tester
+          .renderObjectList<RenderDecoratedBox>(
+            find.descendant(
+              of: find.byType(DayEditor),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map(
+            (box) => (
+              rect: box.localToGlobal(Offset.zero) & box.size,
+              decoration: box.decoration,
+            ),
+          );
+
+  /// The section hairlines on the page, top to bottom, as (left, y, right).
+  List<(double, double, double)> hairlines(
+    WidgetTester tester,
+    WorkoutTokens tokens,
+  ) => [
+    for (final (:rect, :decoration) in boxes(tester))
+      if (decoration case BoxDecoration(:final Border border)) ...[
+        if (border.top.color == tokens.lineSection &&
+            border.top.style == BorderStyle.solid)
+          (rect.left, rect.top, rect.right),
+        if (border.bottom.color == tokens.lineSection &&
+            border.bottom.style == BorderStyle.solid)
+          (rect.left, rect.bottom, rect.right),
+      ],
+  ]..sort((a, b) => a.$2.compareTo(b.$2));
+
+  /// Nothing as wide as the page's content has a surface: no fill, no
+  /// rounding, no side line.
+  void expectNoSurface(WidgetTester tester, String where) {
+    final page = tester.getRect(find.byType(DayEditor));
+    final rows = [find.byType(ReorderableListView), addExercise];
+    bool wide(double width) => width >= page.width - 32;
+    for (final row in rows) {
+      final area = tester.getRect(row);
+      for (final (:rect, :decoration) in boxes(tester)) {
+        if (!wide(rect.width) || !area.contains(rect.center)) continue;
+        final box = decoration as BoxDecoration;
+        expect(box.color, isNull, reason: where);
+        expect(box.borderRadius, isNull, reason: where);
+        if (box.border case final Border border) {
+          expect(border.left, BorderSide.none, reason: where);
+          expect(border.right, BorderSide.none, reason: where);
+        }
+      }
+      for (final element
+          in find
+              .descendant(
+                of: row,
+                matching: find.byType(Material),
+                matchRoot: true,
+              )
+              .evaluate()) {
+        if (!wide((element.renderObject! as RenderBox).size.width)) continue;
+        final material = element.widget as Material;
+        final fill = material.type == MaterialType.transparency
+            ? 0.0
+            : material.color?.a ?? 0;
+        expect(fill, 0, reason: where);
+        final shape = material.shape;
+        expect(
+          shape == null || shape == const RoundedRectangleBorder(),
+          isTrue,
+          reason: '$where: $shape',
+        );
+      }
+      expect(
+        find.descendant(of: row, matching: find.byType(ColoredBox)),
+        findsNothing,
+        reason: where,
+      );
+    }
   }
 
   Future<List<Slot>> save(WidgetTester tester) async {
@@ -245,9 +341,9 @@ void main() {
 
     /// The opacity each card is drawn at, by its letter.
     Map<String, double> drawn() => {
-      for (final element in find.byType(DaySlotCard).evaluate())
-        _names[(element.widget as DaySlotCard).displayName ??
-                (element.widget as DaySlotCard).exercise.name] ??
+      for (final element in find.byType(DaySlotRow).evaluate())
+        _names[(element.widget as DaySlotRow).displayName ??
+                (element.widget as DaySlotRow).exercise.name] ??
             '?': tester
             .widgetList<FadeTransition>(
               find.ancestor(
@@ -431,6 +527,140 @@ void main() {
     await harness.unmount(tester);
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets('exercises are rows on the page parted by one hairline, '
+        'closed or open, in ${brightness.name}', (tester) async {
+      await open(tester, supersets: {1: 'x', 2: 'x'}, brightness: brightness);
+      expect(shown(tester), 'A B+C D');
+      final tokens = buildTheme(
+        brightness,
+        defaultWorkoutAccent,
+      ).extension<WorkoutTokens>()!;
+
+      void check(String where) {
+        expectNoSurface(tester, where);
+        final add = tester.getRect(addExercise);
+        // None above the first exercise and none inside the superset.
+        expect(hairlines(tester, tokens), [
+          (0.0, tester.getTopLeft(find.byType(DaySupersetHeading)).dy, 412.0),
+          (0.0, rectOf(tester, 'Delta').top, 412.0),
+          (0.0, add.top, 412.0),
+          (0.0, add.bottom, 412.0),
+        ], reason: where);
+        // No gap: the rows follow each other, Add exercise last.
+        expect(rectOf(tester, 'Beta').bottom, rectOf(tester, 'Gamma').top);
+        expect(rectOf(tester, 'Gamma').bottom, rectOf(tester, 'Delta').top);
+        expect(rectOf(tester, 'Delta').bottom, add.top);
+      }
+
+      check('closed');
+      for (final name in _names.keys) {
+        await tester.tap(keyOf(tester, name, 'expand'));
+        await settle(tester);
+        expect(cardOf(tester, name).expanded, isTrue);
+        check('$name open');
+      }
+      await harness.unmount(tester);
+    });
+  }
+
+  testWidgets('all artwork stands in one line 16 dp in, the bracket beside it, '
+      'and a press reaches the edge', (tester) async {
+    await open(tester, supersets: {1: 'x', 2: 'x'});
+    for (final name in _names.keys) {
+      final row = find.byWidget(cardOf(tester, name));
+      final artwork = find.descendant(
+        of: row,
+        matching: find.byType(SlotThumbnail),
+      );
+      expect(tester.getTopLeft(artwork).dx, 16, reason: name);
+      expect(rectOf(tester, name).left, 0);
+      expect(rectOf(tester, name).right, 412);
+      expect(tester.getTopLeft(keyOf(tester, name, 'expand')).dx, 0);
+    }
+    for (final bracket
+        in find.byKey(const Key('superset-bracket')).evaluate()) {
+      final box = bracket.renderObject! as RenderBox;
+      final left = box.localToGlobal(Offset.zero).dx;
+      expect(left, greaterThan(0));
+      expect(left + box.size.width, lessThan(16));
+    }
+    // The rest keeps the page margin.
+    for (final rest in [
+      find.byType(TextField).first,
+      find.widgetWithText(FilledButton, en.dayEditorSaveChanges),
+    ]) {
+      expect(tester.getRect(rest).left, 16);
+      expect(tester.getRect(rest).right, 412 - 16);
+    }
+    await harness.unmount(tester);
+  });
+
+  testWidgets('Add exercise is a row with a plus', (tester) async {
+    await open(tester);
+    final plus = find.descendant(
+      of: addExercise,
+      matching: find.byType(AlkionIcon),
+    );
+    expect(tester.widget<AlkionIcon>(plus).glyph, AlkionGlyph.add);
+    expect(tester.getTopLeft(plus).dx, 16);
+    expect(tester.getSize(addExercise).height, greaterThanOrEqualTo(48));
+    await harness.unmount(tester);
+  });
+
+  testWidgets('editing the open exercise resizes no other row', (tester) async {
+    const names = ['Row', 'Dip', 'Fly', 'Curl', 'Incline triceps extension'];
+    await harness.open(
+      tester,
+      seed: (d) async {
+        await _seed(d, names: names);
+        await d.execute(
+          'UPDATE day_template_items SET target_warmup_sets=0, '
+          'target_rir_low=NULL, target_rir_high=NULL '
+          "WHERE id<>'d1-i4'",
+        );
+      },
+    );
+    setPhone(tester, width: 360);
+    tester.view.physicalSize = Size(
+      tester.view.physicalSize.width,
+      2600 * tester.view.devicePixelRatio,
+    );
+    await mount(tester, locale: const Locale('de'));
+    List<double> others() => [
+      for (final name in names.take(4)) rectOf(tester, name).height,
+    ];
+    final closed = others();
+    final last = names.last;
+    final before = rectOf(tester, last).height;
+    await tester.tap(keyOf(tester, last, 'expand'));
+    await settle(tester);
+    await tester.tap(keyOf(tester, last, 'more'));
+    await settle(tester);
+    expect(others(), closed);
+    final top = rectOf(tester, last).top;
+    for (final stepper in ['drops', 'warmups']) {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(Key('day-slot-$stepper')),
+          matching: find.byKey(const Key('stepper-inc')),
+        ),
+      );
+      await settle(tester);
+      expect(others(), closed, reason: stepper);
+      expect(rectOf(tester, last).top, top, reason: stepper);
+    }
+
+    // Closed, the rows follow the one that grew.
+    await tester.tap(keyOf(tester, last, 'expand'));
+    await settle(tester);
+    final tallest = rectOf(tester, last).height;
+    expect(tallest, greaterThan(before));
+    expect(tallest * 2 / 3, greaterThan(closed.first));
+    expect(others(), everyElement(moreOrLessEquals(tallest * 2 / 3)));
+    await harness.unmount(tester);
+  });
+
   group('dragging', () {
     Finder handle(WidgetTester tester, String name) =>
         keyOf(tester, name, 'reorder');
@@ -440,7 +670,11 @@ void main() {
       tester,
     ) async {
       await open(tester, supersets: {0: 'x', 1: 'x'});
-      await drag(tester, find.byKey(group), 100);
+      // Down, the heading has to clear its own rows, then half of the next.
+      final past =
+          rectOf(tester, 'Gamma').center.dy -
+          tester.getBottomLeft(find.byType(DaySupersetHeading)).dy;
+      await drag(tester, find.byKey(group), past + 8);
       expect(shown(tester), 'C A+B D');
       await drag(tester, find.byKey(group), 400);
       expect(shown(tester), 'C D A+B');
@@ -499,7 +733,7 @@ void main() {
       expect(shown(tester), 'B+C A D');
       for (final fade in tester.widgetList<FadeTransition>(
         find.ancestor(
-          of: find.byType(DaySlotCard),
+          of: find.byType(DaySlotRow),
           matching: find.byType(FadeTransition),
         ),
       )) {
@@ -527,8 +761,111 @@ void main() {
           expect(shown(tester), 'A B+C D', reason: 'back from $part');
         }
       }
-      await drag(tester, handle(tester, 'Delta'), -height - 40);
+      // To the upper half of the heading.
+      await drag(tester, handle(tester, 'Delta'), -height + 8);
       expect(shown(tester), 'A D B+C');
+      await harness.unmount(tester);
+    });
+
+    for (final heading in [false, true]) {
+      testWidgets('the dragged ${heading ? 'superset' : 'exercise'} is opaque '
+          'over the rows below it', (tester) async {
+        await open(tester, supersets: {1: 'x', 2: 'x'});
+        final gesture = await tester.startGesture(
+          tester.getCenter(
+            heading ? find.byKey(group) : handle(tester, 'Alpha'),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+        for (var i = 0; i < 5; i++) {
+          await gesture.moveBy(const Offset(0, 10));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 400));
+        final floating = tester.widget<Material>(
+          find
+              .ancestor(
+                of: heading
+                    ? find.text('Beta, Gamma')
+                    : find.byWidget(cardOf(tester, 'Alpha')),
+                matching: find.byWidgetPredicate(
+                  (w) => w is Material && w.elevation > 0,
+                ),
+              )
+              .first,
+        );
+        expect(floating.color!.a, 1);
+        // Its chips and artwork stay visible on it.
+        final tokens = tester.element(find.byType(ReorderableListView)).tokens;
+        expect(floating.color, isNot(tokens.surface2));
+        expect(floating.shadowColor, Colors.black);
+        await gesture.up();
+        await settle(tester);
+        await harness.unmount(tester);
+      });
+    }
+
+    testWidgets('a long name goes up past a short one and past a superset at '
+        '320dp 2.0x', (tester) async {
+      // Four lines beside the artwork.
+      const long = 'Incline dumbbell triceps extension';
+      await harness.open(
+        tester,
+        seed: (d) async {
+          await _seed(
+            d,
+            names: ['Row', 'Dip', 'Fly', 'Curl', long],
+            supersets: {1: 'x', 2: 'x'},
+          );
+          // The short ones show one value, the long one several.
+          await d.execute(
+            'UPDATE day_template_items SET target_warmup_sets=0, '
+            'target_rir_low=NULL, target_rir_high=NULL '
+            "WHERE id<>'d1-i4'",
+          );
+          await d.execute(
+            "UPDATE day_template_items SET target_drops=2 WHERE id='d1-i4'",
+          );
+        },
+      );
+      setPhone(tester, width: 320, textScale: 2);
+      tester.view.physicalSize = Size(
+        tester.view.physicalSize.width,
+        4200 * tester.view.devicePixelRatio,
+      );
+      await mount(tester);
+      List<String> order() =>
+          (tester.widgetList<DaySlotRow>(find.byType(DaySlotRow)).toList()
+                ..sort(
+                  (a, b) => tester
+                      .getTopLeft(find.byWidget(a))
+                      .dy
+                      .compareTo(tester.getTopLeft(find.byWidget(b)).dy),
+                ))
+              .map((card) => card.displayName ?? card.exercise.name)
+              .toList();
+      Future<void> up(double Function() to) async =>
+          drag(tester, handle(tester, long), to() - rectOf(tester, long).top);
+      // Near the top of the row above; lower down, the list wavers between
+      // both places for a row this much taller.
+      for (final part in [.02, .05, .1, .15, .2]) {
+        double within() =>
+            rectOf(tester, 'Curl').top + rectOf(tester, 'Curl').height * part;
+        await up(within);
+        expect(order(), ['Row', 'Dip', 'Fly', long, 'Curl'], reason: '$part');
+        await drag(
+          tester,
+          handle(tester, long),
+          rectOf(tester, 'Curl').height - 8,
+        );
+        expect(order(), ['Row', 'Dip', 'Fly', 'Curl', long], reason: '$part');
+      }
+      await up(() => tester.getTopLeft(find.byType(DaySupersetHeading)).dy + 8);
+      expect(order(), ['Row', long, 'Dip', 'Fly', 'Curl']);
+      await up(
+        () => rectOf(tester, 'Row').top + rectOf(tester, 'Row').height / 4,
+      );
+      expect(order(), [long, 'Row', 'Dip', 'Fly', 'Curl']);
       await harness.unmount(tester);
     });
 
@@ -536,7 +873,11 @@ void main() {
       tester,
     ) async {
       await open(tester, supersets: {0: 'x', 1: 'x', 2: 'x'});
-      await drag(tester, handle(tester, 'Alpha'), 100);
+      await drag(
+        tester,
+        handle(tester, 'Alpha'),
+        rectOf(tester, 'Beta').height,
+      );
       expect(shown(tester), 'B+A+C D');
       await drag(tester, handle(tester, 'Beta'), 900);
       expect(shown(tester), 'A+C+B D');
@@ -589,7 +930,7 @@ void main() {
     for (final width in [320.0, 412.0]) {
       for (final textScale in [1.0, 2.0]) {
         final where = '${width.round()}dp ${textScale}x $code';
-        testWidgets('a superset card holds at $where', (tester) async {
+        testWidgets('a day with a superset holds at $where', (tester) async {
           final semantics = tester.ensureSemantics();
           await harness.open(
             tester,

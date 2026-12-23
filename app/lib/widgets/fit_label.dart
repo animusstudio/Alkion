@@ -130,6 +130,37 @@ class FitLabel extends StatelessWidget {
     maxWidth,
   );
 
+  /// The size a label of [text] takes in [maxWidth], shrunk and cut as it is
+  /// shown. [style] is the resolved one: the surrounding text style merged with
+  /// the label's own.
+  static Size measure(
+    BuildContext context,
+    String text, {
+    required TextStyle style,
+    int maxLines = 1,
+    required double maxWidth,
+  }) {
+    final paragraph = RenderParagraph(
+      TextSpan(
+        text: text,
+        style: MediaQuery.boldTextOf(context)
+            ? style.merge(const TextStyle(fontWeight: FontWeight.bold))
+            : style,
+      ),
+      textDirection: Directionality.of(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    final label = RenderFitLabel(
+      ambient: MediaQuery.textScalerOf(context),
+      maxLines: maxLines,
+      minScale: 0.8,
+    )..child = paragraph;
+    final size = label.getDryLayout(BoxConstraints(maxWidth: maxWidth));
+    label.dispose();
+    paragraph.dispose();
+    return size;
+  }
+
   @override
   Widget build(BuildContext context) {
     final ambient = MediaQuery.textScalerOf(context);

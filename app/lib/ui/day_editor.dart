@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../catalog_ui/catalog_not_included.dart';
 import '../catalog_ui/catalog_picker.dart';
@@ -18,6 +19,7 @@ import '../data/session_repository.dart';
 import '../data/models.dart';
 import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
+import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
@@ -31,7 +33,7 @@ import '../settings/settings_service.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
 import '../units/unit_service.dart';
-import 'day_slot_card.dart';
+import 'day_slot_row.dart';
 import 'slot_modes.dart' show hasLoadRow, newSlotDefaults;
 import 'slot_summary.dart' show slotFromDraft, slotSummary;
 import '../widgets/glyph_loading.dart';
@@ -42,15 +44,15 @@ import 'plan_save_failed.dart';
 
 // ── DaySlotState ────────────────────────────────────────────────────────────────
 
-/// Mutable UI state for a single slot card (wraps [SlotDraft]).
+/// Mutable UI state for a single slot row (wraps [SlotDraft]).
 class DaySlotState {
   DaySlotState({required this.draft})
     : instanceKey = draft.itemId ?? domainUuid.v4();
   final String instanceKey;
 
-  /// Keeps the card, and the entrance it has had, when the exercise moves
-  /// into or out of a superset's card.
-  final cardKey = GlobalKey();
+  /// Keeps the row, and the entrance it has had, when the exercise moves into
+  /// or out of a superset.
+  final rowKey = GlobalKey();
 
   SlotDraft draft;
 
@@ -118,10 +120,13 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
 
   final List<DaySlotState> _slots = [];
 
-  // The open card, keyed by [DaySlotState.instanceKey] (NOT index): one at a
+  // The open row, keyed by [DaySlotState.instanceKey] (NOT index): one at a
   // time; the last exercise added opens, reordering collapses, and a loaded
   // day starts collapsed.
   String? _expandedExId;
+
+  // The least height of a row, and the layout it was worked out for.
+  ({double height, Object layout})? _rowHeight;
 
   // Each catalog context's last logged load, read once per context (never in
   // build); it seeds a Load switch from Last to Fixed.
@@ -308,6 +313,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     if (_controlsLocked) return;
     setState(() {
       _expandedExId = _expandedExId == exId ? null : exId;
+      _settleRowHeight();
     });
   }
 
@@ -316,6 +322,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     setState(() {
       _place(_order.remove(slot));
       if (_expandedExId == slot.instanceKey) _expandedExId = null;
+      _settleRowHeight();
     });
   }
 
@@ -434,7 +441,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
   }
 
   /// Adds [ex] as a new slot with explicit values that follow the Training
-  /// preferences (catalog slots included) and opens its card.
+  /// preferences (catalog slots included) and opens its row.
   void _appendExercise(
     Exercise ex,
     CatalogSelectionEvidence? selection, {
@@ -620,20 +627,21 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     final tokens = context.tokens;
     final localeName = Localizations.localeOf(context).toLanguageTag();
 
-    // The unit the card's Load row shows, as [UnitService] holds it.
+    // The unit the Load row shows, as [UnitService] holds it.
     final unit = (Provider.of<UnitService?>(context) ?? UnitService()).unit;
 
     final canSave = _nameCtrl.text.trim().isNotEmpty;
     final isOwned = _editId != null;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, 8, 16, bottomNavInset(context)),
+      // The exercise rows reach the edges; the rest keeps the page margin.
+      padding: EdgeInsets.only(top: 8, bottom: bottomNavInset(context)),
       children: [
         if (_editId case final id?)
           SyncRecordMark(
             kind: RecordKind.trainingDay,
             id: id,
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             editing: true,
           ),
         ExcludeFocus(
@@ -643,66 +651,77 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ── Day name ──────────────────────────────────────────────────────
-                Field(
-                  label: l.dayEditorName,
-                  child: AbsorbPointer(
-                    absorbing: _controlsLocked,
-                    child: TextInput(
-                      controller: _nameCtrl,
-                      placeholder: l.dayEditorNamePlaceholder,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ),
-
-                // ── Focus ─────────────────────────────────────────────────────────
-                Field(
-                  label: l.dayEditorFocus,
-                  child: AbsorbPointer(
-                    absorbing: _controlsLocked,
-                    child: TextInput(
-                      controller: _focusCtrl,
-                      placeholder: l.dayEditorFocusPlaceholder,
-                    ),
-                  ),
-                ),
-
-                // ── Weekday ───────────────────────────────────────────────────────
-                Field(
-                  label: l.dayEditorScheduledDay,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (_weekday case final day? when day < 0 || day > 6)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: FitLabel(
-                            l.trainingWeekdayUnavailable,
-                            key: const Key('day-editor-weekday-unavailable'),
-                            maxLines: 2,
-                            style: WorkoutType.body(color: tokens.dim),
+                      // ── Day name ──────────────────────────────────────────────────────
+                      Field(
+                        label: l.dayEditorName,
+                        child: AbsorbPointer(
+                          absorbing: _controlsLocked,
+                          child: TextInput(
+                            controller: _nameCtrl,
+                            placeholder: l.dayEditorNamePlaceholder,
+                            onChanged: (_) => setState(() {}),
                           ),
                         ),
-                      ChipSelect<int>(
-                        key: const Key('day-editor-weekday'),
-                        enabled: !_controlsLocked,
-                        items: const [0, 1, 2, 3, 4, 5, 6],
-                        selected: _weekday,
-                        labelOf: (day) => weekdayShort(day, localeName),
-                        onSelect: _selectWeekday,
                       ),
+
+                      // ── Focus ─────────────────────────────────────────────────────────
+                      Field(
+                        label: l.dayEditorFocus,
+                        child: AbsorbPointer(
+                          absorbing: _controlsLocked,
+                          child: TextInput(
+                            controller: _focusCtrl,
+                            placeholder: l.dayEditorFocusPlaceholder,
+                          ),
+                        ),
+                      ),
+
+                      // ── Weekday ───────────────────────────────────────────────────────
+                      Field(
+                        label: l.dayEditorScheduledDay,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_weekday case final day?
+                                when day < 0 || day > 6)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: FitLabel(
+                                  l.trainingWeekdayUnavailable,
+                                  key: const Key(
+                                    'day-editor-weekday-unavailable',
+                                  ),
+                                  maxLines: 2,
+                                  style: WorkoutType.body(color: tokens.dim),
+                                ),
+                              ),
+                            ChipSelect<int>(
+                              key: const Key('day-editor-weekday'),
+                              enabled: !_controlsLocked,
+                              items: const [0, 1, 2, 3, 4, 5, 6],
+                              selected: _weekday,
+                              labelOf: (day) => weekdayShort(day, localeName),
+                              onSelect: _selectWeekday,
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // ── Slots section ─────────────────────────────────────────────────
+                      PlanSection(l.dayEditorExercisesCount(_slots.length)),
                     ],
                   ),
                 ),
 
-                // ── Slots section ─────────────────────────────────────────────────
-                PlanSection(l.dayEditorExercisesCount(_slots.length)),
-
-                // Slot cards (reorderable by drag handle)
-                _exerciseList(unit),
-
-                const SizedBox(height: 3),
+                // Slot rows (reorderable by drag handle)
+                LayoutBuilder(
+                  builder: (context, box) => _exerciseList(unit, box.maxWidth),
+                ),
 
                 // ── Add exercise button ───────────────────────────────────────────
                 _AddExerciseButton(tokens: tokens, onTap: _addExercise),
@@ -712,47 +731,99 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
             ),
           ),
         ),
-        // ── Save button ───────────────────────────────────────────────────
-        if (_saveFailed) const PlanSaveFailedNote(),
-        PrimaryBtn(
-          _saveFailed
-              ? l.plainWorkoutTryAgain
-              : isOwned
-              ? l.dayEditorSaveChanges
-              : l.dayEditorCreateDay,
-          enabled: canSave && !_saving && !_deleting && _pendingDelete == null,
-          onTap: _save,
-          glitch: true,
-        ),
-        if (_saveFailed) ...[
-          const SizedBox(height: 10),
-          PrimaryBtn(
-            l.planEditorDiscardChanges,
-            enabled: true,
-            secondary: true,
-            onTap: _discardFailedSave,
-          ),
-        ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ── Save button ───────────────────────────────────────────────────
+              if (_saveFailed) const PlanSaveFailedNote(),
+              PrimaryBtn(
+                _saveFailed
+                    ? l.plainWorkoutTryAgain
+                    : isOwned
+                    ? l.dayEditorSaveChanges
+                    : l.dayEditorCreateDay,
+                enabled:
+                    canSave && !_saving && !_deleting && _pendingDelete == null,
+                onTap: _save,
+                glitch: true,
+              ),
+              if (_saveFailed) ...[
+                const SizedBox(height: 10),
+                PrimaryBtn(
+                  l.planEditorDiscardChanges,
+                  enabled: true,
+                  secondary: true,
+                  onTap: _discardFailedSave,
+                ),
+              ],
 
-        // ── Delete button (owned days only) ───────────────────────────────
-        if (isOwned) ...[
-          const SizedBox(height: 10),
-          WDeleteButton(
-            tokens: tokens,
-            label: AppLocalizations.of(context).dayEditorDeleteButton,
-            onTap: _delete,
+              // ── Delete button (owned days only) ───────────────────────────────
+              if (isOwned) ...[
+                const SizedBox(height: 10),
+                WDeleteButton(
+                  tokens: tokens,
+                  label: AppLocalizations.of(context).dayEditorDeleteButton,
+                  onTap: _delete,
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
       ],
     );
+  }
+
+  /// The least height of a row: two thirds of the tallest closed one (see
+  /// [DaySlotRow.closedHeight]). It is worked out while every exercise is
+  /// closed and then kept: an edit of the open one must not resize the rows
+  /// above it, nor a drag the rows it passes.
+  double _leastRowHeight(double width) {
+    final l = AppLocalizations.of(context);
+    final units = Provider.of<UnitService?>(context) ?? UnitService();
+    final layout = (
+      width,
+      MediaQuery.textScalerOf(context),
+      MediaQuery.boldTextOf(context),
+      l.localeName,
+      units.unit,
+    );
+    if (_rowHeight case (:final height, layout: final known)?
+        when known == layout) {
+      return height;
+    }
+    double tallest = 0;
+    for (final slot in _slots) {
+      final height = DaySlotRow.closedHeight(
+        context,
+        name: _nameOf(slot),
+        labels: slotSummary(
+          slotFromDraft(slot.draft),
+          _exerciseOf(slot),
+        ).labels(l, units),
+        width: width,
+      );
+      tallest = math.max(tallest, height);
+    }
+    final height = tallest * 2 / 3;
+    _rowHeight = (height: height, layout: layout);
+    return height;
+  }
+
+  /// Lets the next build work the least row height out again, unless an
+  /// exercise is open.
+  void _settleRowHeight() {
+    if (_expandedExId == null) _rowHeight = null;
   }
 
   /// The day's exercises as one reorderable list, moved by their handles. A
   /// superset is a heading and a row per exercise, because the list cannot
   /// move it up past one exercise when it is one tall item.
-  Widget _exerciseList(Unit unit) {
+  Widget _exerciseList(Unit unit, double width) {
     final order = _order;
     final rows = order.rows;
+    final minHeight = _leastRowHeight(width);
     return ReorderableListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -764,44 +835,74 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
         setState(() => _expandedExId = null);
       },
       onReorderItem: (from, to) {
-        if (!_controlsLocked) setState(() => _place(order.moveRow(from, to)));
+        if (_controlsLocked) return;
+        setState(() {
+          _place(order.moveRow(from, to));
+          _settleRowHeight();
+        });
       },
       proxyDecorator: (child, index, animation) => Material(
-        color: Colors.transparent,
+        // Opaque, because it moves over the other rows, and edged, because
+        // no shadow shows on the dark page.
+        color: context.tokens.surface,
         elevation: 6,
         shadowColor: Colors.black,
-        child: rows[index].item == null
-            ? DaySupersetHeading.floating(names: _namesOf(rows[index].entry))
-            : child,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border.symmetric(
+              horizontal: BorderSide(color: context.tokens.lineSection),
+            ),
+          ),
+          child: rows[index].item == null
+              ? DaySupersetHeading.floating(names: _namesOf(rows[index].entry))
+              : child,
+        ),
       ),
       itemBuilder: (context, i) {
         final (:entry, item: slot) = rows[i];
         if (slot == null) {
           // An ID stored for two supersets names only the first.
           final named = order.entries.firstWhere((e) => e.id == entry.id);
-          return DaySupersetHeading(
+          return DecoratedBox(
             key: ValueKey(
               named == entry
                   ? 'day-superset-${entry.id}'
                   : 'day-superset-${entry.items.first.instanceKey}',
             ),
-            names: _namesOf(entry),
-            reorderIndex: i,
-            expanded: _isOpen(entry),
-            enabled: !_controlsLocked,
+            position: DecorationPosition.foreground,
+            decoration: _above(i > 0),
+            child: DaySupersetHeading(
+              names: _namesOf(entry),
+              reorderIndex: i,
+              expanded: _isOpen(entry),
+              enabled: !_controlsLocked,
+            ),
           );
         }
-        final place = entry.items.indexOf(slot);
-        return Padding(
+        return DecoratedBox(
           key: ValueKey(slot.instanceKey),
-          padding: EdgeInsets.only(
-            bottom: place == entry.items.length - 1 ? 8 : 0,
+          position: DecorationPosition.foreground,
+          decoration: _above(i > 0 && !entry.isSuperset),
+          child: _row(
+            entry,
+            slot,
+            reorderIndex: i,
+            unit: unit,
+            minHeight: minHeight,
           ),
-          child: _card(entry, place, reorderIndex: i, unit: unit),
         );
       },
     );
   }
+
+  /// The hairline between a row and its neighbour above, if it has one. None
+  /// runs inside a superset, so the lines around it show where it ends.
+  BoxDecoration _above(bool divided) => BoxDecoration(
+    border: divided
+        ? Border(top: BorderSide(color: context.tokens.lineSection))
+        : null,
+  );
 
   List<String> _namesOf(SupersetEntry<DaySlotState> entry) => [
     for (final slot in entry.items) _nameOf(slot),
@@ -810,18 +911,18 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
   bool _isOpen(SupersetEntry<DaySlotState> entry) =>
       entry.items.any((slot) => slot.instanceKey == _expandedExId);
 
-  /// The card of the exercise at [place] of [entry].
-  Widget _card(
+  /// The row of [slot], an exercise of [entry].
+  Widget _row(
     SupersetEntry<DaySlotState> entry,
-    int place, {
+    DaySlotState slot, {
     required int reorderIndex,
     required Unit unit,
+    required double minHeight,
   }) {
-    final slot = entry.items[place];
     final selection = slot.draft.catalog;
     return Reveal(
-      key: slot.cardKey,
-      child: DaySlotCard(
+      key: slot.rowKey,
+      child: DaySlotRow(
         instanceKey: slot.instanceKey,
         draft: slot.draft,
         exercise: _exerciseOf(slot),
@@ -835,9 +936,9 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
         expanded: _expandedExId == slot.instanceKey,
         enabled: !_controlsLocked,
         superset: entry.isSuperset,
-        divided: place > 0,
-        last: place == entry.items.length - 1,
-        supersetOpen: _isOpen(entry),
+        first: slot == entry.items.first,
+        last: slot == entry.items.last,
+        minHeight: minHeight,
         partners: [
           for (final other in entry.items)
             if (other != slot) _nameOf(other),
@@ -864,12 +965,41 @@ class _AddExerciseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return PrimaryBtn(
-      l.dayEditorAddExercise,
-      enabled: true,
-      secondary: true,
-      onTap: onTap,
-      glitch: true,
+    // The last row of the list, square so the highlight reaches the edges.
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border.symmetric(
+          horizontal: BorderSide(color: tokens.lineSection),
+        ),
+      ),
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(double.infinity, 56),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          foregroundColor: tokens.text,
+          alignment: AlignmentDirectional.centerStart,
+          shape: const RoundedRectangleBorder(),
+        ),
+        child: Row(
+          children: [
+            AlkionIcon(AlkionGlyph.add, size: 20, color: tokens.dim),
+            const SizedBox(width: 8),
+            Flexible(
+              child: FitLabel(
+                l.dayEditorAddExercise,
+                maxLines: 2,
+                style: WorkoutType.body(
+                  size: 14,
+                  weight: FontWeight.w500,
+                  color: tokens.text,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

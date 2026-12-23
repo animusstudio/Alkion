@@ -22,7 +22,7 @@ import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/slot_summary.dart' show SlotSummaryChips;
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/plan_form.dart';
@@ -543,7 +543,7 @@ void main() {
       await tester.pump();
       await _settleUntil(
         tester,
-        () => find.byType(DaySlotCard).evaluate().length == 2,
+        () => find.byType(DaySlotRow).evaluate().length == 2,
       );
       expect(find.byType(DayEditor), findsOneWidget);
     }

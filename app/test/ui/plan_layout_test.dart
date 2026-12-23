@@ -79,7 +79,7 @@ void main() {
 
     // A day card opens the view; its Edit swaps in the editor, whose header
     // reads "Edit training day" beside Back.
-    for (final code in ['en', 'de', 'it']) {
+    for (final code in ['en', 'de', 'es', 'it']) {
       testWidgets('a day view and its editor hold at 320dp 2.0x $code', (
         tester,
       ) async {
@@ -132,7 +132,7 @@ void main() {
           find.byType(PlanScreen),
           'Plan day editor $code',
         );
-        // An open card with its More row open: sets, reps, warm-ups and
+        // An open exercise with its More row open: sets, reps, warm-ups and
         // RIR.
         final toggle = find
             .byWidgetPredicate(
@@ -160,7 +160,7 @@ void main() {
         await expectLayoutHoldsWhileScrolling(
           tester,
           find.byType(PlanScreen),
-          'Plan day editor open card $code',
+          'Plan day editor open exercise $code',
         );
         await harness.unmount(tester);
       });
@@ -308,6 +308,51 @@ void main() {
           );
         },
       );
+    }
+  }
+
+  for (final code in ['en', 'de', 'es', 'it']) {
+    for (final width in [320.0, 412.0]) {
+      for (final textScale in [1.0, 2.0]) {
+        final where = '${width.round()}dp ${textScale}x $code';
+        testWidgets('the day editor closed holds at $where', (tester) async {
+          final harness = ScreenHarness();
+          addTearDown(harness.close);
+          addTearDown(() => harness.unmount(tester));
+          await harness.open(tester);
+          setPhone(tester, width: width, textScale: textScale);
+          await tester.pumpWidget(
+            harness.wrap(
+              Scaffold(
+                body: DayEditor(id: 'd1', onBack: () {}),
+              ),
+              locale: Locale(code),
+            ),
+          );
+          await settleUntilFound(
+            tester,
+            find.byType(TextInput),
+            where: 'loaded editor',
+          );
+          await settleReal(tester, ticks: 6);
+          await expectLayoutHoldsWhileScrolling(
+            tester,
+            find.byType(DayEditor),
+            where,
+          );
+          final add = find.widgetWithText(
+            TextButton,
+            lookupAppLocalizations(Locale(code)).dayEditorAddExercise,
+          );
+          await scrollIntoView(tester, find.byType(DayEditor), add);
+          expect(tester.getSize(add).width, width, reason: where);
+          expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
+          expectOneLine(
+            tester,
+            find.descendant(of: add, matching: find.byType(Text)),
+          );
+        });
+      }
     }
   }
 

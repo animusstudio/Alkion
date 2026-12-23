@@ -15,7 +15,7 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/ui/exercise_editor.dart';
@@ -369,7 +369,7 @@ void main() {
         query: 'Plain',
         choiceKey: h.catalog.exercises[id]!.key,
       );
-      final slot = tester.widget<DaySlotCard>(find.byType(DaySlotCard)).draft;
+      final slot = tester.widget<DaySlotRow>(find.byType(DaySlotRow)).draft;
       expect(slot.exerciseId, id);
       expect(
         (slot.repLow, slot.repHigh, slot.rirPolicy),
@@ -795,7 +795,7 @@ void main() {
                     key: key,
                     child: Scaffold(
                       body: SingleChildScrollView(
-                        child: DaySlotCard(
+                        child: DaySlotRow(
                           instanceKey: slot.instanceKey,
                           draft: slot.draft,
                           exercise: ex,

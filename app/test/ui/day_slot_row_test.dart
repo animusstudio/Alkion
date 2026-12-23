@@ -6,7 +6,9 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/settings/settings_service.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/theme/app_theme.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/slot_modes.dart';
 import 'package:alkion/ui/slot_summary.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -95,9 +97,11 @@ class _Host extends StatefulWidget {
     this.unit = Unit.kg,
     this.rirControls = RirControls.show,
     this.loadReference,
+    this.minHeight = 0,
   });
 
   final List<_Entry> entries;
+  final double minHeight;
   final String? expanded;
   final Unit unit;
   final RirControls rirControls;
@@ -115,17 +119,15 @@ class _HostState extends State<_Host> {
 
   @override
   Widget build(BuildContext context) => ReorderableListView.builder(
-    padding: const EdgeInsets.all(16),
     buildDefaultDragHandles: false,
     itemCount: entries.length,
     onReorderItem: (from, to) =>
         setState(() => entries.insert(to, entries.removeAt(from))),
     itemBuilder: (context, i) {
       final e = entries[i];
-      return Padding(
+      return KeyedSubtree(
         key: ValueKey(e.key),
-        padding: const EdgeInsets.only(bottom: 8),
-        child: DaySlotCard(
+        child: DaySlotRow(
           instanceKey: e.key,
           draft: e.draft,
           exercise: bench,
@@ -134,6 +136,7 @@ class _HostState extends State<_Host> {
           unit: widget.unit,
           rirControls: widget.rirControls,
           loadReference: widget.loadReference,
+          minHeight: widget.minHeight,
           expanded: expanded == e.key,
           onToggle: () => setState(() {
             toggles++;
@@ -250,6 +253,58 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('at 412 dp sets with reps, RIR and a warm-up fit on one line', (
+      tester,
+    ) async {
+      await _pumpHost(
+        tester,
+        _Host(
+          entries: [
+            _Entry(
+              'a',
+              loaded(
+                warmupSets: 1,
+                repLow: 6,
+                repHigh: 10,
+                rirLow: 1,
+                rirHigh: 2,
+                rirPolicy: RirPolicy.target,
+              ),
+              name: 'Bench press',
+            ),
+          ],
+        ),
+      );
+      final tops = {
+        for (final label in [
+          '3×6–10',
+          'RIR 1–2',
+          en.plainWorkoutWarmupCount(1),
+        ])
+          top(tester, find.text(label)),
+      };
+      expect(tops, hasLength(1));
+      expect(tester.getTopLeft(find.byType(SlotThumbnail)).dx, 16);
+    });
+
+    testWidgets('with reduced motion a row opens at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures.allOn;
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await _pumpHost(tester, _Host(entries: [_Entry('a', loaded())]));
+      final row = find.byType(DaySlotRow);
+      final closed = tester.getSize(row).height;
+      await tester.tap(toggleOf('a'));
+      await tester.pump();
+      await tester.pump();
+      final open = tester.getSize(row).height;
+      expect(open, greaterThan(closed));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(row).height, open);
+    });
+
     testWidgets('expanded body runs sets, reps, metrics, then More: '
         'warm-ups, load, RIR', (tester) async {
       await _pumpHost(
@@ -342,7 +397,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(state.expanded, isNull);
       expect(body, findsOneWidget);
-      final card = find.byType(DaySlotCard);
+      final card = find.byType(DaySlotRow);
       final folding = tester.getSize(card).height;
       await tester.pumpAndSettle();
       expect(body, findsNothing);
@@ -442,6 +497,84 @@ void main() {
       });
     }
   });
+
+  for (final code in ['en', 'de', 'es', 'it']) {
+    testWidgets('the height worked out for a closed row is its height, $code', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(Locale(code));
+      final drafts = {
+        'Dip': loaded(),
+        'Incline dumbbell triceps extension': loaded(
+          warmupSets: 2,
+          rirLow: 1,
+          rirHigh: 2,
+          rirPolicy: RirPolicy.target,
+          profile: 'reps_duration_optional_load',
+          targets: {'reported_load': metric('reported_load', '102.5')},
+        )..targetDrops = 2,
+        longName: loaded(warmupSets: 1, rirLow: 2, rirHigh: 2),
+        'Rower': loaded(profile: 'duration_distance_optional'),
+      };
+      for (final width in [320.0, 360.0, 393.0, 412.0, 480.0]) {
+        for (final textScale in [1.0, 1.31, 1.5, 2.0]) {
+          setPhone(tester, width: width, height: 2400, textScale: textScale);
+          await _pumpHost(
+            tester,
+            tall: false,
+            locale: Locale(code),
+            _Host(
+              entries: [
+                for (final MapEntry(key: name, value: draft) in drafts.entries)
+                  _Entry(name, draft, name: name),
+              ],
+            ),
+          );
+          for (final MapEntry(key: name, value: draft) in drafts.entries) {
+            final row = find.byKey(ValueKey(name));
+            expect(
+              DaySlotRow.closedHeight(
+                tester.element(row),
+                name: name,
+                labels: slotSummary(
+                  slotFromDraft(draft),
+                  bench,
+                ).labels(l, UnitService()),
+                width: width,
+              ),
+              moreOrLessEquals(tester.getSize(row).height, epsilon: 1),
+              reason: '$name at $width dp $textScale',
+            );
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+  }
+
+  for (final width in [320.0, 412.0]) {
+    testWidgets('a row given more height opens from its top and bottom edge at '
+        '${width.round()}dp', (tester) async {
+      setPhone(tester, width: width);
+      const height = 180.0;
+      final state = await _pumpHost(
+        tester,
+        tall: false,
+        _Host(minHeight: height, entries: [_Entry('a', loaded())]),
+      );
+      final row = tester.getRect(find.byKey(const ValueKey('a')));
+      expect(row.height, height);
+      expect(tester.getRect(toggleOf('a')).top, row.top);
+      for (final (i, y) in [row.top + 4, row.bottom - 4].indexed) {
+        await tester.tapAt(Offset(100, y));
+        await tester.pumpAndSettle();
+        expect(state.toggles, 2 * i + 1);
+        expect(state.expanded, 'a');
+        await tester.tap(toggleOf('a'));
+        await tester.pumpAndSettle();
+      }
+    });
+  }
 
   group('More', () {
     for (final locale in const [Locale('en'), Locale('it')]) {
@@ -975,6 +1108,20 @@ void main() {
         find.bySemanticsLabel(en.a11yReorderExercise('Bench')),
         findsNWidgets(2),
       );
+      // A plain bin, as quiet as the handle.
+      final bin = find.descendant(
+        of: removeOf('a'),
+        matching: find.byType(AlkionIcon),
+      );
+      expect(tester.widget<AlkionIcon>(bin).glyph, AlkionGlyph.delete);
+      expect(
+        tester.widget<AlkionIcon>(bin).color,
+        tester.element(bin).tokens.dim,
+      );
+      expect(
+        find.descendant(of: removeOf('a'), matching: find.byType(DecoratedBox)),
+        findsNothing,
+      );
       await tester.tap(removeOf('a'));
       await tester.pumpAndSettle();
       expect(state.removed, ['a']);
@@ -999,8 +1146,9 @@ void main() {
       expect(state.toggles, 0);
 
       final g = await tester.startGesture(tester.getCenter(handleOf('b')));
+      final step = tester.getSize(find.byKey(const ValueKey('a'))).height / 8;
       for (var i = 0; i < 8; i++) {
-        await g.moveBy(const Offset(0, -12));
+        await g.moveBy(Offset(0, -step));
         await tester.pump(const Duration(milliseconds: 16));
       }
       await g.up();
@@ -1031,7 +1179,7 @@ void main() {
         wrapL10n(
           ListView(
             children: [
-              DaySlotCard(
+              DaySlotRow(
                 instanceKey: 'a',
                 draft: draft,
                 exercise: bench,
@@ -1061,7 +1209,7 @@ void main() {
     });
   });
 
-  testWidgets('a card and its More row fold, the card below moving only '
+  testWidgets('a row and its More row fold, the row below moving only '
       'with them', (tester) async {
     await _pumpHost(
       tester,

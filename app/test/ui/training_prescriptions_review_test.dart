@@ -7,7 +7,7 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/ui/plan_screen.dart';
 import 'package:alkion/ui/split_tab.dart' show SplitTab, DayStatusActions;
@@ -145,7 +145,7 @@ void main() {
           choiceKey: h.catalog.exercises[id]!.key,
         );
         // The new card opens; its RIR follows the captured preference.
-        final card = tester.widget<DaySlotCard>(find.byType(DaySlotCard));
+        final card = tester.widget<DaySlotRow>(find.byType(DaySlotRow));
         expect(card.expanded, isTrue);
         final draft = card.draft;
         expect(draft.rirPolicy, RirPolicy.off);
