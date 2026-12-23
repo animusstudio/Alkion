@@ -14,9 +14,16 @@ import 'active_session_controller.dart';
 /// them, the one source of that text: a catalog set's evidence in the
 /// compact form (`40 kg × 8`), seeded and carried values included; a set
 /// without catalog data (old data, read-only) in the displayed unit. Empty
-/// when the set holds no valid value.
-String liveSetValues(AppLocalizations l, UnitService unit, SetState set) {
-  final evidence = set.catalog;
+/// when the set holds no valid value. With [drop] the values are that drop's.
+String liveSetValues(
+  AppLocalizations l,
+  UnitService unit,
+  SetState set, {
+  DropState? drop,
+}) {
+  final evidence = drop == null
+      ? set.catalog
+      : set.catalog?.withMetrics(drop.metrics);
   if (evidence != null) return catalogSetCompact(evidence, l);
   return set.weightAvailable && set.repsAvailable
       ? '${unit.fmtWt(set.weightKg)}${unit.uLabel} × ${set.reps}'
@@ -30,6 +37,7 @@ class LogSetBar extends StatelessWidget {
   const LogSetBar({
     super.key,
     required this.live,
+    this.drop,
     required this.canFinish,
     required this.unit,
     required this.onLog,
@@ -39,6 +47,9 @@ class LogSetBar extends StatelessWidget {
   });
 
   final LiveSet? live;
+
+  /// The drop of [live]'s set the bar acts on; null for the set itself.
+  final DropState? drop;
 
   /// Whether [live]'s values are on screen: its editor is open in an open
   /// exercise ([ActiveSessionController.liveSetShown]). When false the label
@@ -59,7 +70,8 @@ class LogSetBar extends StatelessWidget {
   final VoidCallback onFinish;
 
   /// The bar's label, or null when the bar is hidden: "Log set N",
-  /// "Log warm-up", an "Update …" label for a logged set, or Finish. With
+  /// "Log drop N", "Log warm-up", an "Update …" label for a logged one, or
+  /// Finish. With
   /// the set's editor open the values are on screen and the label stops
   /// there; with the set closed or its exercise collapsed ([valuesShown]
   /// false) it carries them, "Log set 2 · 40 kg × 8" ([liveSetValues], each
@@ -71,14 +83,19 @@ class LogSetBar extends StatelessWidget {
     LiveSet? live,
     bool canFinish, {
     bool valuesShown = true,
+    DropState? drop,
   }) {
     if (live == null) return canFinish ? l.sessionFinishWorkout : null;
     final s = live.set;
-    final index = live.block.workingSets.indexOf(s) + 1;
-    final action = s.done
+    final index = drop == null
+        ? live.block.workingSets.indexOf(s) + 1
+        : s.drops.indexOf(drop) + 1;
+    final action = drop != null
+        ? (drop.done ? l.sessionUpdateDrop(index) : l.sessionLogDrop(index))
+        : s.done
         ? (s.isWarmup ? l.sessionUpdateWarmup : l.sessionUpdateSet(index))
         : (s.isWarmup ? l.sessionLogWarmup : l.sessionLogSet(index));
-    final values = valuesShown ? '' : liveSetValues(l, unit, s);
+    final values = valuesShown ? '' : liveSetValues(l, unit, s, drop: drop);
     if (values.isEmpty) return action;
     // A value keeps its unit and its count on its line: the label wraps
     // only between the action and the values, or between two values.
@@ -109,7 +126,14 @@ class LogSetBar extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final label = busy
         ? l.sessionFinishSaving
-        : labelFor(l, unit, live, canFinish, valuesShown: valuesShown);
+        : labelFor(
+            l,
+            unit,
+            live,
+            canFinish,
+            valuesShown: valuesShown,
+            drop: drop,
+          );
     if (label == null) return const SizedBox.shrink();
     final text = FitLabel(
       label,
