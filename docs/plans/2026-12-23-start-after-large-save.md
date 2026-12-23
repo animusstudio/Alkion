@@ -1,7 +1,7 @@
 # Start after a large save
 
 Date: 2026-12-23. Lane: **Full** (preservation of training data), as one document. Status:
-**Approved** by the owner on 2026-12-23; the design review checks the rules.
+**Done** 2026-12-23, approved by the owner the same day.
 Parent: [development](../alkion/development.md).
 Related: [storage](../alkion/storage.md) (the start checks),
 [startup and draft saving](../specs/2026-12-14-startup-draft-saving.md) (S1, the capture).
@@ -75,7 +75,7 @@ The size limit itself, checkpoint timing, automatic repair, new wording for the 
 | --- | --- |
 | T1 design review of the rules | Done 2026-12-23: R3 rewritten, A3 and A5-A9 added |
 | T2 `_validateWal`, tests, `storage.md`, the `partial-wal` case of `tool/alkion_store_recovery.dart` | Done 2026-12-23 |
-| T3 final review of the change | Open |
+| T3 final review of the change | Done 2026-12-23: a lost block hid later commits; fixed and re-checked (A10) |
 
 ## Acceptance
 
