@@ -1,0 +1,638 @@
+import 'dart:convert';
+
+import 'package:alkion/catalog_ui/catalog_picker.dart';
+import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/models.dart';
+import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/theme/motion.dart';
+import 'package:alkion/ui/day_editor.dart';
+import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/editor_guard.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/screen_harness.dart';
+
+// Supersets in the day editor over a real store (supersets and drop sets S11,
+// S13; A13, A15, A16): `A+B C` is a superset of A and B, then C.
+
+final en = lookupAppLocalizations(const Locale('en'));
+
+const _names = {'Alpha': 'A', 'Beta': 'B', 'Gamma': 'C', 'Delta': 'D'};
+
+/// Long, and no word of it wider than a narrow phone at large text.
+const _long = 'Bankdrücken mit engem Griff und langer Pause unten';
+
+/// A day of four exercises; [supersets] gives items (by place) their IDs.
+Future<void> _seed(
+  FixtureDatabase d, {
+  Map<int, String> supersets = const {},
+  Iterable<String>? names,
+}) async {
+  final ids = <String>[];
+  for (final (i, name) in (names ?? _names.keys).indexed) {
+    ids.add(await seedExercise(d, 'ex$i', name, muscle: 'chest'));
+  }
+  await seedDay(d, 'd1', 'Synthetic day', position: 0, exerciseIds: ids);
+  for (final MapEntry(key: place, value: id) in supersets.entries) {
+    await d.execute('UPDATE day_template_items SET superset_id=? WHERE id=?', [
+      id,
+      'd1-i$place',
+    ]);
+  }
+}
+
+void main() {
+  final harness = ScreenHarness();
+  tearDown(harness.close);
+
+  late EditorGuard guard;
+  late int closed;
+
+  Future<void> mount(
+    WidgetTester tester, {
+    Locale locale = const Locale('en'),
+  }) async {
+    guard = EditorGuard();
+    closed = 0;
+    await tester.pumpWidget(
+      harness.wrap(
+        Scaffold(
+          body: DayEditor(id: 'd1', onBack: () => closed++, guard: guard),
+        ),
+        locale: locale,
+      ),
+    );
+    await settleUntilFound(
+      tester,
+      find.byType(DaySlotCard),
+      where: 'day editor',
+    );
+    // The dissolve over the loaded editor takes no pointer.
+    await settleReal(tester, ticks: 10);
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  /// Opens the editor of [_seed] on a phone tall enough for the whole day.
+  Future<void> open(
+    WidgetTester tester, {
+    Map<int, String> supersets = const {},
+  }) async {
+    await harness.open(tester, seed: (d) => _seed(d, supersets: supersets));
+    setPhone(tester, width: 412);
+    tester.view.physicalSize = Size(
+      tester.view.physicalSize.width,
+      2600 * tester.view.devicePixelRatio,
+    );
+    await mount(tester);
+    expect(guard.isDirty(), isFalse);
+  }
+
+  Future<void> settle(WidgetTester tester) async {
+    await settleReal(tester, ticks: 6);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(Motion.springSettle);
+  }
+
+  /// The day on screen, top to bottom.
+  String shown(WidgetTester tester) {
+    final cards = find.byType(DaySlotCard).evaluate().map((element) {
+      final card = element.widget as DaySlotCard;
+      return (
+        letter: _names[card.displayName ?? card.exercise.name] ?? '?',
+        top: tester.getTopLeft(find.byWidget(card)).dy,
+        joined: card.superset && card.divided,
+      );
+    }).toList()..sort((a, b) => a.top.compareTo(b.top));
+    final text = StringBuffer();
+    for (final (i, card) in cards.indexed) {
+      if (i > 0) text.write(card.joined ? '+' : ' ');
+      text.write(card.letter);
+    }
+    return text.toString();
+  }
+
+  DaySlotCard cardOf(WidgetTester tester, String name) => tester
+      .widgetList<DaySlotCard>(find.byType(DaySlotCard))
+      .singleWhere((card) => (card.displayName ?? card.exercise.name) == name);
+
+  Finder keyOf(WidgetTester tester, String name, String part) => find.byKey(
+    ValueKey('day-slot-$part-${cardOf(tester, name).instanceKey}'),
+  );
+
+  /// Opens the card of [name] unless it is, and then its superset sheet.
+  Future<void> openSheet(WidgetTester tester, String name) async {
+    if (!cardOf(tester, name).expanded) {
+      await tester.tap(keyOf(tester, name, 'expand'));
+      await settle(tester);
+    }
+    await tester.tap(keyOf(tester, name, 'superset'));
+    await settle(tester);
+  }
+
+  Future<void> tapInSheet(WidgetTester tester, Finder row) async {
+    await tester.tap(row);
+    await settle(tester);
+  }
+
+  Finder rowOf(String name) => find.descendant(
+    of: find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('superset-exercise-'),
+    ),
+    matching: find.text(name),
+  );
+
+  Future<void> drag(WidgetTester tester, Finder handle, double by) async {
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 20));
+    const steps = 20;
+    for (var i = 0; i < steps; i++) {
+      await gesture.moveBy(Offset(0, by / steps));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.up();
+    await settle(tester);
+  }
+
+  Future<List<Slot>> save(WidgetTester tester) async {
+    await tester.tap(find.text(en.dayEditorSaveChanges));
+    await settleReal(tester, ticks: 20);
+    expect(closed, 1);
+    final day = await tester.runAsync(
+      () => DayTemplateRepository.local(harness.database).byId('d1'),
+    );
+    return day!.slots;
+  }
+
+  testWidgets('a superset is made, grows, shrinks and is split in the sheet', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(shown(tester), 'A B C D');
+    expect(find.byType(DaySupersetHeading), findsNothing);
+
+    await openSheet(tester, 'Alpha');
+    expect(find.text(en.supersetSheetIntro('Alpha')), findsOneWidget);
+    await tapInSheet(tester, rowOf('Gamma'));
+    expect(shown(tester), 'A+C B D', reason: 'it moves to its partner');
+    expect(find.byType(DaySupersetHeading), findsOneWidget);
+    // Each of the two draws its half of the bracket.
+    expect(find.byKey(const Key('superset-bracket')), findsNWidgets(2));
+    // The card stays open and names its partner.
+    expect(cardOf(tester, 'Alpha').expanded, isTrue);
+    expect(cardOf(tester, 'Alpha').partners, ['Gamma']);
+    expect(guard.isDirty(), isTrue);
+
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, rowOf('Delta'));
+    expect(shown(tester), 'A+C+D B');
+
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, rowOf('Gamma'));
+    expect(shown(tester), 'A+D C B', reason: 'a tap on a member takes it out');
+
+    await openSheet(tester, 'Beta');
+    expect(find.textContaining(en.supersetInAnother), findsNWidgets(2));
+    await tapInSheet(tester, rowOf('Alpha'));
+    expect(shown(tester), 'D C B+A', reason: 'a superset of one ends');
+
+    await openSheet(tester, 'Beta');
+    await tapInSheet(tester, find.byKey(const Key('superset-split')));
+    expect(shown(tester), 'D C B A');
+    expect(find.byType(DaySupersetHeading), findsNothing);
+    expect(cardOf(tester, 'Beta').partners, isEmpty);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('this exercise leaves a superset of three', (tester) async {
+    await open(tester, supersets: {0: 'x', 1: 'x', 2: 'x'});
+    expect(shown(tester), 'A+B+C D');
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, find.byKey(const Key('superset-take-out')));
+    expect(shown(tester), 'B+C A D');
+    expect(cardOf(tester, 'Alpha').expanded, isTrue);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('making and undoing a superset leaves no unsaved change', (
+    tester,
+  ) async {
+    await open(tester);
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, rowOf('Beta'));
+    expect(guard.isDirty(), isTrue);
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, find.byKey(const Key('superset-split')));
+    expect(guard.isDirty(), isFalse);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('regrouping replays no entrance; only an added exercise enters', (
+    tester,
+  ) async {
+    final bundle = syntheticCatalogBundle();
+    await harness.open(tester, seed: _seed, catalog: bundle);
+    setPhone(tester, width: 412);
+    tester.view.physicalSize = Size(
+      tester.view.physicalSize.width,
+      2600 * tester.view.devicePixelRatio,
+    );
+    await mount(tester);
+
+    /// The opacity each card is drawn at, by its letter.
+    Map<String, double> drawn() => {
+      for (final element in find.byType(DaySlotCard).evaluate())
+        _names[(element.widget as DaySlotCard).displayName ??
+                (element.widget as DaySlotCard).exercise.name] ??
+            '?': tester
+            .widgetList<FadeTransition>(
+              find.ancestor(
+                of: find.byWidget(element.widget),
+                matching: find.byType(FadeTransition),
+              ),
+            )
+            .fold(1, (opacity, fade) => opacity * fade.opacity.value),
+    };
+    const all = {'A': 1.0, 'B': 1.0, 'C': 1.0, 'D': 1.0};
+
+    /// Taps [row] and stops at the first frame that shows [day].
+    Future<void> toFirstFrame(Finder row, String day) async {
+      await tester.tap(row);
+      for (var i = 0; i < 5 && shown(tester) != day; i++) {
+        await tester.pump();
+      }
+      expect(shown(tester), day);
+    }
+
+    await openSheet(tester, 'Alpha');
+    await toFirstFrame(rowOf('Gamma'), 'A+C B D');
+    expect(drawn(), all, reason: 'made');
+    await settle(tester);
+    await openSheet(tester, 'Alpha');
+    await toFirstFrame(rowOf('Delta'), 'A+C+D B');
+    expect(drawn(), all, reason: 'grown');
+    await settle(tester);
+    await openSheet(tester, 'Alpha');
+    await toFirstFrame(rowOf('Gamma'), 'A+D C B');
+    expect(drawn(), all, reason: 'taken out');
+    await settle(tester);
+    await openSheet(tester, 'Alpha');
+    await toFirstFrame(find.byKey(const Key('superset-split')), 'A D C B');
+    expect(drawn(), all, reason: 'split');
+    await settle(tester);
+
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, rowOf('Beta'));
+    await toFirstFrame(keyOf(tester, 'Beta', 'remove'), 'A D C');
+    expect(drawn(), {...all}..remove('B'), reason: 'removed');
+    await settle(tester);
+
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(
+      tester,
+      find.byKey(const Key('superset-another-exercise')),
+    );
+    final id = bundle.variantByKey(SyntheticVariant.curl).id;
+    await tester.enterText(
+      find.byKey(const Key('catalog-search')),
+      harness.catalog.index('en').variantLabel(id),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(ValueKey('variant:$id@default')));
+    for (var i = 0; i < 40 && shown(tester) != 'A+? D C'; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
+    expect(drawn(), {'A': 1.0, '?': 0.0, 'D': 1.0, 'C': 1.0});
+    await settle(tester);
+    expect(drawn().values, everyElement(1.0));
+    await harness.unmount(tester);
+  });
+
+  testWidgets('removing one of a pair leaves an ordinary exercise', (
+    tester,
+  ) async {
+    await open(tester, supersets: {0: 'x', 1: 'x'});
+    await tester.tap(keyOf(tester, 'Alpha', 'remove'));
+    await settle(tester);
+    expect(shown(tester), 'B C D');
+    expect(cardOf(tester, 'Beta').draft.supersetId, isNull);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('saving only a new grouping changes nothing else of a slot', (
+    tester,
+  ) async {
+    await open(tester);
+    Map<String, Object?> values(Slot s) => {
+      'exercise': s.exerciseId,
+      'sets': (s.workSets, s.warmupSets),
+      'reps': (s.repLow, s.repHigh),
+      'rir': (s.rirLow, s.rirHigh, s.rirPolicy),
+      'catalog': jsonEncode(s.catalog?.toJson()),
+      'targets': jsonEncode({
+        for (final target in s.catalogTargets.entries)
+          target.key: target.value.toJson(),
+      }),
+      'drops': s.targetDrops,
+    };
+    final before = (await tester.runAsync(
+      () => DayTemplateRepository.local(harness.database).byId('d1'),
+    ))!.slots;
+    expect(before.map((s) => s.catalog), everyElement(isNotNull));
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, rowOf('Beta'));
+    final after = await save(tester);
+    expect(slotSupersets(after).single.blocks, [after[0], after[1]]);
+    expect(after.map((s) => s.id), before.map((s) => s.id));
+    expect(after.map(values), before.map(values));
+    await harness.unmount(tester);
+  });
+
+  testWidgets('a day with a superset and drops saves and reopens', (
+    tester,
+  ) async {
+    await open(tester);
+    await openSheet(tester, 'Beta');
+    await tapInSheet(tester, rowOf('Delta'));
+    await tester.tap(keyOf(tester, 'Beta', 'more'));
+    await settle(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('day-slot-drops')),
+        matching: find.byKey(const Key('stepper-inc')),
+      ),
+    );
+    await settle(tester);
+    final slots = await save(tester);
+    expect(slots.map((s) => s.exerciseId), ['ex0', 'ex1', 'ex3', 'ex2']);
+    expect([for (final s in slotSupersets(slots)) s.blocks.length], [2]);
+    expect(slotSupersets(slots).single.blocks, [slots[1], slots[2]]);
+    expect(slots.map((s) => s.plannedDrops), [null, 1, null, null]);
+
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester);
+    expect(shown(tester), 'A B+D C');
+    expect(find.text('1 drop'), findsOneWidget);
+    expect(guard.isDirty(), isFalse);
+    // Only the drops change.
+    await tester.tap(keyOf(tester, 'Beta', 'expand'));
+    await settle(tester);
+    await tester.tap(keyOf(tester, 'Beta', 'more'));
+    await settle(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('day-slot-drops')),
+        matching: find.byKey(const Key('stepper-inc')),
+      ),
+    );
+    await settle(tester);
+    expect(guard.isDirty(), isTrue);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('another exercise from the catalog joins the superset', (
+    tester,
+  ) async {
+    final bundle = syntheticCatalogBundle();
+    await harness.open(tester, seed: _seed, catalog: bundle);
+    setPhone(tester, width: 412);
+    tester.view.physicalSize = Size(
+      tester.view.physicalSize.width,
+      2600 * tester.view.devicePixelRatio,
+    );
+    await mount(tester);
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(
+      tester,
+      find.byKey(const Key('superset-another-exercise')),
+    );
+    expect(find.byType(CatalogPicker), findsOneWidget);
+    final id = bundle.variantByKey(SyntheticVariant.curl).id;
+    await tester.enterText(
+      find.byKey(const Key('catalog-search')),
+      harness.catalog.index('en').variantLabel(id),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(ValueKey('variant:$id@default')));
+    await settleReal(tester, ticks: 10);
+    await settle(tester);
+    expect(find.byType(CatalogPicker), findsNothing);
+    expect(shown(tester), 'A+? B C D');
+    expect(cardOf(tester, 'Alpha').expanded, isFalse);
+    await harness.unmount(tester);
+  });
+
+  group('dragging', () {
+    Finder handle(WidgetTester tester, String name) =>
+        keyOf(tester, name, 'reorder');
+    const group = Key('day-superset-reorder');
+
+    testWidgets('a superset moves as one, down past one and to the end', (
+      tester,
+    ) async {
+      await open(tester, supersets: {0: 'x', 1: 'x'});
+      await drag(tester, find.byKey(group), 100);
+      expect(shown(tester), 'C A+B D');
+      await drag(tester, find.byKey(group), 400);
+      expect(shown(tester), 'C D A+B');
+      await drag(tester, find.byKey(group), -500);
+      expect(shown(tester), 'A+B C D');
+      await harness.unmount(tester);
+    });
+
+    testWidgets('a superset goes up past one exercise and back down', (
+      tester,
+    ) async {
+      await open(tester, supersets: {1: 'x', 2: 'x'});
+      for (final by in [60.0, 90.0, 120.0, 160.0, 200.0, 260.0]) {
+        await drag(tester, find.byKey(group), -by);
+        expect(shown(tester), 'B+C A D', reason: 'up by $by');
+        // Down, the heading first has to clear the exercise right below it.
+        final down = by < 160 ? 160.0 : by;
+        await drag(tester, find.byKey(group), down);
+        expect(shown(tester), 'A B+C D', reason: 'down by $down');
+      }
+      await harness.unmount(tester);
+    });
+
+    testWidgets('a superset goes past another superset, never into it', (
+      tester,
+    ) async {
+      await open(tester, supersets: {0: 'x', 1: 'x', 2: 'y', 3: 'y'});
+      expect(shown(tester), 'A+B C+D');
+      for (final by in [100.0, 200.0, 300.0]) {
+        await drag(tester, find.byKey(group).last, -by);
+        expect(shown(tester), 'C+D A+B', reason: 'up by $by');
+        await drag(tester, find.byKey(group).first, by);
+        expect(shown(tester), 'A+B C+D', reason: 'down by $by');
+      }
+      await harness.unmount(tester);
+    });
+
+    testWidgets('the dragged superset names its exercises; no entrance '
+        'replays after the drop', (tester) async {
+      await open(tester, supersets: {1: 'x', 2: 'x'});
+      final height = tester.getSize(find.byType(DaySupersetHeading)).height;
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(group)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(const Offset(0, -10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.text('Beta, Gamma'), findsOneWidget);
+      expect(tester.getSize(find.byType(DaySupersetHeading)).height, height);
+      await gesture.up();
+      for (var i = 0; i < 60 && shown(tester) != 'B+C A D'; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(shown(tester), 'B+C A D');
+      for (final fade in tester.widgetList<FadeTransition>(
+        find.ancestor(
+          of: find.byType(DaySlotCard),
+          matching: find.byType(FadeTransition),
+        ),
+      )) {
+        expect(fade.opacity.value, 1);
+      }
+      await settle(tester);
+      expect(find.text('Beta, Gamma'), findsNothing);
+      await harness.unmount(tester);
+    });
+
+    testWidgets('one exercise moves past a superset, never into it', (
+      tester,
+    ) async {
+      await open(tester, supersets: {1: 'x', 2: 'x'});
+      expect(shown(tester), 'A B+C D');
+      final height =
+          tester.getBottomLeft(find.byWidget(cardOf(tester, 'Gamma'))).dy -
+          tester.getTopLeft(find.byType(DaySupersetHeading)).dy;
+      // Dropped at every depth of the superset, it stands above or below.
+      for (final part in [.25, .5, .75, 1.0]) {
+        await drag(tester, handle(tester, 'Alpha'), height * part);
+        expect(shown(tester), anyOf('A B+C D', 'B+C A D'), reason: '$part');
+        if (shown(tester) != 'A B+C D') {
+          await drag(tester, handle(tester, 'Alpha'), -height - 40);
+          expect(shown(tester), 'A B+C D', reason: 'back from $part');
+        }
+      }
+      await drag(tester, handle(tester, 'Delta'), -height - 40);
+      expect(shown(tester), 'A D B+C');
+      await harness.unmount(tester);
+    });
+
+    testWidgets('an exercise of a superset moves only inside it', (
+      tester,
+    ) async {
+      await open(tester, supersets: {0: 'x', 1: 'x', 2: 'x'});
+      await drag(tester, handle(tester, 'Alpha'), 100);
+      expect(shown(tester), 'B+A+C D');
+      await drag(tester, handle(tester, 'Beta'), 900);
+      expect(shown(tester), 'A+C+B D');
+      await drag(tester, handle(tester, 'Beta'), -900);
+      expect(shown(tester), 'B+A+C D');
+      final slots = await save(tester);
+      expect(slotSupersets(slots).single.blocks, hasLength(3));
+      expect(slots.map((s) => s.exerciseId), ['ex1', 'ex0', 'ex2', 'ex3']);
+      await harness.unmount(tester);
+    });
+  });
+
+  testWidgets('a screen reader hears the superset, its handles and the row', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, supersets: {0: 'x', 1: 'x'});
+    expect(find.bySemanticsLabel('Superset: Alpha, Beta'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(en.a11yReorderExercise('Alpha, Beta')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(en.a11yReorderExercise('Beta')),
+      findsOneWidget,
+    );
+    await tester.tap(keyOf(tester, 'Alpha', 'expand'));
+    await settle(tester);
+    expect(
+      tester.getSemantics(keyOf(tester, 'Alpha', 'superset')),
+      isSemantics(
+        label: 'Superset, Beta',
+        isButton: true,
+        hasTapAction: true,
+        isEnabled: true,
+        hasEnabledState: true,
+      ),
+    );
+    await tester.tap(keyOf(tester, 'Gamma', 'expand'));
+    await settle(tester);
+    expect(
+      tester.getSemantics(keyOf(tester, 'Gamma', 'superset')),
+      isSemantics(label: 'Superset, None'),
+    );
+    semantics.dispose();
+    await harness.unmount(tester);
+  });
+
+  for (final code in ['en', 'de', 'es', 'it']) {
+    for (final width in [320.0, 412.0]) {
+      for (final textScale in [1.0, 2.0]) {
+        final where = '${width.round()}dp ${textScale}x $code';
+        testWidgets('a superset card holds at $where', (tester) async {
+          final semantics = tester.ensureSemantics();
+          await harness.open(
+            tester,
+            seed: (d) => _seed(
+              d,
+              names: [longExercise, _long, 'Bench Press', 'Row'],
+              supersets: {0: 'x', 1: 'x', 2: 'x'},
+            ),
+          );
+          setPhone(tester, width: width, textScale: textScale);
+          await mount(tester, locale: Locale(code));
+          final editor = find.byType(DayEditor);
+          await expectLayoutHoldsWhileScrolling(tester, editor, where);
+          for (final key in [
+            find.byKey(const Key('day-superset-reorder')),
+            keyOf(tester, 'Bench Press', 'reorder'),
+          ]) {
+            expect(tester.getSize(key).shortestSide, greaterThanOrEqualTo(48));
+          }
+
+          final toggle = keyOf(tester, 'Bench Press', 'expand');
+          await scrollIntoView(tester, editor, toggle);
+          await tester.tap(toggle);
+          await settle(tester);
+          final more = keyOf(tester, 'Bench Press', 'more');
+          await scrollIntoView(tester, editor, more);
+          await tester.tap(more);
+          await settle(tester);
+          expect(find.byKey(const Key('day-slot-drops')), findsOneWidget);
+          await expectLayoutHoldsWhileScrolling(tester, editor, '$where, open');
+          final row = keyOf(tester, 'Bench Press', 'superset');
+          await scrollIntoView(tester, editor, row);
+          expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+          for (final text in tester.renderObjectList<RenderParagraph>(
+            find.descendant(of: row, matching: find.byType(RichText)),
+          )) {
+            expect(text.didExceedMaxLines, isFalse, reason: where);
+          }
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          semantics.dispose();
+          await harness.unmount(tester);
+        });
+      }
+    }
+  }
+}

@@ -289,6 +289,7 @@ SyncRecordClashes clashesOf(
   SyncLocalKind kind,
   List<SyncClash> rows, {
   SyncCollection collection = SyncCollection.workouts,
+  SyncSupersets? supersets,
 }) => SyncRecordClashes(
   collection: collection,
   wireId: 'wire-r1',
@@ -296,6 +297,7 @@ SyncRecordClashes clashesOf(
   rows: rows,
   returns: {for (final row in rows) row.row: row.yours.revision},
   recordRemoved: false,
+  supersets: supersets,
 );
 
 /// The selection of a load × reps exercise [name].
@@ -342,3 +344,25 @@ SyncRowContent setSide(
 
 SyncRowPlace benchPlace(int number, {String name = 'Bench press'}) =>
     SyncRowPlace(exercises: {'bench': name}, number: number);
+
+/// [set] with a drop of seven repetitions for each of [loads].
+SyncRowContent withDrops(
+  SyncRowContent set,
+  List<String> loads, {
+  String unit = 'kg',
+  String? state,
+}) => side({
+  ...set.fields,
+  'catalog_set_bytes': {
+    ...set.fields['catalog_set_bytes']! as Map<String, Object?>,
+    'drops': [
+      for (final load in loads)
+        {
+          'metrics': {
+            'reported_load': metric(load, unit, state: state),
+            'repetitions': metric('7', 'count'),
+          },
+        },
+    ],
+  },
+});

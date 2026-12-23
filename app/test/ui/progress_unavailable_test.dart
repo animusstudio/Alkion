@@ -62,7 +62,7 @@ void main() {
 
   testWidgets(
     'unavailable top sets are left out of the chart and stats, shown as — in '
-    'the log, and kept in volume',
+    'the log; volume leaves out only the workout with no known set',
     (tester) async {
       await f.open(tester);
       final curl = await f.setup(tester, key: 'neutral_curl');
@@ -98,10 +98,58 @@ void main() {
 
       await tester.tap(find.byKey(const Key('progress-metric-volume')));
       await settleReal(tester, ticks: 5);
-      expect(_chartValues(tester), [0, 500, 512.5, 250]);
+      expect(_chartValues(tester), [500, 512.5, 250]);
       await f.close(tester);
     },
   );
+
+  testWidgets('a workout whose only set has a drop that cannot be counted has '
+      'no volume, never 0, and keeps its top set', (tester) async {
+    await f.open(tester);
+    final curl = await f.setup(tester, key: 'neutral_curl');
+    // The last drop is exact, but beyond any displayable double.
+    final unknown = [('40', '5'), ('9' * 400, '5')];
+    await f.log(tester, '2026-01-01', [fixtureSet(curl, '100')]);
+    await f.log(tester, '2026-01-08', [
+      fixtureSet(curl, '90', drops: const [('50', '2')]),
+    ]);
+    // Partly known: the volume of the set that can be counted.
+    await f.log(tester, '2026-01-15', [
+      fixtureSet(curl, '80'),
+      fixtureSet(curl, '60', drops: unknown),
+    ]);
+    await f.log(tester, '2026-01-22', [fixtureSet(curl, '95', drops: unknown)]);
+    await _pump(tester, f);
+    expect(_chartValues(tester), [100, 90, 80, 95]);
+
+    await tester.tap(find.byKey(const Key('progress-metric-volume')));
+    await settleReal(tester, ticks: 5);
+    expect(_chartValues(tester), [500, 550, 400]);
+    expect(_statValue(tester, _l.progressStatCurrent), '400');
+    expect(_statValue(tester, _l.progressStatBest), '550');
+    expect(_statValue(tester, _l.progressStat12wkDelta), '−100');
+    expect(find.text(_l.alkionKnownSubtotal(3, 5)), findsOneWidget);
+    Finder inRow(int row, Finder of) => find.descendant(
+      of: find.byKey(ValueKey('progress-exercise-log-$row')),
+      matching: of,
+    );
+    // Newest first: no value and no change for the unknown one.
+    expect(
+      inRow(
+        0,
+        find.byWidgetPredicate(
+          (w) =>
+              w is Text &&
+              w.data == '—' &&
+              w.semanticsLabel == _l.alkionValuesUnavailable,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(inRow(0, find.textContaining(RegExp('[−+]|^0'))), findsNothing);
+    expect(inRow(1, find.textContaining('400')), findsWidgets);
+    await f.close(tester);
+  });
 
   testWidgets('a never-logged exercise asks for a first log', (tester) async {
     await f.open(tester);

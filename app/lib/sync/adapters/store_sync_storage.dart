@@ -6,8 +6,10 @@ import 'package:sqlite3/common.dart' show SqliteException;
 import '../../data/catalog_execution_repository.dart' show catalogSetResolver;
 import '../../domain/evidence.dart' show localBytes;
 import '../../store/local_store.dart';
+import '../../store/schema.dart' show supersetsColumns;
 import '../../store/sync_tables.dart';
 import '../engine/sync_storage.dart';
+import 'superset_return.dart' as superset_return;
 
 /// [SyncStorage] over the profile store's migration-10 tables. Reads run in
 /// one read transaction and writes in one write transaction of the store's
@@ -687,6 +689,15 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
       if (fields['catalog_set_bytes'] case final Map evidence) {
         fields['catalog_set_bytes'] = await _selfContained(evidence);
       }
+      for (final column in switch (revision.kind) {
+        'trainingSlot' => supersetsColumns,
+        'workoutSet' => const {'superset_id'},
+        _ => const <String>{},
+      }) {
+        // A revision that names none had none, also one from before the
+        // column.
+        if (fields[column] case null || '') fields[column] = null;
+      }
       return SyncRowContent(
         revision: revision.revision,
         deleted: row['deleted'] == 1,
@@ -722,6 +733,21 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
       return evidence;
     }
   }
+
+  @override
+  SyncSupersetReturn supersetsAfter({
+    required Iterable<(String, SyncRowContent)> was,
+    required Iterable<(String, SyncRowContent)> now,
+    required Iterable<(String, SyncRowContent)> after,
+    required Set<String> returning,
+    required Set<String> moved,
+  }) => superset_return.supersetsAfter(
+    was: was,
+    now: now,
+    after: after,
+    returning: returning,
+    moved: moved,
+  );
 
   @override
   Future<SyncRowPlace> placeOf(

@@ -9,7 +9,19 @@ restore are separate ([backup](backup.md)).
 
 | Export | Format | Content |
 | --- | --- | --- |
-| History sharing | `alkion-history-export` version 2, `kind: history-share`, `importable: false` | Sessions with a qualified calendar day inside the requested inclusive range; undated/unqualified sessions are excluded. Catalog/mixed sessions group exercise names and sets by contiguous block/execution-context segments; stored rows without catalog evidence keep their exercise grouping. Set order is deterministic by `set_number`, then the stored ID (or ID when ordinals are unavailable); `order_uncertain` flags sessions with non-integer or tied ordinals. Typed sets retain exact quantity, state and unit with execution/context distinction; other stored sets retain exact load text or unavailable state, reps/RIR/warm-up/captured flags and validity. Coverage reports `sessions_without_qualified_date_excluded`, `sets_with_unavailable_load`, and `sessions_with_uncertain_order`. Excludes IDs, source evidence, drafts, outbox, attempts, reviews and recovery state. |
+| History sharing | `alkion-history-export` version 2, `kind: history-share`, `importable: false` | Sessions with a qualified calendar day inside the requested inclusive range; undated/unqualified sessions are excluded. Catalog/mixed sessions group exercise names and sets by contiguous block/execution-context segments; stored rows without catalog evidence keep their exercise grouping. Set order is deterministic by `set_number`, then the stored ID (or ID when ordinals are unavailable); `order_uncertain` flags sessions with non-integer or tied ordinals. Typed sets retain exact quantity, state and unit with execution/context distinction, and `drops` when a set has any; an exercise in a superset holds `superset`; other stored sets retain exact load text or unavailable state, reps/RIR/warm-up/captured flags and validity. Coverage reports `sessions_without_qualified_date_excluded`, `sets_with_unavailable_load`, and `sessions_with_uncertain_order`. Excludes IDs, source evidence, drafts, outbox, attempts, reviews and recovery state. |
+
+Two members appear only where they hold something, so a workout without either
+exports byte for byte as before them:
+
+- `drops` on a set: a list in order, each entry holding one drop's measurements
+  in the form of the set's own `measurements`, such as
+  `{"reported_load": {"state": "valid", "raw": "47.5", "unit": "kg"}, "repetitions": {…}}`.
+  The set's `measurements` are its own values only, and it is one set.
+- `superset` on an exercise: the number of its superset in that workout, from 1.
+  Exercises with the same number were done in turns. An exercise in more than
+  one entry (two setups, or a set added later) has it on each. An ID that forms
+  no superset is left out.
 
 Delivery (`ExportDelivery`) never alters bytes. `DirectoryExportDelivery` writes a
 flushed temporary file and publishes it atomically without replacing any
@@ -32,5 +44,6 @@ exact-round-trip recovery path for schema 5; its reader accepts backup versions
 (2026-10-30, Approved).
 
 Verification: `test/alkion/export/export_test.dart` (history exclusions and
-coverage, deterministic order with tied ordinals, document delivery, atomic
+coverage, deterministic order with tied ordinals, drops and supersets, a plain workout
+unchanged, document delivery, atomic
 non-overwriting directory publication).

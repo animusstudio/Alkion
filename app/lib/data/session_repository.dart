@@ -81,6 +81,18 @@ const workoutOrderSelect =
     'WHERE f.session_id = s.session_id AND f.exercise_id = s.exercise_id AND f.deleted=0) AS first_set '
     'FROM sets s';
 
+/// The `superset_id` that every set of [block] among the live [rows] of a
+/// workout carries, for a set added to that block; null when they carry none
+/// or disagree.
+String? _blockSuperset(List<Map<String, dynamic>> rows, Object? block) {
+  final ids = {
+    for (final row in rows)
+      if (row['block_id'] == block) row['superset_id'],
+  };
+  final id = ids.length == 1 ? ids.single : null;
+  return id is String ? id : null;
+}
+
 /// Repository for sessions and sets — history reads, last/best top-set lookups.
 ///
 /// Queries and JOINs use the profile-scoped local [LocalDatabase].
@@ -789,6 +801,7 @@ class SessionRepository {
           'is_top_set': 0,
           'is_pr': 0,
           'created_at': intent.createdAt,
+          'superset_id': ?_blockSuperset(rows, change['block_id']),
         });
       }
       next['updated_at'] = intent.createdAt;

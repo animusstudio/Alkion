@@ -150,7 +150,7 @@ abstract interface class SyncIds<D> {
 
 /// One row a record is built from, for [SyncBodyFormat.returnRows].
 final class SyncRowReturn {
-  const SyncRowReturn(this.row, this.to);
+  const SyncRowReturn(this.row, this.to, {this.superset});
 
   /// The row's current revision.
   final LocalRevision row;
@@ -158,6 +158,10 @@ final class SyncRowReturn {
   /// The earlier revision whose content the row takes again; null for a row
   /// that stays as it is and is only compared.
   final int? to;
+
+  /// The `superset_id` the row is given, whatever [to] held; null to leave
+  /// it. It is the one field that a row without [to] may change.
+  final ({String? id})? superset;
 }
 
 /// How [SyncBodyFormat.returnRows] ended. Only [done] wrote something.
@@ -200,7 +204,7 @@ enum SyncReturnOutcome {
 /// connections and the step runs again without the record. A format checks
 /// what it can before it writes.
 ///
-/// A format whose bodies hold a list without an `order` part also
+/// A format whose bodies can differ and still hold the same content also
 /// implements [SyncBodyComparison]; for every other format two bodies are
 /// the same content when they are equal as canonical JSON.
 abstract interface class SyncBodyFormat<D> {
@@ -267,7 +271,8 @@ abstract interface class SyncBodyFormat<D> {
   /// with a [SyncRowReturn.to] takes the content and the deletion it had at
   /// that revision. [rows] names every row of the record at its current
   /// revision; when the store holds one of them at another, nothing is
-  /// written. No row without a [SyncRowReturn.to] changes its content.
+  /// written. A row without a [SyncRowReturn.to] changes nothing but its
+  /// [SyncRowReturn.superset].
   /// Called outside any storage transaction.
   Future<SyncReturnOutcome> returnRows(
     String localId,
@@ -278,13 +283,15 @@ abstract interface class SyncBodyFormat<D> {
 /// What a [SyncBodyFormat] also implements when equal content does not mean
 /// equal bodies: a list whose sequence carries no meaning (protocol 6.2: a
 /// list without an `order` part, which a server may return in any sequence),
-/// or an ID that only names an entry inside the body (a workout's
-/// selection, protocol 7.3).
+/// an ID that only names an entry inside the body (a workout's selection,
+/// protocol 7.3), or an optional member that may be missing or hold nothing
+/// (`superset_id` and drops, protocol 7.2 and 7.3).
 abstract interface class SyncBodyComparison {
   /// [body], built by [SyncBodyFormat.read] or received from a server, in
   /// the form in which two bodies of the same content are equal as
   /// canonical JSON: such a list in the order of its entries' IDs, such an
-  /// ID replaced by one taken from the entry's content. The engine only
+  /// ID replaced by one taken from the entry's content, such a member that
+  /// holds nothing left out. The engine only
   /// compares the result, to see whether a record it meets for the first
   /// time is the one the phone already holds; it never sends or stores it.
   /// Pure, and total: a body the format cannot read is returned as given.

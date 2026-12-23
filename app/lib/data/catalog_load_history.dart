@@ -31,11 +31,17 @@ const workoutPrCountSql =
     'COUNT(DISTINCT CASE WHEN $catalogPrSql = 1 THEN $prUnitSql END)';
 
 /// One set of the latest qualified session in an exact context, in
-/// `set_number` order: its warm-up flag and its stored metrics, verbatim.
+/// `set_number` order: its warm-up flag, its stored metrics and those of its
+/// drops, verbatim.
 final class CatalogLastSet {
-  const CatalogLastSet({required this.isWarmup, required this.metrics});
+  const CatalogLastSet({
+    required this.isWarmup,
+    required this.metrics,
+    this.drops = const [],
+  });
   final bool isWarmup;
   final Map<String, CatalogMetricEvidence> metrics;
+  final List<Map<String, CatalogMetricEvidence>> drops;
 }
 
 final class CatalogLoadReference {
@@ -88,6 +94,7 @@ List<CatalogLastSet> catalogLastSets(
       CatalogLastSet(
         isWarmup: row['is_warmup'] != 0,
         metrics: evidence.metrics,
+        drops: evidence.drops,
       ),
     );
   }

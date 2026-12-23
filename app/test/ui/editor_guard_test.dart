@@ -93,6 +93,8 @@ void main() {
       ('repHigh', (s) => s.repHigh = 12),
       ('rirLow', (s) => s.rirLow = 0),
       ('rirHigh', (s) => s.rirHigh = 3),
+      ('supersetId', (s) => s.supersetId = 'x'),
+      ('targetDrops', (s) => s.targetDrops = 2),
     ]) {
       test('a changed slot $field is a change', () {
         final d = _day();

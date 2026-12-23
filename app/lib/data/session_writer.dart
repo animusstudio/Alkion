@@ -4,6 +4,7 @@ import '../store/local_store.dart';
 import '../domain/evidence.dart';
 import '../domain/local_action.dart';
 import '../domain/catalog_execution.dart';
+import '../domain/supersets.dart';
 import 'catalog_execution_repository.dart';
 import 'catalog_load_history.dart';
 import 'exercise_repository.dart';
@@ -102,6 +103,10 @@ class SetWrite {
   final String? blockId, originSlotId;
   final int? originSlotRevision;
 
+  /// The `superset_id` of the set's exercise. [WorkoutRepository.prepareFinish]
+  /// writes it only when it forms a superset.
+  final String? supersetId;
+
   const SetWrite({
     required this.id,
     required this.exerciseId,
@@ -117,6 +122,7 @@ class SetWrite {
     this.blockId,
     this.originSlotId,
     this.originSlotRevision,
+    this.supersetId,
   });
 }
 
@@ -175,6 +181,13 @@ class WorkoutRepository {
       if (selection == null) throw const StoreException('catalog_pin_missing');
       selections[digest] = selection.toJson();
     }
+    // An ID that forms no superset is not written.
+    String block(SetWrite set) => set.blockId ?? set.exerciseId;
+    final supersets = readSupersets(
+      write.sets,
+      block: block,
+      supersetId: (set) => set.supersetId,
+    ).byBlock;
     return prepareDomain(
       db,
       RecordKind.workout,
@@ -226,6 +239,8 @@ class WorkoutRepository {
               if (set.originSlotId != null) 'origin_slot_id': set.originSlotId,
               if (set.originSlotRevision != null)
                 'origin_slot_revision': set.originSlotRevision,
+              if (supersets[block(set)] case final superset?)
+                'superset_id': superset.id,
             },
         ],
         'set_bases': setBases,
@@ -432,6 +447,10 @@ class WorkoutRepository {
         values['reps'] = null;
       } else if (previous?['catalog_set_bytes'] != null) {
         throw const StoreException('catalog_evidence_required');
+      }
+      // Finishing again without the superset ends it.
+      if (previous?['superset_id'] != null) {
+        values.putIfAbsent('superset_id', () => null);
       }
       values.addAll({
         'session_id': a.target.id,

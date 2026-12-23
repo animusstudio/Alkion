@@ -1515,6 +1515,8 @@ _Plan _reconcile(
         'tracking_context_id',
         'catalog_selection_bytes',
         'catalog_targets_bytes',
+        'superset_id',
+        'target_drops',
       },
       'sets': {
         'tracking_context_id',
@@ -1522,6 +1524,7 @@ _Plan _reconcile(
         'block_id',
         'origin_slot_id',
         'origin_slot_revision',
+        'superset_id',
       },
     };
     for (final key in nullableCatalogColumns[table] ?? const <String>{}) {

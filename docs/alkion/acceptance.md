@@ -22,6 +22,33 @@ arrived by sync.
 - Limits: host only; no phone, screen reader or server other than the reference one. The known
   limits are in the plan.
 
+## Supersets and drop sets: host checks, 2026-12-23
+
+[Specification](../specs/2026-12-22-supersets-and-drop-sets.md) and
+[plan](../plans/2026-12-22-supersets-and-drop-sets.md) T1 to T6, branch
+`feat/supersets-drop-sets-20261222` (baseline `390fd3f8`), code at `aa7a70db`. Commits and
+reviews per task are in the plan's task state.
+
+- PASS on the host at `aa7a70db`: `make -C app test` (6,281 passed, 4 skipped),
+  `make -C app analyze`, `make -C app format`, `make -C app alkion-store-recovery` (36
+  cases), `node docs/alkion/sync-protocol/validate.cjs` (76 examples, 20 schemas).
+  With main at `26ee17ca` merged in, at `96f19218`: the four shards of the suite (6,292
+  passed, 4 skipped), analyze and format PASS.
+- What was checked: drops stay inside their set and count as one set, and lifted weight adds
+  them or is unknown (A1 to A5); the order by round, one rest per round and the waiting
+  round, with Undo, delete, join, leave and split (A6 to A10); how a drop opens, where it is
+  offered, and that a workout without either behaves as before (A8, A11, A12); superset
+  changes and reordering in the live workout and in the day editor (A13, A14, A16); no
+  overflow at 320 dp and 2.0 text in English, German, Spanish and Italian (A15); History,
+  the summary, the export and Resume (A17); two devices through the reference server, and
+  the baseline's sync code keeping the new records aside whole (A18 to A20).
+- On a phone, 2026-12-23: installed over the earlier version, opened without an error in the
+  log, and looked at by the owner. Not yet used in a real workout.
+- Limits: the checks above are host only; TalkBack was not tried, and the light theme was not
+  checked. A build from before migration 11 refuses the newer store. Another
+  device needs this version before the first superset or drop reaches it; until then it keeps
+  that day or workout aside.
+
 ## A centred first page and sign-in, and a one-row Server group: host checks, 2026-12-22
 
 [Plan](../plans/2026-12-22-sign-in-and-server-look.md) T1 and T2, branch

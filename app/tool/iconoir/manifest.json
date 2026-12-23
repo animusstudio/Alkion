@@ -55,6 +55,7 @@
     "eyeClosed": "eye-closed",
     "info": "info-circle",
     "list": "list",
+    "link": "link",
     "imageUnavailable": "media-image-xmark",
     "bicycle": "bicycle",
     "run": "running",
@@ -249,6 +250,12 @@
       "source": "sources/language.svg",
       "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/39834e3f193bc0cca2c36bebb6a650471977433d/icons/regular/language.svg",
       "sha256": "fddf599ba8373468d3fc25d6dd07c1e7866a7f4522fff1f608e054f152dcc09a"
+    },
+    {
+      "name": "link",
+      "source": "sources/link.svg",
+      "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/39834e3f193bc0cca2c36bebb6a650471977433d/icons/regular/link.svg",
+      "sha256": "84a5b6ae115d7afff785889a88d98a4615951a30f15984fb7b4e1644b8e8faed"
     },
     {
       "name": "list",

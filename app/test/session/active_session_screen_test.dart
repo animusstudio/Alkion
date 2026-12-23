@@ -1773,6 +1773,44 @@ void main() {
     );
   }
 
+  testWidgets('supersets and drop sets: a record set gives the record haptic '
+      'for its own log only, not again for its drop', (tester) async {
+    final haptics = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method.startsWith('HapticFeedback')) haptics.add(call.arguments);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final evidence = _typedEvidence(load: '60', unit: 'kg');
+    final set = _typedSet('typed-a', evidence);
+    final block = _block(warm: [], work: [set, _typedSet('typed-b', evidence)]);
+    block.catalogBaselines[evidence.selection.compatibilityKey] =
+        CatalogMetricEvidence.fromInput(
+          '50',
+          metric: 'reported_load',
+          unit: 'kg',
+        );
+    controller.seedForTest(_draftWith([block]));
+    controller.addDrop(block, set);
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byKey(const Key('log-set-bar')));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(set.complete, isTrue);
+    expect(haptics, [
+      'HapticFeedbackType.heavyImpact',
+      'HapticFeedbackType.mediumImpact',
+    ]);
+    await _teardown(tester);
+  });
+
   testWidgets(
     'backgrounded, the open screen leaves the rest end to the notification',
     (tester) async {
@@ -1974,8 +2012,8 @@ void main() {
 
   // A7: without a catalog variant the setup row does not show, as before.
   for (final count in [1, 2]) {
-    testWidgets('the exercise menu of $count exercise(s): Add set, Add '
-        'warm-up, Reorder (${count == 1 ? 'disabled' : 'enabled'}), Remove', (
+    testWidgets('the exercise menu of $count exercise(s): Add set, warm-up, '
+        'Superset, Reorder (${count == 1 ? 'disabled' : 'enabled'}), Remove', (
       tester,
     ) async {
       final controller = ActiveSessionController();
@@ -1996,6 +2034,7 @@ void main() {
       expect(sheetRows(tester), [
         (label: l.sessionAddSet, icon: AlkionGlyph.add, enabled: true),
         (label: l.sessionAddWarmupSet, icon: AlkionGlyph.flame, enabled: true),
+        (label: l.sessionSupersetWith, icon: AlkionGlyph.link, enabled: true),
         (
           label: l.sessionReorderExercises,
           icon: AlkionGlyph.reorder,

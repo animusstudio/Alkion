@@ -22,6 +22,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 
 import '../support/app_fonts.dart';
+import '../support/finished_catalog_workout.dart' show loadAndReps;
 import '../support/screen_harness.dart';
 
 /// One working (or warm-up) set to log in a synthetic catalog session.
@@ -30,6 +31,7 @@ typedef FixtureSet = ({
   String load,
   String reps,
   bool warmup,
+  List<(String, String)> drops,
 });
 
 FixtureSet fixtureSet(
@@ -37,7 +39,14 @@ FixtureSet fixtureSet(
   String load, {
   String reps = '5',
   bool warmup = false,
-}) => (selection: selection, load: load, reps: reps, warmup: warmup);
+  List<(String, String)> drops = const [],
+}) => (
+  selection: selection,
+  load: load,
+  reps: reps,
+  warmup: warmup,
+  drops: drops,
+);
 
 /// A disposable runtime over the synthetic catalog for Progress's Exercise
 /// section: real store, real catalog state, catalog sets finished through the
@@ -142,6 +151,7 @@ class ProgressCatalogFixture {
               unit: CatalogMetricEvidence.defaultUnit(metric),
             ),
         },
+        drops: [for (final (load, reps) in set.drops) loadAndReps(load, reps)],
       );
       final all = [for (final set in sets) evidence(set)];
       final draft = await store.getOptional(

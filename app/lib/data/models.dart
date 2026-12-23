@@ -1,5 +1,6 @@
 import '../domain/evidence.dart';
 import '../domain/catalog_execution.dart';
+import '../domain/supersets.dart';
 import 'history_numeric_evidence.dart';
 
 // Retained display models. Exact evidence is the source of untouched writes.
@@ -159,7 +160,14 @@ class Exercise {
   }
 }
 
+/// The `superset_id` of a stored row, or null when it holds no text.
+String? _supersetIdOf(Map<String, dynamic> row) =>
+    row['superset_id'] is String ? row['superset_id'] as String : null;
+
 // ── Slot (from day_template_items) ───────────────────────────────────────────
+
+/// The most drops a plan slot can ask for (supersets and drop sets S4).
+const maxPlannedDrops = 5;
 
 class Slot {
   /// The row id from `day_template_items`; null for slots not loaded from DB.
@@ -178,6 +186,24 @@ class Slot {
   final CatalogSelectionEvidence? catalog;
   final Map<String, CatalogMetricEvidence> catalogTargets;
 
+  /// The stored `superset_id`. Alone it means nothing: [slotSupersets] reads
+  /// which slots of the day form a superset.
+  final String? supersetId;
+
+  /// The stored `target_drops`, any number. [plannedDrops] reads it.
+  final int? targetDrops;
+
+  /// How many drops follow the last working set (1 to 5), or null: also for
+  /// any other stored number, and for a slot whose sets can have no drops.
+  int? get plannedDrops => switch (targetDrops) {
+    final int drops
+        when drops >= 1 &&
+            drops <= maxPlannedDrops &&
+            (catalog?.offersDrops ?? false) =>
+      drops,
+    _ => null,
+  };
+
   const Slot({
     this.id,
     required this.exerciseId,
@@ -193,6 +219,8 @@ class Slot {
     this.rawFields = const {},
     this.catalog,
     this.catalogTargets = const {},
+    this.supersetId,
+    this.targetDrops,
   });
 
   factory Slot.fromRow(Map<String, dynamic> row) {
@@ -230,6 +258,10 @@ class Slot {
               catalog ??
                   (throw const FormatException('Targets without selection')),
             ),
+      supersetId: _supersetIdOf(row),
+      targetDrops: row['target_drops'] is int
+          ? row['target_drops'] as int
+          : null,
     );
   }
 }
@@ -325,6 +357,12 @@ class SlotDraft {
   CatalogSelectionEvidence? catalog;
   Map<String, CatalogMetricEvidence> catalogTargets;
 
+  /// `superset_id` and `target_drops` as Save writes them; a slot loaded from
+  /// the DB names a changed one in [changedFields]. Save writes no ID that
+  /// forms no superset.
+  String? supersetId;
+  int? targetDrops;
+
   SlotDraft({
     this.itemId,
     required this.exerciseId,
@@ -340,6 +378,8 @@ class SlotDraft {
     this.changedFields,
     this.catalog,
     this.catalogTargets = const {},
+    this.supersetId,
+    this.targetDrops,
   });
 }
 
@@ -419,6 +459,10 @@ class LoggedSet {
   final String? blockId, originSlotId;
   final int? originSlotRevision;
 
+  /// The stored `superset_id`. Alone it means nothing: [setSupersets] reads
+  /// which exercises of the workout form a superset.
+  final String? supersetId;
+
   /// weightKg may show the named legacy zero fallback; this evidence never does.
   final DecimalEvidence? weightEvidence;
   final Map<String, Object?> rawFields;
@@ -469,6 +513,7 @@ class LoggedSet {
     this.blockId,
     this.originSlotId,
     this.originSlotRevision,
+    this.supersetId,
   });
 
   /// Synchronous: a row whose catalog evidence references a selection needs
@@ -505,23 +550,77 @@ class LoggedSet {
       blockId: row['block_id'] as String?,
       originSlotId: row['origin_slot_id'] as String?,
       originSlotRevision: row['origin_slot_revision'] as int?,
+      supersetId: _supersetIdOf(row),
     );
   }
 }
 
-/// The exact load (kg) and reps a catalog working set counts with: the one
-/// rule Progress, PRs and volume share. It counts only when its selection
-/// supports load progression (`load_reps`, `external`, `reported_mass`),
-/// `reported_load` has an exact kg value and `repetitions` is a valid
-/// positive integer. Any other set (bodyweight, assistance, band or unknown
-/// resistance, a missing or invalid value) is null: unknown, never zero.
-/// Whether the set is a warm-up is for the caller to decide.
-({ExactDecimal load, int reps})? catalogWorkingLoad(
-  CatalogSetEvidence evidence,
+/// The supersets of a day's [slots], in their order. Each slot is an exercise.
+List<Superset<Slot>> slotSupersets(List<Slot> slots) =>
+    readSupersets(slots, block: (s) => s, supersetId: (s) => s.supersetId);
+
+/// The supersets of a workout's live [sets], by block, read in the order of
+/// their set numbers whatever order they come in. A set without a block ID
+/// counts for its exercise.
+List<Superset<String>> setSupersets(Iterable<LoggedSet> sets) => readSupersets(
+  [...sets]..sort((a, b) {
+    final order = a.setNumber.compareTo(b.setNumber);
+    return order != 0 ? order : a.id.compareTo(b.id);
+  }),
+  block: (s) => s.blockId ?? s.exerciseId,
+  supersetId: (s) => s.supersetId,
+);
+
+/// The exact load (kg) and reps a catalog working set counts with by its own
+/// values, without its drops: the one rule Progress, PRs and volume share. It
+/// counts only when its selection supports load progression (`load_reps`,
+/// `external`, `reported_mass`), `reported_load` has an exact kg value and
+/// `repetitions` is a valid positive integer. Any other set (bodyweight,
+/// assistance, band or unknown resistance, a missing or invalid value) is
+/// null: unknown, never zero. Whether the set is a warm-up is for the caller
+/// to decide.
+CatalogPartLoad? catalogWorkingLoad(CatalogSetEvidence evidence) =>
+    _partLoad(evidence.selection, evidence.metrics);
+
+/// The exact load (kg) and reps of one part of a set.
+typedef CatalogPartLoad = ({ExactDecimal load, int reps});
+
+/// What a catalog working set counts with for lifted weight: its own load and
+/// reps, then those of each drop, each by the rule of [catalogWorkingLoad].
+/// Null when one of them cannot be counted: the weight of the whole set is
+/// then unknown, never partly counted. Everything else reads
+/// [catalogWorkingLoad].
+List<CatalogPartLoad>? catalogLiftedParts(CatalogSetEvidence evidence) {
+  final parts = <CatalogPartLoad>[];
+  for (final part in [evidence.metrics, ...evidence.drops]) {
+    final counted = _partLoad(evidence.selection, part);
+    if (counted == null) return null;
+    parts.add(counted);
+  }
+  return parts;
+}
+
+/// [catalogLiftedParts] in kg as a double, or null when it is unknown or no
+/// double can show one of its loads.
+double? catalogLiftedKg(CatalogSetEvidence evidence) {
+  final parts = catalogLiftedParts(evidence);
+  if (parts == null) return null;
+  var total = 0.0;
+  for (final part in parts) {
+    final kg = part.load.displayDouble;
+    if (kg == null || !kg.isFinite) return null;
+    total += kg * part.reps;
+  }
+  return total;
+}
+
+CatalogPartLoad? _partLoad(
+  CatalogSelectionEvidence selection,
+  Map<String, CatalogMetricEvidence> metrics,
 ) {
-  if (!evidence.selection.supportsLoadProgression) return null;
-  final load = evidence.metrics['reported_load']?.loadKg;
-  final repetition = evidence.metrics['repetitions'];
+  if (!selection.supportsLoadProgression) return null;
+  final load = metrics['reported_load']?.loadKg;
+  final repetition = metrics['repetitions'];
   final reps = repetition?.state == ValueState.valid
       ? int.tryParse(repetition!.raw as String)
       : null;
@@ -531,7 +630,7 @@ class LoggedSet {
 }
 
 /// Coverage of the sets' volume: a catalog set by its evidence
-/// ([catalogWorkingLoad]), any other by its numeric `weight_kg`/`reps`
+/// ([catalogLiftedKg]), any other by its numeric `weight_kg`/`reps`
 /// fields. The old formatter may display zero; only [knownSubtotal]
 /// describes values supported by evidence.
 class CompatibilityCoverage {
@@ -550,11 +649,10 @@ class CompatibilityCoverage {
     for (final set in sets.where((s) => !s.isWarmup)) {
       total++;
       if (set.catalog case final evidence?) {
-        final counted = catalogWorkingLoad(evidence);
-        final kg = counted?.load.displayDouble;
-        if (_warmupKnown(set) && kg != null && kg.isFinite) {
+        final kg = catalogLiftedKg(evidence);
+        if (_warmupKnown(set) && kg != null) {
           known++;
-          subtotal += kg * counted!.reps;
+          subtotal += kg;
         }
         continue;
       }
@@ -586,18 +684,17 @@ bool _warmupKnown(LoggedSet set) =>
 
 /// History volume evidence of one session's live sets. A warm-up (integer
 /// `is_warmup` other than 0) is excluded. A working set is known only with an
-/// integer `is_warmup` and, for a catalog set, a load [catalogWorkingLoad]
+/// integer `is_warmup` and, for a catalog set, the parts [catalogLiftedParts]
 /// counts, or for any other set an exact load and integer reps; otherwise it
-/// counts in the total and never as zero.
+/// counts in the total and never as zero. A set with drops counts once.
 HistoryVolumeEvidence historyVolumeOf(Iterable<LoggedSet> sets) {
   var evidence = HistoryVolumeEvidence.empty;
   for (final set in sets.where((s) => !s.isWarmup)) {
     final HistoryDecimal? contribution;
     if (set.catalog case final catalog?) {
-      final counted = catalogWorkingLoad(catalog);
-      contribution = counted == null
-          ? null
-          : HistoryDecimal.of(counted.load).times(counted.reps);
+      contribution = catalogLiftedParts(catalog)
+          ?.map((part) => HistoryDecimal.of(part.load).times(part.reps))
+          .reduce((a, b) => a + b);
     } else {
       final load = set.historyLoadKg;
       contribution = load != null && set.repsAvailable

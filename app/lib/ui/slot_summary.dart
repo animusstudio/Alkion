@@ -39,6 +39,8 @@ Slot slotFromDraft(SlotDraft draft, {int position = 0}) => Slot(
   },
   catalog: draft.catalog,
   catalogTargets: draft.catalogTargets,
+  supersetId: draft.supersetId,
+  targetDrops: draft.targetDrops,
 );
 
 /// What one slot will build, resolved the way the workout resolves it. Pure:
@@ -52,6 +54,7 @@ class SlotSummary {
     this.rir,
     this.rirUnavailable = false,
     this.loadKg,
+    this.drops,
   });
 
   final int workSets;
@@ -73,10 +76,13 @@ class SlotSummary {
   /// A valid fixed load target in kg (lb evidence converted exactly).
   final ExactDecimal? loadKg;
 
+  /// How many drops follow the last working set; null for none.
+  final int? drops;
+
   bool get hasReps => reps != null || repsUnavailable;
 
   /// One text per chip, in order: sets × reps (or the set count when the slot
-  /// has no reps), RIR, warm-ups, fixed load.
+  /// has no reps), RIR, warm-ups, fixed load, drops.
   List<String> labels(AppLocalizations l, UnitService units) {
     final load = loadKg?.displayDouble;
     return [
@@ -93,6 +99,7 @@ class SlotSummary {
         l.trainingRirUnavailable,
       if (warmupSets > 0) l.plainWorkoutWarmupCount(warmupSets),
       if (load != null && load.isFinite) '${units.fmtWt(load)}${units.uLabel}',
+      if (drops case final drops?) l.slotDropCount(drops),
     ];
   }
 }
@@ -121,6 +128,7 @@ SlotSummary slotSummary(Slot slot, Exercise exercise) {
     loadKg: slot.catalog == null
         ? null
         : slot.catalogTargets['reported_load']?.loadKg,
+    drops: slot.plannedDrops,
   );
 }
 

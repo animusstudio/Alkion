@@ -5,14 +5,35 @@ import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/util/dates.dart';
 
+/// The values of one set or drop, exactly as typed.
+Map<String, CatalogMetricEvidence> loadAndReps(
+  String load,
+  String reps, {
+  String unit = 'kg',
+}) => {
+  'reported_load': CatalogMetricEvidence.fromInput(
+    load,
+    metric: 'reported_load',
+    unit: unit,
+  ),
+  'repetitions': CatalogMetricEvidence.fromInput(
+    reps,
+    metric: 'repetitions',
+    unit: 'count',
+  ),
+};
+
 /// One finished catalog workout through the production finish: [sets] are
-/// (exercise, load, reps, warm-up).
+/// (exercise, load, reps, warm-up). [drops] gives the drops of a set by its
+/// index, [supersets] the superset ID of an exercise by its ID.
 Future<void> finishCatalogWorkout(
   LocalDatabase d,
   String id,
   DateTime day,
-  List<(CatalogOwnedSelection, String, String, bool)> sets,
-) async {
+  List<(CatalogOwnedSelection, String, String, bool)> sets, {
+  Map<int, List<(String, String)>> drops = const {},
+  Map<String, String> supersets = const {},
+}) async {
   final executions = CatalogExecutionRepository.local(d);
   final dependencies = <String, OperationDependency>{};
   final writes = <SetWrite>[];
@@ -32,20 +53,15 @@ Future<void> finishCatalogWorkout(
         rir: warmup ? null : 2,
         isWarmup: warmup,
         blockId: '$id-${owned.selection.exerciseId}',
+        supersetId: supersets[owned.selection.exerciseId],
         catalog: CatalogSetEvidence(
           selection: owned.selection,
-          metrics: {
-            'reported_load': CatalogMetricEvidence.fromInput(
-              load,
-              metric: 'reported_load',
-              unit: 'kg',
-            ),
-            'repetitions': CatalogMetricEvidence.fromInput(
-              reps,
-              metric: 'repetitions',
-              unit: 'count',
-            ),
-          },
+          metrics: loadAndReps(load, reps),
+          drops: [
+            for (final (load, reps)
+                in drops[writes.length] ?? const <(String, String)>[])
+              loadAndReps(load, reps),
+          ],
         ),
       ),
     );

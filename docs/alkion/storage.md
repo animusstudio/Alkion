@@ -178,7 +178,7 @@ Migration 1 is the frozen foundation in `lib/store/schema.dart`. Its SHA-256 is
 `schemaSqlDigest`. `schema_migrations` retains each immutable SQL digest.
 
 `SchemaRegistry(forward: [...])` takes `ForwardMigration(version, statements,
-expectedSchemaDigest)`. IDs must be contiguous, at most 10:
+expectedSchemaDigest)`. IDs must be contiguous, at most 11:
 
 | ID | Owner | Concrete scope |
 | --- | --- | --- |
@@ -192,6 +192,7 @@ expectedSchemaDigest)`. IDs must be contiguous, at most 10:
 | 8 | Legacy store removal | Drops the three `reps_compat1_*` views. The legacy columns (`exercises.muscle_group`, `base_weight_kg`, `plate_step_kg` and the like) stay in the tables. No model field reads them, and new exercise rows leave them `NULL` (catalog rows write `muscle_group=''`). Only the export and the Animus translation read them directly (2026-12-05, [store follow-ups](../specs/2026-12-05-store-follow-ups.md)). A guard rechecks the legacy predicate and compares per-table digests (excluding `schema_migrations`) inside the migration transaction |
 | 9 | Storage footprint | No statement and no DDL: it only raises `user_version` and adds its history row, keeping version 8's SQL shape digest. It marks a profile that may hold [compact catalog set evidence](#compact-catalog-set-evidence-schema-9), so a schema-8 build refuses the store, or a backup snapshot of it, as newer |
 | 10 | Sync engine | Adds tables, indexes and triggers only ([sync engine plan](../plans/2026-12-21-sync-engine.md) C1, [sync engine state](#sync-engine-state-schema-10)). Like 8, it compares per-table row digests of every table present at 9 inside the migration transaction (`migration_rows_changed`) |
+| 11 | Supersets and drop sets | Three nullable columns ([supersets and drop sets](#supersets-and-drop-sets-schema-11)): `day_template_items.superset_id TEXT`, `day_template_items.target_drops INTEGER`, `sets.superset_id TEXT`. It changes no row |
 
 Pass the same registry to `LocalStore.open(..., schema: registry)` on every open.
 Each appended migration supplies a independently verified resulting sqlite_master
@@ -204,7 +205,7 @@ append IDs; they do not edit earlier migrations or rewrite their identities.
 
 Current runtime, native backup verification and restore use
 `remoteRecoverySchemaRegistry()`, now an alias of
-`syncEngineSchemaRegistry()` (version 10).
+`supersetsSchemaRegistry()` (version 11). `syncEngineSchemaRegistry()` (10),
 `storageFootprintSchemaRegistry()` (9) and
 `compatViewRemovalSchemaRegistry()` (8) keep their exact history, and in-app
 restore still accepts snapshots from schema 8 on (`restorableUserVersion`
@@ -371,6 +372,34 @@ and stay readable, and the immutability triggers are unchanged.
 
 The measured footprint of a synthetic year is in
 [acceptance](acceptance.md#storage-footprint-schema-9--2026-12-05).
+
+## Supersets and drop sets (schema 11)
+
+Added 2026-12-23 by the [supersets and drop sets plan](../plans/2026-12-22-supersets-and-drop-sets.md)
+(T1); the rules are S1 to S5 of its [spec](../specs/2026-12-22-supersets-and-drop-sets.md).
+
+- **Drops** lie inside their set's evidence and need no column. `drops` is an
+  ordered list of at most 20 objects that hold `metrics` alone, in the form of
+  the set's own metrics. It is written only when a set has drops, so
+  `alkion-catalog-set` keeps its versions (1 in a draft, 2 in the store) and
+  every other set keeps its bytes. Malformed drops make the set unreadable
+  evidence. Code that changes the values of a stored set uses
+  `CatalogSetEvidence.withMetrics`, which keeps its drops.
+- **What a set with drops counts for.** One set. Its lifted weight is that of
+  the set and of each drop (`catalogLiftedParts`), unknown as a whole when one
+  of them cannot be counted. Top sets, records and last values read the set's
+  own values (`catalogWorkingLoad`).
+- **`superset_id`** is a shared ID, with a meaning only inside one day or one
+  workout. `readSupersets` (`lib/domain/supersets.dart`) is its one reading:
+  neighbouring exercises with the same ID are a superset, any other ID means
+  nothing. Saving a day and finishing a workout write no ID that forms no
+  superset; a set added in History takes the ID of its block. Reading writes
+  nothing.
+- **`target_drops`** is how many drops follow the last working set, 1 to 5.
+  Another number is kept and read as none.
+- **Payloads.** A row that uses none of the columns is written without them,
+  so its next revision payload has the members it had before schema 11. In a
+  payload an absent column is null.
 
 ## Covered layers and replacement rules
 

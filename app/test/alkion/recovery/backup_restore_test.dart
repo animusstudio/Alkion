@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/models.dart';
+import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_identity.dart';
@@ -16,11 +19,15 @@ import 'package:alkion/session/notification_envelope.dart'
     show notificationJournalDirectory;
 import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/schema.dart' show supersetsVersion;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../tool/alkion_verify_backup.dart';
+import '../../support/finished_catalog_workout.dart';
 import '../../support/recording_notification.dart';
+import '../../support/synthetic_catalog.dart';
 
 import '../../support/backup_proof.dart' as proof;
 
@@ -210,6 +217,100 @@ void main() {
       },
     );
   }
+
+  test('supersets and drop sets A2, A5: a backup keeps both, passes the host '
+      'verification, and restores fresh and over the same profile without '
+      'newer work', () async {
+    final root = await Directory(p.join(temp.path, 'supersets')).create();
+    var store = await proof.openStore(root);
+    final BackupReceipt receipt;
+    Future<List<Object?>> stored(LocalStore of) async => [
+      await of.getAll(
+        'SELECT id,superset_id,target_drops FROM day_template_items ORDER BY id',
+      ),
+      await of.getAll(
+        'SELECT id,superset_id,catalog_set_bytes FROM sets ORDER BY id',
+      ),
+      [
+        for (final set in await SessionRepository.local(of).setsForSession('w'))
+          [
+            for (final drop in set.catalog!.drops)
+              [drop['reported_load']!.raw, drop['repetitions']!.raw],
+          ],
+      ],
+    ];
+    final List<Object?> kept;
+    try {
+      final bundle = syntheticCatalogBundle();
+      final pair = [
+        for (final key in [
+          SyntheticVariant.curl,
+          SyntheticVariant.standingPress,
+        ])
+          await seedCatalogExercise(store, bundle, key),
+      ];
+      await DayTemplateRepository.local(store).saveDay(
+        draft: DayDraft(
+          name: 'Synthetic day',
+          slots: [
+            for (final owned in pair)
+              SlotDraft(
+                exerciseId: owned.exercise.id,
+                catalog: owned.selection,
+                supersetId: 'x',
+                targetDrops: 2,
+              ),
+          ],
+        ),
+      );
+      await finishCatalogWorkout(
+        store,
+        'w',
+        DateTime(2026, 12, 7),
+        [for (final owned in pair) (owned, '60', '8', false)],
+        drops: const {
+          1: [('47.50', '8'), ('37.5', '7')],
+        },
+        supersets: {for (final owned in pair) owned.exercise.id: 'x'},
+      );
+      receipt = await createBackup(store, await destination());
+      kept = await stored(store);
+      expect(kept.last, [
+        <Object?>[],
+        [
+          ['47.50', '8'],
+          ['37.5', '7'],
+        ],
+      ]);
+    } finally {
+      await store.close();
+    }
+    final report = await verifyReceivedBackup(
+      input: receipt.path,
+      output: p.join(temp.path, 'host'),
+    );
+    expect(report['in_app_restore'], 'restorable here');
+    expect((report['schema'] as Map)['user_version'], supersetsVersion);
+
+    for (final target in [
+      await Directory(p.join(temp.path, 'supersets-fresh')).create(),
+      root,
+    ]) {
+      final outcome = await RestoreService(
+        proof.supportRootOf(target),
+        workDirectory: temp,
+      ).restore(File(receipt.path));
+      if (target == root) {
+        expect(outcome.reconciliation['newer_work'], 'none');
+      }
+      store = await proof.openStore(target);
+      try {
+        expect(await stored(store), kept);
+      } finally {
+        await store.close();
+      }
+    }
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   test(
     'injected disk-full while writing publishes nothing and keeps the source',

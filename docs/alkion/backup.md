@@ -198,7 +198,7 @@ removal is therefore not restorable here; keep it as the input for the later
 one-shot migration. Below the floor the file is still a valid backup.
 
 The host tool `make -C app alkion-verify-backup` (with `ALKION_BACKUP` and a
-fresh `ALKION_OUTPUT`) verifies schema versions 1 to 10 in container versions 1
+fresh `ALKION_OUTPUT`) verifies schema versions 1 to 11 in container versions 1
 to 3 and prints an `in_app_restore` field: restorable, or "not restorable
 here" for schema versions below 8. Its `container` field also reports
 `compression` (`gzip`, or `none` for versions 1 and 2) and `snapshot_bytes`.
@@ -210,8 +210,8 @@ the app's rule: a backup the app refuses as `restore_backup_legacy_profile`
 snapshot holds data the app refuses to open". The rest of the report, the
 inspection of every version included, is unchanged.
 
-New backups hold schema 9 ([storage](storage.md#compact-catalog-set-evidence-schema-9)),
-which marks compact catalog set evidence. A build of schema 8 refuses such a
+Backups at schema 9 or newer can hold compact evidence ([storage](storage.md#compact-catalog-set-evidence-schema-9)),
+which schema 9 marks. A build of schema 8 refuses such a
 snapshot as `backup_newer_schema`, in a version 2 container as in version 3,
 at its version gate before any row is read, and so never decodes the newer
 evidence. Its verifier and restore refuse a version 3 container even earlier,
@@ -222,8 +222,14 @@ Backups at schema 10 hold the settings history, revision origins and
 finish times but no sync state and no connection record
 ([storage](storage.md#sync-engine-state-schema-10)); restore drops any it
 finds, so a restored profile starts unconnected. Restoring a backup older than
-10 over a profile at 10 does not count the rows migration 10 derived as newer
+10 over a newer profile does not count the rows migration 10 derived as newer
 work.
+
+New backups hold schema 11 ([storage](storage.md#supersets-and-drop-sets-schema-11)):
+supersets, planned drops and the drops of sets. A build of schema 10 refuses
+them as `backup_newer_schema`. Restoring a backup older than 11 over a newer
+profile does not count the columns migration 11 added as newer work while they
+are null; one that holds a value is newer work.
 
 A backup at schema 8 or newer whose snapshot the legacy check would refuse at
 open (see [storage](storage.md#legacy-profile-gate)) is refused in the app as

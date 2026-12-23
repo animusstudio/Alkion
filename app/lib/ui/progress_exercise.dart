@@ -773,8 +773,11 @@ class _LiftView extends StatelessWidget {
   /// Whether [p] has a value under the active metric. Top, e1RM and reps
   /// read the top set, so a point whose top set is unavailable has none: it
   /// is left out of the chart, Current, Best and the 12wk change, and the
-  /// log shows it as "—". Volume sums the known sets and keeps it.
-  bool _hasValue(ProgressPoint p) => metricId == 'volume' || p.topAvailable;
+  /// log shows it as "—". Volume sums the known sets, so it has none only
+  /// when no set of the point has a known weight.
+  bool _hasValue(ProgressPoint p) => metricId == 'volume'
+      ? !(p.coverage?.unavailable ?? false)
+      : p.topAvailable;
 
   // A top set reads as a set weight does on every other screen (whole lb,
   // kg up to two decimals); e1RM keeps one kg decimal; volume and reps read

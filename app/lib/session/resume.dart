@@ -9,7 +9,10 @@ import '../data/session_repository.dart';
 import '../data/catalog_execution_repository.dart';
 import '../l10n/app_localizations.dart';
 import '../util/dates.dart';
+import '../domain/catalog_execution.dart';
 import 'active_session_controller.dart';
+import 'catalog_set_defaults.dart' show sameCatalogMetrics;
+import 'workout_order.dart' show tidySupersets;
 
 // Resuming a just-finished workout: which finished session may be resumed,
 // and how its live draft is rebuilt from the finish-time snapshot plus the
@@ -103,6 +106,17 @@ ResumeTapAction resumeTapAction(
 /// order, of one block and selection context.
 typedef UnmatchedRows = ({String exerciseId, List<LoggedSet> rows});
 
+/// The evidence of a stored set as the live workout holds it: its own values,
+/// and its drops apart ([_loggedDrops]).
+CatalogSetEvidence? _ownValues(LoggedSet r) => r.catalog?.drops.isEmpty ?? true
+    ? r.catalog
+    : r.catalog!.withDrops(const []);
+
+List<DropState> _loggedDrops(LoggedSet r) => [
+  for (final metrics in r.catalog?.drops ?? const [])
+    DropState(metrics: metrics, done: true),
+];
+
 /// A logged row as a done set of the live workout.
 SetState loggedToSetState(LoggedSet r) => SetState(
   id: r.id,
@@ -114,7 +128,8 @@ SetState loggedToSetState(LoggedSet r) => SetState(
   originalWeight: r.weightEvidence?.raw,
   rawFields: Map<String, Object?>.from(r.rawFields),
   localRevision: r.localRevision,
-  catalog: r.catalog,
+  catalog: _ownValues(r),
+  drops: _loggedDrops(r),
 )..weightUnavailable = r.weightEvidence?.raw == null;
 
 /// Merges the finish-time [source] draft with the session's logged [rows].
@@ -124,7 +139,8 @@ SetState loggedToSetState(LoggedSet r) => SetState(
 /// Keyed on set id, never on the snapshot's `done` flag:
 /// - a snapshot set whose id is in [rows] → done, with the row's weight,
 ///   reps and RIR (a History edit wins; a set logged after a newer, lost
-///   snapshot is still recognised);
+///   snapshot is still recognised), with the row's drops and then those
+///   that were open at the finish ([_reconcileDrops]);
 /// - a done snapshot set missing from [rows] → dropped (deleted in History);
 /// - an undone snapshot set missing from [rows] → kept (planned);
 /// - a row matching no snapshot set (added in History) → reported in
@@ -132,6 +148,8 @@ SetState loggedToSetState(LoggedSet r) => SetState(
 ///   runs, a new run starting wherever the block or the selection context
 ///   (`compatibilityKey`) changes, so each run becomes its own block;
 /// - a block left with no sets at all → dropped.
+///
+/// The supersets and the rounds are the snapshot's.
 ///
 /// Every block of [source] has a catalog selection and every row catalog
 /// data: no profile the app opens holds anything else (catalog send
@@ -155,12 +173,13 @@ SetState loggedToSetState(LoggedSet r) => SetState(
   final byId = {for (final r in rows) r.id: r};
   final matched = <String>{};
 
-  List<SetState> reconcile(List<SetState> sets) {
+  List<SetState> reconcile(BlockState block, List<SetState> sets) {
     final out = <SetState>[];
     for (final s in sets) {
       final r = byId[s.id];
       if (r != null) {
         matched.add(s.id);
+        final wasDone = s.done, before = _lastLogged(s);
         s
           ..weightKg = r.weightKg
           ..originalWeight = r.weightEvidence?.raw
@@ -172,9 +191,10 @@ SetState loggedToSetState(LoggedSet r) => SetState(
           ..rawFields = Map<String, Object?>.from(r.rawFields)
           ..repsTouched = false
           ..rirTouched = false
-          ..catalog = r.catalog
+          ..catalog = _ownValues(r)
           ..catalogTouched = false
           ..done = true;
+        _reconcileDrops(block, s, r, wasDone: wasDone, before: before);
         out.add(s);
       } else if (!s.done) {
         out.add(s);
@@ -184,8 +204,8 @@ SetState loggedToSetState(LoggedSet r) => SetState(
   }
 
   for (final b in copy.blocks) {
-    b.warmupSets = reconcile(b.warmupSets);
-    b.workingSets = reconcile(b.workingSets);
+    b.warmupSets = reconcile(b, b.warmupSets);
+    b.workingSets = reconcile(b, b.workingSets);
   }
 
   // Rows no snapshot set knows, in set order, cut into runs of one block and
@@ -227,6 +247,41 @@ SetState loggedToSetState(LoggedSet r) => SetState(
     unmatched: unmatched,
   );
 }
+
+/// Gives [set] the drops of its stored [row], then those that were open at the
+/// finish, as many as a set may hold. When the snapshot did not know the set
+/// as logged ([wasDone] false), the row's drops are its first planned ones.
+///
+/// An open drop nobody touched is worked out again when a History edit changed
+/// the part before it, in that part's unit: the live screen does so again when
+/// it shows another one.
+void _reconcileDrops(
+  BlockState block,
+  SetState set,
+  LoggedSet row, {
+  required bool wasDone,
+  required Map<String, CatalogMetricEvidence>? before,
+}) {
+  final logged = _loggedDrops(row);
+  final open = set.drops
+      .where((drop) => !drop.done)
+      .skip(wasDone ? 0 : logged.length)
+      .take(maxCatalogDrops - logged.length)
+      .toList();
+  set.drops
+    ..clear()
+    ..addAll(logged)
+    ..addAll(open);
+  final now = _lastLogged(set)!;
+  if (before == null || !sameCatalogMetrics(before, now)) {
+    refillDrops(block, set, now['reported_load']?.unit ?? 'kg');
+  }
+}
+
+/// The values of [set]'s last logged part: its last logged drop, else its own.
+Map<String, CatalogMetricEvidence>? _lastLogged(SetState set) =>
+    set.drops.where((drop) => drop.done).lastOrNull?.metrics ??
+    set.catalog?.metrics;
 
 /// Rebuilds the live draft for resuming the finished session [f] from its
 /// snapshot and its current [rows] (see [mergeLoggedSets]).
@@ -326,6 +381,8 @@ Future<SessionDraft> restoreFinishedDraft(
       ),
     );
   }
+
+  tidySupersets(blocks);
 
   final elapsed = max(f.elapsedSeconds, (durationMin ?? 0) * 60);
   final executions = CatalogExecutionRepository.local(sessionRepo.db);

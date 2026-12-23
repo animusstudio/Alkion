@@ -38,9 +38,9 @@ class SyncClashList extends StatelessWidget {
               line.title,
               if ((line.now, line.yours) case (final now?, final yours?)) ...[
                 l.syncClashNow,
-                now,
+                line.spoken(now),
                 l.syncClashYours,
-                yours,
+                line.spoken(yours),
               ],
               if (line.other) l.syncClashOther,
             ].join('\n'),

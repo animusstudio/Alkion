@@ -2377,8 +2377,8 @@ Future<Map<String, Object?>> qualifyStore(
     'scope':
         'preflight test hook acting as a noncooperating writer; not a global lock guarantee',
   };
-  // The registered production upgrade (7 to 8) appends its history row and
-  // changes no table row; earlier migrations stay frozen.
+  // The registered production upgrades (7 to the current version) append their
+  // history rows and change no table row; earlier migrations stay frozen.
   final previous = attachmentReleaseSchemaRegistry();
   final upgradeRoot = await Directory(
     p.join(output.path, 'upgrade-success'),

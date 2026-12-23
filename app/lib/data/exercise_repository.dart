@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../domain/evidence.dart';
 import '../domain/local_action.dart';
 import '../store/local_store.dart';
-import '../store/schema.dart' show catalogExecutionVersion;
+import '../store/schema.dart' show catalogExecutionVersion, supersetsColumns;
 import 'models.dart';
 import 're_listenable.dart';
 
@@ -56,16 +56,22 @@ PreparedDomainAction prepareDomain(
   ),
   db.token,
 );
+
+/// The fields of a stored [row] as a write takes them. A column of
+/// [supersetsColumns] that holds nothing is left out, so the next revision
+/// of a row that uses none keeps the payload it always had.
 Map<String, Object?> projectionFields(Map<String, dynamic> row) =>
     Map<String, Object?>.from(row)..removeWhere(
-      (k, v) => const {
-        'profile_id',
-        'id',
-        'kind',
-        'revision',
-        'deleted',
-        'source_revision_id',
-      }.contains(k),
+      (k, v) =>
+          const {
+            'profile_id',
+            'id',
+            'kind',
+            'revision',
+            'deleted',
+            'source_revision_id',
+          }.contains(k) ||
+          v == null && supersetsColumns.contains(k),
     );
 
 /// The refusal of a write whose resulting exercise, plan slot or set row

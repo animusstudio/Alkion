@@ -269,6 +269,27 @@ void applyRir(SlotDraft draft, int? value) {
   });
 }
 
+// ── Drops ───────────────────────────────────────────────────────────────────
+
+/// Whether [draft] has a Drops row: its sets can have drops.
+bool hasDropsRow(SlotDraft draft) => draft.catalog?.offersDrops ?? false;
+
+/// The drops after the last working set, 0 for none. A stored number that
+/// means none (outside 1 to [maxPlannedDrops]) stays stored until
+/// [applyDrops].
+int dropsOf(SlotDraft draft) => slotFromDraft(draft).plannedDrops ?? 0;
+
+/// Writes [drops] (0 to [maxPlannedDrops]) after the last working set; 0 is
+/// none.
+void applyDrops(SlotDraft draft, int drops) {
+  if (!hasDropsRow(draft)) {
+    throw StateError('The measurement profile has no drops');
+  }
+  RangeError.checkValueInInterval(drops, 0, maxPlannedDrops, 'drops');
+  draft.targetDrops = drops == 0 ? null : drops;
+  draft.changedFields?.add('target_drops');
+}
+
 // ── New slots ───────────────────────────────────────────────────────────────
 
 int? _within(int? value, int min, int max) =>

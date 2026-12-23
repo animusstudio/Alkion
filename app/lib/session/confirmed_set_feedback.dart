@@ -17,11 +17,15 @@ class ConfirmedSetFeedback extends StatefulWidget {
     required this.controller,
     required this.event,
     required this.loggedSet,
+    this.loggedDrop,
     required this.child,
   });
   final ActiveSessionController controller;
   final int event;
   final SetState? loggedSet;
+
+  /// The drop of [loggedSet] that was logged; null for the set itself.
+  final DropState? loggedDrop;
   final Widget child;
   @override
   State<ConfirmedSetFeedback> createState() => _ConfirmedSetFeedbackState();
@@ -44,6 +48,10 @@ class _ConfirmedSetFeedbackState extends State<ConfirmedSetFeedback>
     WidgetsBinding.instance.addObserver(this);
   }
 
+  /// Whether what the event told of is still logged.
+  bool get _logged =>
+      widget.loggedDrop?.done ?? widget.loggedSet?.done ?? false;
+
   bool get _visible =>
       _resumed &&
       TickerMode.valuesOf(context).enabled &&
@@ -62,8 +70,7 @@ class _ConfirmedSetFeedbackState extends State<ConfirmedSetFeedback>
         widget.controller.finishPending ||
         widget.controller.callbacksFrozen ||
         (_confirmed != null &&
-            (widget.loggedSet == null ||
-                !widget.loggedSet!.done ||
+            (!_logged ||
                 jsonEncode(widget.loggedSet!.toJson()) != _candidate))) {
       _poll?.cancel();
       _confirmed = null;
@@ -96,7 +103,7 @@ class _ConfirmedSetFeedbackState extends State<ConfirmedSetFeedback>
         c.callbacksFrozen ||
         c.finishPending ||
         set == null ||
-        !set.done ||
+        !_logged ||
         jsonEncode(set.toJson()) != _candidate ||
         !c.draft.blocks.any((block) => block.allSets.contains(set))) {
       _poll?.cancel();

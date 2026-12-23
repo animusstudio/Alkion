@@ -193,7 +193,7 @@ void main() {
         'weight': (c, s) => c.updateCatalogMetric(s, 'reported_load', '102.5'),
         'reps': (c, s) => c.updateCatalogMetric(s, 'repetitions', '6'),
         'rir': (_, s) => s.rir = 2,
-        'done': (c, _) => c.logLiveSet(),
+        'done': (c, _) => c.logLivePart(),
         'set added': (c, _) => c.addSet(c.draft.blocks.single),
         'set removed': (c, s) => c.removeSet(c.draft.blocks.single, s),
         'warm-up added': (c, _) => c.addWarmupSet(c.draft.blocks.single),
@@ -250,9 +250,9 @@ void main() {
       final earlierEnd = DateTime.now().subtract(const Duration(minutes: 3));
       c.setRestRaw(null, 0);
       c.restEndedAt = earlierEnd;
-      final logA = c.logLiveSet()!;
+      c.restSecondsOf = (_) => 90;
+      final logA = c.logLivePart()!;
       expect(logA.set, same(a));
-      c.startRestAfterLog(a, 90);
       final restA = c.restStart;
       expect(restA, isNotNull);
       expect(c.restStartedBy(a), isTrue);
@@ -264,18 +264,18 @@ void main() {
       expect(c.restEndedAt, earlierEnd);
 
       // a then b: b's newer rest keeps running when a is undone.
-      c.logLiveSet();
-      c.startRestAfterLog(a, 90);
-      c.logLiveSet();
-      c.startRestAfterLog(b, 120);
+      c.logLivePart();
+      c.restSecondsOf = (_) => 120;
+      c.logLivePart();
       final restB = c.restStart;
       expect(c.undoLog(a), isTrue);
       expect(c.restStart, restB);
       expect(c.restTotal, 120);
 
-      // Re-log a, which starts no rest (as a correction would not): the
-      // older rest B keeps running when a is undone again.
-      c.logLiveSet();
+      // Re-log a, with the older rest B running again (as a correction would
+      // leave it): it keeps running when a is undone again.
+      c.logLivePart();
+      c.setRestRaw(restB, 120);
       expect(c.restStartedBy(a), isFalse);
       expect(c.undoLog(a), isTrue);
       expect(c.restStart, restB);

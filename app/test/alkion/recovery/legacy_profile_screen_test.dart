@@ -418,7 +418,9 @@ void main() {
         expect(presented[1], isA<CatalogLoadingApp>());
         runtime = (presented.last as AlkionApp).runtime;
         await tester.runAsync(() async {
-          final opened = await proof.coveredOf(runtime!.store);
+          final opened = proof.beforeSupersets(
+            await proof.coveredOf(runtime!.store),
+          );
           for (final table in [...domainTables, 'operations']) {
             expect(
               opened.tableDigest(table),
@@ -501,7 +503,9 @@ void main() {
         final notices = runtime.workflowNotices.value;
         expect(keptDataNotice(notices)!.variant, KeptDataNoticeVariant.draft);
         await tester.runAsync(() async {
-          final opened = await proof.coveredOf(runtime!.store);
+          final opened = proof.beforeSupersets(
+            await proof.coveredOf(runtime!.store),
+          );
           // Retired in place at the adopted stamp: only generation, status,
           // revision and time differ; the payload keeps its bytes.
           final retired = opened.tables['local_state']!

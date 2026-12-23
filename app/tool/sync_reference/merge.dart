@@ -52,7 +52,9 @@ Map<String, Object?> joinParts(String collection, Map<String, Object?> parts) {
 
 /// Per part: a part of the base that one side removed stays removed, whatever
 /// the other side did to it; a side that did not change a part takes the other
-/// side's version; when both changed it, [mineWins] picks.
+/// side's version; when both changed it, [mineWins] picks. Naming an optional
+/// member that holds nothing, or leaving it out, changes no part
+/// ([_compared]); the part kept is stored as it was sent.
 Map<String, Object?> mergeParts(
   Map<String, Object?> base,
   Map<String, Object?> theirs,
@@ -61,7 +63,8 @@ Map<String, Object?> mergeParts(
 }) {
   bool same(Map<String, Object?> a, Map<String, Object?> b, String key) =>
       a.containsKey(key) == b.containsKey(key) &&
-      canonicalJson(a[key]) == canonicalJson(b[key]);
+      canonicalJson(_compared(key, a[key])) ==
+          canonicalJson(_compared(key, b[key]));
   final keys = {...theirs.keys, ...mine.keys, ...base.keys};
   final out = <String, Object?>{};
   for (final key in keys) {
@@ -78,6 +81,27 @@ Map<String, Object?> mergeParts(
       source = mineWins ? mine : theirs;
     }
     if (source.containsKey(key)) out[key] = source[key];
+  }
+  return out;
+}
+
+/// [part] in the form in which two versions of it are compared: an item or a
+/// set without a `superset_id`, `targets.drops` or `drops` that holds nothing,
+/// which means the same as a missing one (sections 7.2 and 7.3).
+Object? _compared(String key, Object? part) {
+  if (part is! Map<String, Object?>) return part;
+  bool none(Object? value) =>
+      value == null || value == '' || (value is List && value.isEmpty);
+  final out = {...part};
+  if (key.startsWith('items/') || key.startsWith('sets/')) {
+    if (none(out['superset_id'])) out.remove('superset_id');
+  }
+  if (key.startsWith('sets/') && none(out['drops'])) out.remove('drops');
+  final targets = out['targets'];
+  if (key.startsWith('items/') &&
+      targets is Map<String, Object?> &&
+      targets['drops'] == null) {
+    out['targets'] = {...targets}..remove('drops');
   }
   return out;
 }

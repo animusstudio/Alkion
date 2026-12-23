@@ -465,6 +465,29 @@ final class ServerWrittenRow {
   final int? served;
 }
 
+/// What [SyncStorageReader.supersetsAfter] works out.
+final class SyncSupersetReturn {
+  const SyncSupersetReturn({
+    required this.now,
+    required this.after,
+    required this.differ,
+    required this.ids,
+    required this.changed,
+  });
+
+  /// The supersets there are now and those there are after the return, each
+  /// the exercise IDs of its members in order, and whether they [differ].
+  final List<List<Object?>> now, after;
+  final bool differ;
+
+  /// The `superset_id` to write, by row ID: of every row that comes back
+  /// live, and of every other row that does not hold the right one yet.
+  final Map<String, String?> ids;
+
+  /// The live rows whose exercise is in another superset after it.
+  final Set<String> changed;
+}
+
 /// What a stored row held at one revision. [fields] are the row's columns
 /// as the revision kept them, each `..._bytes` member as the JSON value it
 /// holds; a set's evidence is in the form that embeds its selection
@@ -608,6 +631,25 @@ abstract interface class SyncStorageReader {
   /// What the row held at [revision]; null when the history has no such
   /// revision or it cannot be read.
   Future<SyncRowContent?> contentOf(LocalRevision revision);
+
+  /// The supersets of a day or workout before and after a return of the
+  /// user's values. Each list holds its items or sets by ID as [contentOf]
+  /// gave them: [was] as the user had them before the server's version,
+  /// [now] as they are, [after] with each row of [returning] as it comes
+  /// back. [moved] are those of [returning] whose superset ID the user had
+  /// changed.
+  ///
+  /// The user's own superset comes back whole where all its exercises are
+  /// there side by side; it leaves a superset of the other phone alone
+  /// where the user had changed other values only. Everything else stays in
+  /// the superset it is in now, as far as its neighbours are still there.
+  SyncSupersetReturn supersetsAfter({
+    required Iterable<(String, SyncRowContent)> was,
+    required Iterable<(String, SyncRowContent)> now,
+    required Iterable<(String, SyncRowContent)> after,
+    required Set<String> returning,
+    required Set<String> moved,
+  });
 
   /// What to call the row [revision] names, whose content may be any of
   /// [contents].

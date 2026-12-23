@@ -166,6 +166,11 @@ void _validate(
       }
     }
   }
+  if (value is List &&
+      schema['maxItems'] is int &&
+      value.length > (schema['maxItems']! as int)) {
+    problems.add('$at: too many items');
+  }
   if (value is List && schema['items'] != null) {
     for (var i = 0; i < value.length; i++) {
       sub(value[i], schema['items'], '$at[$i]');

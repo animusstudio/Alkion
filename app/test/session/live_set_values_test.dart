@@ -112,7 +112,7 @@ void _logTyped(
   c.updateCatalogMetric(set, 'reported_load', load, unit: unit);
   c.updateCatalogMetric(set, 'repetitions', reps);
   c.focusSet(set);
-  c.logLiveSet();
+  c.logLivePart();
 }
 
 void main() {
@@ -157,7 +157,7 @@ void main() {
       final [loggedSeed, warmSeed] = b.warmupSets;
       c.updateCatalogMetric(touched, 'repetitions', '9');
       c.focusSet(loggedSeed);
-      c.logLiveSet(); // the seed itself, untouched
+      c.logLivePart(); // the seed itself, untouched
       _logTyped(c, logged, '40', '10');
       expect(_raw(warmSeed)['reported_load'], '0 kg', reason: 'carried 0 kg');
       expect(warmSeed.catalogOrigins['reported_load'], _carried);
@@ -291,7 +291,7 @@ void main() {
       expect(first.catalog!.metrics, isEmpty);
       c.updateCatalogMetric(first, 'duration', '60');
       c.focusSet(first);
-      c.logLiveSet();
+      c.logLivePart();
       // The carry brings the logged duration and nothing else.
       expect(_raw(second), {'duration': '60 s'});
       await c.flushPersistence();
@@ -357,7 +357,7 @@ void main() {
         c.updateCatalogMetric(typedSet, 'reported_load', '0', unit: unit);
         c.updateCatalogMetric(typedSet, 'repetitions', '8');
         c.focusSet(set);
-        expect(c.logLiveSet()?.set, same(set));
+        expect(c.logLivePart()?.set, same(set));
         expect(set.done, isTrue);
         expect(set.catalogTouched, isFalse);
         expect(
@@ -387,7 +387,7 @@ void main() {
       final block = c.draft.blocks.single;
       final first = block.workingSets.first;
       c.focusSet(first);
-      c.logLiveSet();
+      c.logLivePart();
       await c.flushPersistence();
       final id = await c.commitFinish(WorkoutRepository.local(db));
       final rows = await db.getAll(
@@ -405,6 +405,59 @@ void main() {
       expect(rows.single['catalog_set_bytes'], typed.storedBytes);
     });
   });
+
+  test(
+    'supersets and drop sets A2: every change of a set keeps its drops: a '
+    'typed value, a carried log, a unit change and a reopened draft',
+    () async {
+      final b = _built('dropped', work: 3, warm: 0);
+      final c = _seeded([b]);
+      final typed = {
+        'reported_load': _v('reported_load', '30'),
+        'repetitions': _v('repetitions', '7'),
+      };
+      // The sets as they opened, marks included, each with a drop.
+      for (final (index, set) in b.workingSets.indexed) {
+        b.workingSets[index] = SetState(
+          id: set.id,
+          weightKg: 0,
+          reps: 0,
+          rir: null,
+          isWarmup: false,
+          done: false,
+          catalog: set.catalog,
+          catalogOrigins: set.catalogOrigins,
+          drops: [DropState(metrics: typed, touched: true, done: true)],
+        );
+      }
+      void expectKept() {
+        for (final set in b.workingSets) {
+          expect(
+            jsonEncode([
+              for (final d in set.loggedCatalog!.drops) d['reported_load'],
+            ]),
+            jsonEncode([typed['reported_load']]),
+          );
+        }
+      }
+
+      c.loadUnit = 'lb';
+      expect(_raw(b.workingSets.last)['reported_load'], '0 lb');
+      expectKept();
+      _logTyped(c, b.workingSets.first, '40', '10');
+      expect(_raw(b.workingSets.first)['reported_load'], '40 kg');
+      expect(_raw(b.workingSets.last)['reported_load'], '40 kg');
+      expectKept();
+      final reread = SetState.fromJson(
+        jsonDecode(jsonEncode(b.workingSets.last.toJson()))
+            as Map<String, dynamic>,
+      );
+      expect(
+        reread.loggedCatalog!.storedBytes,
+        b.workingSets.last.loggedCatalog!.storedBytes,
+      );
+    },
+  );
 
   group('A2 carry forward', () {
     test('a logged set carries its values to the untouched pending sets of '
@@ -541,13 +594,13 @@ void main() {
       // Correcting an older set changes only that set.
       c.focusSet(one);
       c.updateCatalogMetric(one, 'reported_load', '31');
-      c.logLiveSet();
+      c.logLivePart();
       expect(_raw(three)['reported_load'], '32.5 kg');
       expect(_raw(four)['reported_load'], '32.5 kg');
       // Correcting the last logged set carries the correction.
       c.focusSet(two);
       c.updateCatalogMetric(two, 'reported_load', '35');
-      c.logLiveSet();
+      c.logLivePart();
       expect(_raw(three)['reported_load'], '35 kg');
       expect(_raw(four)['reported_load'], '35 kg');
 
@@ -572,7 +625,7 @@ void main() {
       c.draft.blocks.add(untouched);
       final [p1, p2, p3] = untouched.workingSets;
       c.focusSet(p2);
-      c.logLiveSet(); // the seed, untouched
+      c.logLivePart(); // the seed, untouched
       expect(c.undoLog(p2), isTrue);
       expect(p2.catalogOrigins.values.toSet(), {_seed});
       _logTyped(c, p1, '50', '5');
@@ -602,7 +655,7 @@ void main() {
       c.updateCatalogMetric(two, 'repetitions', '7');
       expect(two.catalog!.metrics['reported_load']!.state, ValueState.empty);
       c.focusSet(two);
-      c.logLiveSet();
+      c.logLivePart();
       for (final set in [three, four]) {
         expect(_raw(set), {'repetitions': '7 count', 'reported_load': '10 kg'});
         for (final value in set.catalog!.metrics.values) {
@@ -618,10 +671,10 @@ void main() {
         isNot(ValueState.valid),
       );
       c.focusSet(three);
-      expect(c.logLiveSet, throwsA(isA<StoreException>()));
+      expect(c.logLivePart, throwsA(isA<StoreException>()));
       expect(three.done, isFalse);
       c.updateCatalogMetric(three, 'duration', '');
-      c.logLiveSet();
+      c.logLivePart();
       expect(three.done, isTrue);
       expect(_raw(four), {'repetitions': '7 count', 'reported_load': '10 kg'});
       expect(b.catalogCarried.single.metrics.keys.toSet(), {

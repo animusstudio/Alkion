@@ -592,7 +592,7 @@ void main() {
               (await store.get('PRAGMA user_version')).values.single,
               currentSchemaVersion,
             );
-            final opened = await proof.coveredOf(store);
+            final opened = proof.beforeSupersets(await proof.coveredOf(store));
             // Migration 10 adds its tables, with rows derived from the ones
             // compared.
             const added = {...syncStateTables, ...syncHistoryTables};

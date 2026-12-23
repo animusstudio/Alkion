@@ -224,6 +224,73 @@
     }
   },
   "sessionNextWarmup": "Warm-up",
+  "sessionLogDrop": "Log drop {index}",
+  "@sessionLogDrop": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionUpdateDrop": "Update drop {index}",
+  "@sessionUpdateDrop": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionLiveDrop": "DROP {index}",
+  "@sessionLiveDrop": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionDrop": "Drop {index}",
+  "@sessionDrop": {
+    "description": "The name of a drop, a lighter part done right after its set: the rest row's Next line, a title and the screen reader.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionDropLogged": "Drop {index} logged",
+  "@sessionDropLogged": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionDropRemoved": "Drop removed",
+  "sessionAddDrop": "Add drop",
+  "sessionDeleteDrop": "Delete drop",
+  "sessionRemoveDropTitle": "Remove drop?",
+  "sessionRemoveDropMessage": "This logged drop will be removed from the workout.",
+  "sessionRound": "Round {index}",
+  "@sessionRound": {
+    "description": "One set of each exercise of a superset, with its drops.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionAddRound": "Add round",
+  "sessionSupersetRest": "Rest after each round",
+  "sessionSupersetWith": "Superset with…",
+  "sessionSupersetEdit": "Edit superset",
+  "sessionNoRest": "No rest",
+  "@sessionNoRest": {
+    "description": "The rest row while something of the round is still to do."
+  },
+  "sessionRestNow": "Rest now",
+  "@sessionRestNow": {
+    "description": "Starts the rest of the round early."
+  },
   "sessionWorkoutOptions": "Workout options",
   "sessionExerciseOptions": "Exercise options",
   "sessionDiscardWorkout": "Discard workout",
@@ -2101,5 +2168,67 @@
   "syncMergeConfirm": "Add my data",
   "syncMergeDecline": "Not now",
   "syncUseServerVersionTitle": "Use the server's version?",
-  "syncUseServerVersionBody": "The server's version replaces yours on this phone. Until this changes again, you can still choose Use mine."
+  "syncUseServerVersionBody": "The server's version replaces yours on this phone. Until this changes again, you can still choose Use mine.",
+  "superset": "Superset",
+  "@superset": {
+    "description": "Two or more exercises done in turns. The one word for any number of them."
+  },
+  "supersetNone": "None",
+  "@supersetNone": {
+    "description": "Day editor: the exercise is in no superset."
+  },
+  "supersetSheetIntro": "Pick what you do in turns with {exercise}: one set of each, then one rest.",
+  "@supersetSheetIntro": {
+    "placeholders": {
+      "exercise": {
+        "type": "String"
+      }
+    }
+  },
+  "supersetInAnother": "in another superset",
+  "@supersetInAnother": {
+    "description": "After the sets of an exercise, for one that is in a superset of other exercises."
+  },
+  "supersetAnotherExercise": "Another exercise",
+  "supersetSplit": "Split the superset",
+  "supersetTakeOut": "Take this exercise out",
+  "dayEditorDrops": "Drops after the last set",
+  "@dayEditorDrops": {
+    "description": "Day editor stepper: lighter parts done right after the last set, without rest."
+  },
+  "slotDropCount": "{count, plural, =1{1 drop} other{{count} drops}}",
+  "@slotDropCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dropsTextSpoken": "drop {values}",
+  "@dropsTextSpoken": {
+    "description": "Spoken text of one drop after its set, such as: drop 47.5 kg × 8.",
+    "placeholders": {
+      "values": {
+        "type": "String"
+      }
+    }
+  },
+  "historyDrop": "Drop {index}",
+  "@historyDrop": {
+    "description": "History editor: heading of one lighter part done right after its set.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "historyAddDrop": "Add drop",
+  "historyRemoveDrop": "Remove drop {index}",
+  "@historyRemoveDrop": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -22,6 +22,7 @@ import 'package:alkion/ui/sync/sync_record_mark.dart';
 import 'package:alkion/ui/training_preferences_sheet.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/number_entry_sheet.dart';
+import 'package:alkion/widgets/superset_sheet.dart';
 import 'package:alkion/widgets/w_action_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -290,6 +291,29 @@ final _sites = <_Site>[
     open: _tapOpen,
   ),
   _Site(
+    'superset',
+    tall: true,
+    host: () => _button(
+      (context) => showSupersetSheet(
+        context,
+        exercise: 'Bench',
+        others: [
+          for (final (i, name) in ['Fly', 'Dips', 'Row', 'Curl'].indexed)
+            SupersetSheetExercise(
+              name: name,
+              detail: '3×8',
+              member: i < 2,
+              onTap: () {},
+            ),
+        ],
+        onAnotherExercise: () {},
+        onSplit: () {},
+        onTakeOut: () {},
+      ),
+    ),
+    open: _tapOpen,
+  ),
+  _Site(
     'weekly volume',
     tall: true,
     // Without a store it shows one line; its rows follow the week.
@@ -485,7 +509,7 @@ void main() {
 
   test('every sheet the app opens is listed once', () {
     expect(_sites.map((s) => s.name).toSet(), hasLength(_sites.length));
-    expect(_sites, hasLength(18));
+    expect(_sites, hasLength(19));
   });
 
   for (final site in _sites) {

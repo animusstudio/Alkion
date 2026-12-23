@@ -23,20 +23,31 @@ import 'log_set_bar.dart' show liveSetValues;
 /// ones the log bar names when the set's editor is not on screen, seeded and
 /// carried values included: a catalog set shows none when it has no valid
 /// value; a classic set whose stored values are unavailable says so.
-String restNextLabel(AppLocalizations l, UnitService unit, LiveSet? live) {
+///
+/// With [drop] it is that drop of the set ("Drop 1"). [inSuperset] always
+/// names the exercise, because the next part mostly belongs to another one.
+String restNextLabel(
+  AppLocalizations l,
+  UnitService unit,
+  LiveSet? live, {
+  DropState? drop,
+  bool inSuperset = false,
+}) {
   if (live == null) {
     return l.sessionRestNext(l.sessionFinishWorkout);
   }
   final block = live.block;
   final s = live.set;
   final evidence = s.catalog;
-  var values = liveSetValues(l, unit, s);
+  var values = liveSetValues(l, unit, s, drop: drop);
   if (values.isEmpty && evidence == null) values = l.alkionValuesUnavailable;
   return l.sessionRestNext(
     [
-      if (!block.allSets.any((set) => set.done))
+      if (inSuperset || !block.allSets.any((set) => set.done))
         evidence?.selection.displayLabel ?? block.exercise.name,
-      s.isWarmup
+      drop != null
+          ? l.sessionDrop(s.drops.indexOf(drop) + 1)
+          : s.isWarmup
           ? l.sessionNextWarmup
           : l.sessionNextSet(block.workingSets.indexOf(s) + 1),
       values,
@@ -49,8 +60,10 @@ String restNextLabel(AppLocalizations l, UnitService unit, LiveSet? live) {
 /// resting, with a rest row (countdown, what is
 /// next, +30s / Skip). The rest row appears with the first logged set and then
 /// stays, switching between the countdown and a "rested" count-up of the same
-/// height so the list below never moves on its own. Replaces the old floating
-/// rest card, so nothing ever covers the exercise list.
+/// height so the list below never moves on its own. While something of a
+/// round is still to do ([roundWaiting]) it says "No rest" and offers "Rest
+/// now", again at that height (supersets and drop sets S8). Replaces the old
+/// floating rest card, so nothing ever covers the exercise list.
 ///
 /// Where the set count and the time, or the clock and the chips, do not fit
 /// side by side (a narrow phone with large text), they stack. Past
@@ -73,6 +86,8 @@ class SessionHeader extends StatelessWidget {
     required this.onAdd30s,
     required this.onSkip,
     this.restExtensionAvailable = true,
+    this.roundWaiting = false,
+    this.onRestNow,
     required this.ticks,
     required this.now,
   });
@@ -101,6 +116,13 @@ class SessionHeader extends StatelessWidget {
   /// or a notification's rest action being saved): +30s and Skip are shown
   /// as unavailable, do nothing, and the line under the row says why.
   final bool restExtensionAvailable;
+
+  /// A round waits: no rest runs because something of it is still open.
+  final bool roundWaiting;
+
+  /// "Rest now": starts the round's rest early. Null while a Finish awaits
+  /// its retry; the action is then shown as unavailable.
+  final VoidCallback? onRestNow;
 
   /// Fires once a second: the elapsed time, the rest countdown or rested
   /// count-up and the remaining line follow it without rebuilding the rest
@@ -305,17 +327,23 @@ class SessionHeader extends StatelessWidget {
                         builder: (context, row) {
                           // The label and clock scale down to fit when the
                           // room runs out.
-                          final clock = FittedBox(
+                          final waiting = roundWaiting && !resting;
+                          Widget clock = FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  resting ? l.restLabel : l.restRestedLabel,
+                                  waiting
+                                      ? l.sessionNoRest
+                                      : resting
+                                      ? l.restLabel
+                                      : l.restRestedLabel,
+                                  key: waiting ? const Key('rest-none') : null,
                                   style: WorkoutType.body(
-                                    size: 12,
-                                    color: tokens.dim,
+                                    size: waiting ? 20 : 12,
+                                    color: waiting ? tokens.text : tokens.dim,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -332,7 +360,10 @@ class SessionHeader extends StatelessWidget {
                                         at,
                                         resting: resting,
                                       );
-                                      return resting
+                                      // Empty, the clock keeps its height.
+                                      return waiting
+                                          ? ''
+                                          : resting
                                           ? _clock(_remainingAt(at))
                                           : rested == null
                                           ? ''
@@ -353,6 +384,20 @@ class SessionHeader extends StatelessWidget {
                               ],
                             ),
                           );
+                          // Words that had to shrink keep the clock's height.
+                          if (waiting) {
+                            clock = ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: labelHeight(
+                                  context,
+                                  '0',
+                                  WorkoutType.mono(size: 24),
+                                  space: double.infinity,
+                                ),
+                              ),
+                              child: clock,
+                            );
+                          }
                           // After rest the chips are gone but keep their
                           // space, so the row does not change height.
                           final chips = KeepBuilt(
@@ -363,42 +408,54 @@ class SessionHeader extends StatelessWidget {
                               restExtensionAvailable,
                               onAdd30s,
                               onSkip,
+                              waiting,
+                              onRestNow,
                             ],
                             builder: (context) => Visibility(
-                              visible: resting,
+                              visible: resting || waiting,
                               maintainSize: true,
                               maintainAnimation: true,
                               maintainState: true,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _RestChip(
-                                    key: const Key('rest-add'),
-                                    label: l.restAdd30s,
-                                    accentPlus: true,
-                                    tokens: tokens,
-                                    onTap: restExtensionAvailable
-                                        ? onAdd30s
-                                        : null,
-                                    unavailableLabel:
-                                        l.restUnavailableUntilSaved,
-                                  ),
-                                  const SizedBox(width: _RestChip.gap),
-                                  Flexible(
-                                    child: _RestChip(
-                                      key: const Key('rest-skip'),
-                                      label: l.commonSkip,
+                              child: waiting
+                                  ? _RestChip(
+                                      key: const Key('rest-now'),
+                                      label: l.sessionRestNow,
                                       accentPlus: false,
                                       tokens: tokens,
-                                      onTap: restExtensionAvailable
-                                          ? onSkip
-                                          : null,
+                                      onTap: onRestNow,
                                       unavailableLabel:
                                           l.restUnavailableUntilSaved,
+                                    )
+                                  : Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _RestChip(
+                                          key: const Key('rest-add'),
+                                          label: l.restAdd30s,
+                                          accentPlus: true,
+                                          tokens: tokens,
+                                          onTap: restExtensionAvailable
+                                              ? onAdd30s
+                                              : null,
+                                          unavailableLabel:
+                                              l.restUnavailableUntilSaved,
+                                        ),
+                                        const SizedBox(width: _RestChip.gap),
+                                        Flexible(
+                                          child: _RestChip(
+                                            key: const Key('rest-skip'),
+                                            label: l.commonSkip,
+                                            accentPlus: false,
+                                            tokens: tokens,
+                                            onTap: restExtensionAvailable
+                                                ? onSkip
+                                                : null,
+                                            unavailableLabel:
+                                                l.restUnavailableUntilSaved,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ],
-                              ),
                             ),
                           );
                           // The chip pair sits flush right at natural width,
@@ -451,6 +508,8 @@ class SessionHeader extends StatelessWidget {
                           builder: (context, label, _) => FitLabel(
                             label,
                             maxLines: large ? 4 : 2,
+                            // A long name leaves room for the values.
+                            breakHyphens: true,
                             style: WorkoutType.body(
                               size: 12,
                               color: tokens.dim,

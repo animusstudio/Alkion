@@ -455,7 +455,21 @@ its own revision numbers (section 7.7).
 | `position` | The day's place among the account's days, lowest first. |
 | `active` | Whether the day is in use. |
 | `created_at`, `slug`, `cloned_from` | As recorded. |
-| `items` | The live items in order (parts `items/<id>`): exercise, tracking context, `position`, `targets` (warm-up and working sets, rep and RIR ranges), `rir_policy`, the `selection` (section 7.7), the opaque `metric_targets` and `created_at`. |
+| `items` | The live items in order (parts `items/<id>`): exercise, tracking context, `position`, `targets` (warm-up and working sets, rep and RIR ranges, and optional `drops`), optional `superset_id`, `rir_policy`, the `selection` (section 7.7), the opaque `metric_targets` and `created_at`. |
+
+`superset_id` is an ID the neighbouring items of one superset share: text of at
+most 64 characters. It has a meaning only inside this day and names no record. Two or more neighbouring items
+with the same ID are a superset; an ID that no neighbour shares means nothing.
+`targets.drops` is the number of drops planned after the item's last working
+set. The app plans 1 to 5 and reads any other whole number as none, but keeps it.
+
+The app sends both members only when they hold something. A missing member, null
+and an empty text mean the same: none. Both belong to the part `items/<id>`, so a
+server that merges parts keeps or replaces them with their item; a superset that
+is left with one item ends, and the item stays. When it compares two versions of
+an item to see who changed it, it MUST treat a member that holds nothing like a
+missing one: the app leaves out a null another client wrote, and that is no
+change of the item. It still stores the item it keeps as it was sent.
 
 ### 7.3 `workouts`: `alkion-workout` version 1
 
@@ -471,21 +485,45 @@ writes for them.
 | `split_label`, `notes` | Texts of the workout. |
 | `split_id`, `original_split_id` | The split day it counts for, and the one it was started from (kept after that day is deleted). |
 | `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works, and the app may write its own digest in place of another client's ID when it next sends the record. Within one body the same `id` always means the same selection. A server that merges parts keeps every entry that a set of the result refers to, so a set is never separated from its selection. |
-| `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1 or more; 1, 2, 3 … across the whole workout for workouts this app finished), `is_warmup`, `rir`, `selection_id`, `measurements`, the split item it came from and its revision label, `created_at`, `updated_at`, and optional `legacy`. |
+| `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1 or more; 1, 2, 3 … across the whole workout for workouts this app finished), `is_warmup`, `rir`, `selection_id`, `measurements`, optional `drops` and `superset_id`, the split item it came from and its revision label, `created_at`, `updated_at`, and optional `legacy`. |
 
 `measurements` holds each measured value by metric name (`reported_load`,
 `repetitions`, `duration`, `distance`) exactly as entered:
 `{"state": "valid", "raw": "62.5", "unit": "kg"}`. `raw` is the text the user
 typed, never a converted number.
 
+`drops` holds the lighter parts done right after the set without a rest, in
+order, at most 20, each `{"measurements": {…}}` in the form of the set's own:
+
+```json
+"measurements": { "reported_load": { "state": "valid", "raw": "60", "unit": "kg" },
+                  "repetitions": { "state": "valid", "raw": "8", "unit": "count" } },
+"drops": [
+  { "measurements": { "reported_load": { "state": "valid", "raw": "47.5", "unit": "kg" },
+                      "repetitions": { "state": "valid", "raw": "8", "unit": "count" } } }
+]
+```
+
+A set with drops is one set. `measurements` never includes them, so a reader
+that does not know `drops` counts too little weight for the set and nothing else.
+`superset_id`, text of at most 64 characters, is shared by the sets of neighbouring exercises (`block_id`) done
+as a superset, with the meaning it has in a split (section 7.2) inside this
+workout; all sets of an exercise carry the same one, and an exercise whose sets
+disagree is in none. The app sends both members only when they hold something.
+A missing member, null, an empty text and an empty list mean the same: none. Both
+belong to the part `sets/<id>`, and a server that merges parts MUST compare two
+versions of a set as it compares items (section 7.2): a member that holds nothing
+is like a missing one.
+
 Every set the app stores holds catalog evidence: the app refuses to open a
 profile with a set that has none. If the app cannot resolve a set's selection
-(its stored evidence names a selection the phone no longer holds), the set
-travels with `selection_id` null, `tracking_context_id` possibly null, and
-`stored_evidence`: the evidence object exactly as stored. So every finished
-workout can travel. Only evidence that is not a JSON object at all, which no
-catalog build of the app writes, cannot be expressed; such a workout stays on
-the phone and is marked.
+(its stored evidence names a selection the phone no longer holds), or a value of
+the set or of one of its drops has no form in `measurements`, the set travels
+with `selection_id` null, `tracking_context_id` possibly null, no `measurements`
+or `drops`, and `stored_evidence`: the evidence object exactly as stored, its
+drops included. So every finished workout can travel. Only evidence that is not
+a JSON object at all, which no catalog build of the app writes, cannot be
+expressed; such a workout stays on the phone and is marked.
 
 ### 7.4 `bodyweight`: `alkion-bodyweight` version 1
 
@@ -575,8 +613,10 @@ app already writes:
   cannot carry them through treats a body that holds such a member like a body
   of an unknown version: it keeps the body aside, marks the record and does not send that
   record. The version 1 app does this.
-- A change that an older app could not carry through unchanged raises the body
-  version. A new optional member that old apps can keep does not.
+- A new member that a body holds only when it uses a feature does not raise the
+  body version: an app that does not know it keeps that body aside by the rule
+  above, and every other body stays as it was. Any other change that an older app
+  could not carry through unchanged raises it.
 - An app keeps aside a downloaded body whose version it does not know, and marks
   the record. It never applies part of it.
 

@@ -190,6 +190,76 @@ void main() {
     await harness.unmount(tester);
   });
 
+  testWidgets('a superset has a label and a bracket, planned drops a chip', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await harness.open(
+      tester,
+      seed: (d) async {
+        await _seed(d);
+        await seedDay(
+          d,
+          'd4',
+          'Pairs',
+          position: 3,
+          exerciseIds: ['ex1', 'ex2', 'ex1'],
+        );
+        await d.execute(
+          "UPDATE day_template_items SET superset_id='x' "
+          "WHERE id IN ('d4-i0','d4-i1','d1-i0')",
+        );
+        await d.execute(
+          "UPDATE day_template_items SET target_drops=2 WHERE id='d4-i1'",
+        );
+      },
+    );
+    await mount(tester, id: 'd4');
+    await settleUntilFound(tester, workingSets, where: 'day view');
+    final label = find.text(en.superset.toUpperCase());
+    await scrollIntoView(tester, find.byType(DayView), label);
+    expect(label, findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Superset: Bench Press, Barbell Row'),
+      findsOneWidget,
+    );
+    expect(find.text('2 drops'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Barbell Row, 3×6–10, RIR 1–2, 1 warm-up, 2 drops'),
+      findsOneWidget,
+    );
+    // The bracket holds the first two rows and not the third.
+    final bracket = tester.getRect(find.byKey(const Key('superset-bracket')));
+    Rect row(int i) =>
+        tester.getRect(find.byKey(ValueKey('day-view-row-d4-i$i')));
+    expect(label.evaluate(), isNotEmpty);
+    expect(tester.getRect(label).bottom, lessThanOrEqualTo(row(0).top));
+    expect(bracket.top, inInclusiveRange(row(0).top, row(0).bottom));
+    expect(bracket.bottom, inInclusiveRange(row(1).top, row(1).bottom));
+    expect(bracket.left, greaterThanOrEqualTo(0));
+    expect(bracket.right, lessThan(row(0).left));
+    semantics.dispose();
+    await harness.unmount(tester);
+  });
+
+  testWidgets('one ID on one exercise shows no superset', (tester) async {
+    await harness.open(
+      tester,
+      seed: (d) async {
+        await _seed(d);
+        await d.execute(
+          "UPDATE day_template_items SET superset_id='x' WHERE id='d1-i0'",
+        );
+      },
+    );
+    await mount(tester);
+    await settleUntilFound(tester, workingSets, where: 'day view');
+    expect(find.byKey(const ValueKey('day-view-row-d1-i0')), findsOneWidget);
+    expect(find.byKey(const Key('superset-bracket')), findsNothing);
+    expect(find.text(en.superset.toUpperCase()), findsNothing);
+    await harness.unmount(tester);
+  });
+
   testWidgets('Start and Edit each fire their callback once', (tester) async {
     await harness.open(tester, seed: _seed);
     final calls = await mount(tester);
