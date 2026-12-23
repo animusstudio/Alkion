@@ -11,7 +11,8 @@ Written on `51489ba8`. Branch `fix/wal-start-refusal-20261223`.
 
 Alkion can refuse to start with `corrupt_wal_preserved` although no data is damaged.
 `_validateWal` (`app/lib/store/local_store.dart`) first requires the write-ahead log to be a whole
-number of frames. Two ordinary events break that:
+number of frames, and then that every frame of the current cycle has a valid checksum. Three
+ordinary events break that:
 
 1. **The log is cut.** `sqlite_async` sets `journal_size_limit` to 6 MiB. After a larger save
    (a restore, a first sync) the next commit in a restarted log cuts the file to 6,291,456 bytes,
@@ -20,15 +21,23 @@ number of frames. Two ordinary events break that:
 2. **The last frame is incomplete.** The app is killed, or the battery ends, while a frame is
    appended. SQLite has no commit for it.
 
-SQLite reads both files correctly. Afterwards Alkion does too, and still refuses real damage.
+3. **An unfinished save left frames behind.** A large transaction writes frames before its commit.
+   If it is rolled back and a smaller one commits, or the app dies inside it, whole frames with the
+   current salts and a wrong checksum stay after the last commit. The design review reproduced it
+   with the app's SQLite: of 304 stops during writes, today's check refuses 198 and SQLite reads all.
+
+SQLite reads these files correctly. Afterwards Alkion does too, and still refuses real damage.
 
 ## Rules
 
 - **R1** The walk goes over whole frames only. Bytes after the last whole frame are not a frame and
   are not, by themselves, damage.
 - **R2** As today, a frame with other salts ends the current cycle; nothing after it is read.
-- **R3** As today, a **whole** frame with the current salts and page number 0 or a wrong checksum
-  refuses, wherever it stands. So do a header that is short, unknown or has a wrong checksum.
+- **R3** At the first whole current-salt frame with a wrong checksum the walk keeps reading whole
+  frames while the salts match. If that frame or a later one is marked as a commit (its database
+  size field is not zero), the check refuses: committed data is damaged. Otherwise the log ends
+  there: an unfinished save. A page number 0 before that point refuses, and so does a header that
+  is short, unknown or has a wrong checksum, as today.
 - **R4** Nothing is repaired or written by the check. The capture, the comparisons before and after,
   the integrity and foreign key checks and every other refusal stay as they are.
 
@@ -37,11 +46,13 @@ with a valid checksum), so R1 drops nothing SQLite would have shown. It also mea
 that lost its end reads as the older valid state, as `storage.md` already says for a missing log:
 that loss cannot be told from the file.
 
+SQLite's own rule would take the valid start of the log and silently drop committed saves behind a
+damaged frame. R3 refuses there instead.
+
 ## Known limit
 
-After a power loss a whole current-cycle frame can be half written when the log is reused. R3 keeps
-refusing it, because it looks the same as damage inside committed data. Changing that is a separate
-decision.
+A commit frame that was itself only half written when the app or the power stopped, or a commit
+mark behind a half-written frame, still refuses, because it looks like damage to a committed save.
 
 ## Non-goals
 
@@ -51,7 +62,7 @@ The size limit itself, checkpoint timing, automatic repair, new wording for the 
 
 | Task | State |
 | --- | --- |
-| T1 design review of the rules | Open |
+| T1 design review of the rules | Done 2026-12-23: R3 rewritten, A3 and A5-A9 added |
 | T2 `_validateWal`, tests, `storage.md`, the `partial-wal` case of `tool/alkion_store_recovery.dart` | Open |
 | T3 final review of the change | Open |
 
@@ -61,7 +72,14 @@ The size limit itself, checkpoint timing, automatic repair, new wording for the 
   opens with all committed rows. The same test fails on `51489ba8`.
 - **A2** A log cut at any place inside its last frame opens with every transaction committed before
   that frame.
-- **A3** A flipped byte in a whole current-cycle frame, in the header, and a zero page number still
-  refuse with `corrupt_wal_preserved`, also when the file has an incomplete rest.
+- **A3** A flipped byte in the first, a middle or the last frame of a committed transaction, a
+  damaged header and a zero page number refuse with `corrupt_wal_preserved`, also when the file has
+  an incomplete rest.
 - **A4** The refused or opened original keeps its bytes during the check.
+- **A5** A large rolled-back transaction, then a small commit: a copy of the files opens with all
+  committed rows. **A7** the same with an incomplete rest.
+- **A6** A copy taken inside a large open transaction that rewrote its pages opens at the last
+  commit.
+- **A8** After A1 and A5 open, further writes past a checkpoint survive another copy and open.
+- **A9** A bad frame followed by a commit of the current cycle refuses.
 - The existing store, preflight and recovery tests pass.
