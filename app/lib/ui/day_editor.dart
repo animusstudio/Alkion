@@ -48,8 +48,8 @@ class DaySlotState {
     : instanceKey = draft.itemId ?? domainUuid.v4();
   final String instanceKey;
 
-  /// Keeps the card's state when the exercise moves into or out of a
-  /// superset's card.
+  /// Keeps the card, and the entrance it has had, when the exercise moves
+  /// into or out of a superset's card.
   final cardKey = GlobalKey();
 
   SlotDraft draft;
@@ -782,7 +782,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
       itemBuilder: (context, i) {
         final entry = order.entries[i];
         final first = entry.items.first;
-        return Reveal(
+        return KeyedSubtree(
           // An ID stored for two supersets keys only the first.
           key: ValueKey(
             entry.isSuperset &&
@@ -804,7 +804,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
                       itemCount: entry.items.length,
                       onMove: (from, to) =>
                           _place(order.moveInside(entry, from, to)),
-                      itemBuilder: (context, j) => Reveal(
+                      itemBuilder: (context, j) => KeyedSubtree(
                         key: ValueKey(entry.items[j].instanceKey),
                         child: _card(entry, j, reorderIndex: j, unit: unit),
                       ),
@@ -826,32 +826,34 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
   }) {
     final slot = entry.items[place];
     final selection = slot.draft.catalog;
-    return DaySlotCard(
+    return Reveal(
       key: slot.cardKey,
-      instanceKey: slot.instanceKey,
-      draft: slot.draft,
-      exercise: _exerciseOf(slot),
-      displayName: selection?.displayLabel,
-      reorderIndex: reorderIndex,
-      unit: unit,
-      rirControls: _rirControls,
-      loadReference: selection == null
-          ? null
-          : _loadReferences[selection.compatibilityKey],
-      expanded: _expandedExId == slot.instanceKey,
-      enabled: !_controlsLocked,
-      superset: entry.isSuperset,
-      divided: place > 0,
-      partners: [
-        for (final other in entry.items)
-          if (other != slot) _nameOf(other),
-      ],
-      onToggle: () => _toggleSlot(slot.instanceKey),
-      onRemove: () => _removeSlot(slot),
-      onSuperset: () => unawaited(_openSupersetSheet(slot)),
-      onChanged: () {
-        if (!_controlsLocked) setState(() {});
-      },
+      child: DaySlotCard(
+        instanceKey: slot.instanceKey,
+        draft: slot.draft,
+        exercise: _exerciseOf(slot),
+        displayName: selection?.displayLabel,
+        reorderIndex: reorderIndex,
+        unit: unit,
+        rirControls: _rirControls,
+        loadReference: selection == null
+            ? null
+            : _loadReferences[selection.compatibilityKey],
+        expanded: _expandedExId == slot.instanceKey,
+        enabled: !_controlsLocked,
+        superset: entry.isSuperset,
+        divided: place > 0,
+        partners: [
+          for (final other in entry.items)
+            if (other != slot) _nameOf(other),
+        ],
+        onToggle: () => _toggleSlot(slot.instanceKey),
+        onRemove: () => _removeSlot(slot),
+        onSuperset: () => unawaited(_openSupersetSheet(slot)),
+        onChanged: () {
+          if (!_controlsLocked) setState(() {});
+        },
+      ),
     );
   }
 }

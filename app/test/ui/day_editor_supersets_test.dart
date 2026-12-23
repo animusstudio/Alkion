@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
@@ -228,6 +230,91 @@ void main() {
     await harness.unmount(tester);
   });
 
+  testWidgets('regrouping replays no entrance; only an added exercise enters', (
+    tester,
+  ) async {
+    final bundle = syntheticCatalogBundle();
+    await harness.open(tester, seed: _seed, catalog: bundle);
+    setPhone(tester, width: 412);
+    tester.view.physicalSize = Size(
+      tester.view.physicalSize.width,
+      2600 * tester.view.devicePixelRatio,
+    );
+    await mount(tester);
+
+    /// The opacity each card is drawn at, by its letter.
+    Map<String, double> drawn() => {
+      for (final element in find.byType(DaySlotCard).evaluate())
+        _names[(element.widget as DaySlotCard).displayName ??
+                (element.widget as DaySlotCard).exercise.name] ??
+            '?': tester
+            .widgetList<FadeTransition>(
+              find.ancestor(
+                of: find.byWidget(element.widget),
+                matching: find.byType(FadeTransition),
+              ),
+            )
+            .fold(1, (opacity, fade) => opacity * fade.opacity.value),
+    };
+    const all = {'A': 1.0, 'B': 1.0, 'C': 1.0, 'D': 1.0};
+
+    /// Taps [row] and stops at the first frame that shows [day].
+    Future<void> toFirstFrame(Finder row, String day) async {
+      await tester.tap(row);
+      for (var i = 0; i < 5 && shown(tester) != day; i++) {
+        await tester.pump();
+      }
+      expect(shown(tester), day);
+    }
+
+    await openSheet(tester, 'Alpha');
+    await toFirstFrame(rowOf('Gamma'), 'A+C B D');
+    expect(drawn(), all, reason: 'made');
+    await settle(tester);
+    await openSheet(tester, 'Alpha');
+    await toFirstFrame(rowOf('Delta'), 'A+C+D B');
+    expect(drawn(), all, reason: 'grown');
+    await settle(tester);
+    await openSheet(tester, 'Alpha');
+    await toFirstFrame(rowOf('Gamma'), 'A+D C B');
+    expect(drawn(), all, reason: 'taken out');
+    await settle(tester);
+    await openSheet(tester, 'Alpha');
+    await toFirstFrame(find.byKey(const Key('superset-split')), 'A D C B');
+    expect(drawn(), all, reason: 'split');
+    await settle(tester);
+
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, rowOf('Beta'));
+    await toFirstFrame(keyOf(tester, 'Beta', 'remove'), 'A D C');
+    expect(drawn(), {...all}..remove('B'), reason: 'removed');
+    await settle(tester);
+
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(
+      tester,
+      find.byKey(const Key('superset-another-exercise')),
+    );
+    final id = bundle.variantByKey(SyntheticVariant.curl).id;
+    await tester.enterText(
+      find.byKey(const Key('catalog-search')),
+      harness.catalog.index('en').variantLabel(id),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(ValueKey('variant:$id@default')));
+    for (var i = 0; i < 40 && shown(tester) != 'A+? D C'; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
+    expect(drawn(), {'A': 1.0, '?': 0.0, 'D': 1.0, 'C': 1.0});
+    await settle(tester);
+    expect(drawn().values, everyElement(1.0));
+    await harness.unmount(tester);
+  });
+
   testWidgets('removing one of a pair leaves an ordinary exercise', (
     tester,
   ) async {
@@ -236,6 +323,35 @@ void main() {
     await settle(tester);
     expect(shown(tester), 'B C D');
     expect(cardOf(tester, 'Beta').draft.supersetId, isNull);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('saving only a new grouping changes nothing else of a slot', (
+    tester,
+  ) async {
+    await open(tester);
+    Map<String, Object?> values(Slot s) => {
+      'exercise': s.exerciseId,
+      'sets': (s.workSets, s.warmupSets),
+      'reps': (s.repLow, s.repHigh),
+      'rir': (s.rirLow, s.rirHigh, s.rirPolicy),
+      'catalog': jsonEncode(s.catalog?.toJson()),
+      'targets': jsonEncode({
+        for (final target in s.catalogTargets.entries)
+          target.key: target.value.toJson(),
+      }),
+      'drops': s.targetDrops,
+    };
+    final before = (await tester.runAsync(
+      () => DayTemplateRepository.local(harness.database).byId('d1'),
+    ))!.slots;
+    expect(before.map((s) => s.catalog), everyElement(isNotNull));
+    await openSheet(tester, 'Alpha');
+    await tapInSheet(tester, rowOf('Beta'));
+    final after = await save(tester);
+    expect(slotSupersets(after).single.blocks, [after[0], after[1]]);
+    expect(after.map((s) => s.id), before.map((s) => s.id));
+    expect(after.map(values), before.map(values));
     await harness.unmount(tester);
   });
 
