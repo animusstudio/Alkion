@@ -127,10 +127,12 @@ of the range. Integrated checks: `analyze`, `format`, full `test`.
 | T1 Engine | Done | `2cd66025`..`5225e84c` | FAIL at `d3ee6aa1` (cost quadratic, answers not adopted, first meeting, check to write, equal numbers), fixed; final review below |
 | T2 Screen | Done | `85e9dfa4`..`3951081b`, `3a9527a0` | FAIL at `85e9dfa4` (a tap without effect, editors, unknown values), fixed; re-check PASS |
 | T3 Records | Done | | |
-| Final review | PASS with findings at `c3dca5ff` | | Number of a removed set after a renumbering save; a false mark after a lost answer and an equal save |
+| Final review | PASS with findings at `c3dca5ff` | | Number of a removed set after a renumbering save; a false mark after a lost answer and an equal save; fixed in `6856290e`, `b32cbd3d`, re-check PASS |
 
 Known: a stored catalog exercise with a non-default setup shows no mark in the Library (older than
 this plan). Values an older build merged were never recorded, so a later correction of one may be
-listed once.
+listed once. A row is compared whole: when one phone adds a set above others and the other phone
+corrects one of the moved sets, that set is listed with both values although only its place was
+changed here. After such a merge two sets can hold the same number, as before.
 
-Next: the fixes of the final review. Publishing needs the owner's word.
+Next: publishing needs the owner's word.

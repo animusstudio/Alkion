@@ -256,8 +256,9 @@ Profile close waits for the running cycle before the store closes.
     the record (`sync_records.matched_revisions`), one per row: those of a
     change answered `applied`, those both sides agreed on when they first met,
     and those left standing by an adopted server record, by an answer that had
-    to wait and by a waiting copy a newer one replaced. **Keep what's there now** adds the ones it settles. An epoch
-    change forgets them.
+    to wait and by a waiting copy a newer one replaced, also when the same
+    value was saved again since. **Keep what's there now** adds the ones it
+    settles. An epoch change forgets them.
   - One rule names a clash (`recordClashes`, `lib/sync/engine/clashes.dart`,
     [plan](../plans/2026-12-23-use-my-values.md)): the server record the phone
     holds now wrote a row directly over an own revision the server never held,
