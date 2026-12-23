@@ -1,6 +1,6 @@
 # Supersets and drop sets
 
-Status: **Approved** by the owner 2026-12-23 with the recommended answer to each of O1 to O6.
+Status: **Done** 2026-12-23. Approved by the owner 2026-12-23 with the recommended answer to each of O1 to O6.
 Full lane (store migration, stored training data, sync bodies). Spec: [supersets and drop sets](../specs/2026-12-22-supersets-and-drop-sets.md).
 Branch `feat/supersets-drop-sets-20261222`, from `390fd3f8`; it takes in current `main` before T1.
 
@@ -167,7 +167,7 @@ superset past that section does the same harm. Third look, at the changes of `24
 | T4 Day editor and day view | Done | `0b50924b` to `664993b2`, fixes to `fe8ded67` | FINDINGS (2 minor) on `664993b2`; fixed and checked. Later found while building T3: a superset did not move up past one exercise; fixed in `d7689ce9`, `2f37f988` |
 | T5 History, summary, export | Done | `37ccda15` to `1a598eec`, fixes in `5a347d5f` | FINDINGS (2 minor) on `1a598eec`; fixed and checked |
 | T6 Sync | Done | `ad0f9fc5`, `89a58889`, fixes in `06ce2f97` | FINDINGS (3 minor) on `89a58889`; fixed and checked |
-| T7 Records and the phone | Records done; the phone waits for the owner | `1ce25646` and later | |
+| T7 Records and the phone | Done; installed on a phone and looked at by the owner, not yet used in a real workout | `1ce25646` and later | |
 
 Baseline run (A19), 2026-12-23: the sync code of `390fd3f8` kept the new day and workouts aside
 whole, marked `unknownBody`, and synced the other records; a plain workout that names the day
@@ -193,4 +193,4 @@ Known, all minor and after two devices changed the same superset:
   and on the one that received it, so *Use mine* can offer to bring a member back on one only.
 - A swap of two members inside a superset is listed as a change of that superset.
 
-Next: the owner's word on publishing and on a phone build.
+Next: the first real workout with a superset and a drop set.
