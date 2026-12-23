@@ -1,7 +1,7 @@
 # The day editor without cards
 
-Date: 2026-12-23. Lane: **Standard**. Status: **Approved** by the owner on
-2026-12-23.
+Date: 2026-12-23. Lane: **Standard**. Status: **Done** 2026-12-23, approved by the
+owner the same day.
 Parent: [development](../alkion/development.md).
 Related: [History and Progress UI](2026-12-11-history-progress-ui.md) (the line rules; its review
 left the day editor's slots as a follow-up), [Today UI](2026-12-17-today-ui.md),
@@ -101,4 +101,4 @@ one. The dragged fill is `surface`, as in the reorder sheet.
 Known: that height is kept while an exercise is open, so after adding exercises or an aborted drag it
 can be out of date until one is closed or dropped in a new place. No stuck drag was seen.
 
-Next: the owner's look at it on the phone, then the owner's word on publishing, after the supersets.
+The owner looked at it on a phone and had nothing to change.
