@@ -1795,6 +1795,38 @@
   "@alkionLegacyProfileContinue": {
     "description": "Button on the set-aside notice: continue opening the app."
   },
+  "licensesTitle": "Licenses",
+  "@licensesTitle": {
+    "description": "Quiet link at the foot of Profile, and the title of the page it opens: who made the parts of the app and under which licenses."
+  },
+  "licensesBody": "Body figure",
+  "@licensesBody": {
+    "description": "Licenses page: the 3D body that shows muscles."
+  },
+  "licensesArtwork": "Exercise illustrations",
+  "@licensesArtwork": {
+    "description": "Licenses page: the exercise pictures."
+  },
+  "licensesCatalog": "Exercise catalog",
+  "@licensesCatalog": {
+    "description": "Licenses page: the bundled list of exercises."
+  },
+  "licensesIcons": "Icons",
+  "@licensesIcons": {
+    "description": "Licenses page: the icons."
+  },
+  "licensesBackground": "Background",
+  "@licensesBackground": {
+    "description": "Licenses page: the moving dots behind the app's screens."
+  },
+  "licensesFonts": "Fonts",
+  "@licensesFonts": {
+    "description": "Licenses page: the typefaces."
+  },
+  "licensesPackages": "Software packages",
+  "@licensesPackages": {
+    "description": "Licenses page: opens the licenses of the software packages the app uses."
+  },
   "plainProfileVersion": "Alkion v{version}",
   "@plainProfileVersion": {
     "description": "Profile footer: app name and version, in every build.",

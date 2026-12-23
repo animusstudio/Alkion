@@ -25,7 +25,22 @@ observed: 2026-11-11
   differ by at most 18/255 at single pixels in 16 views.
 - On a phone, 2026-12-23: installed twice and looked at by the owner, who picked this version.
 - Limits: first picture time and frame times on the phone were not measured (T5).
-  The app has no screen that shows licences, so the BodyParts3D credit is only in the notices.
+  The BodyParts3D credit is on the [licenses page](#licenses-page-host-checks-2026-12-23).
+
+## Licenses page: host checks, 2026-12-23
+
+A small "Licenses" link at the foot of Profile opens a page with one row for each part of the
+app: who made it and under which license. A row opens the full notice, which ships with the app
+and needs no connection. The record is the pull request.
+
+- PASS on the host: `flutter analyze`, `make -C app format`, and `licenses_page_test.dart`:
+  every credit whole at 320 and 412 dp, text sizes 1 and 2, in English, German and Italian,
+  and in Spanish at the tightest of these; every
+  row opens its text; the bundled license copies equal the repository files; no word is lost
+  when fixed line breaks are joined.
+- Limits: not looked at on a phone yet. "Software packages" lists the Dart and Flutter packages;
+  Android libraries that plugins pull in are not listed. The page names CC BY-SA 4.0 only for the illustrations
+  that the [artwork notice](../../app/assets/exercise_artwork/NOTICE.md) lists.
 
 ## Day editor without cards: host checks, 2026-12-23
 

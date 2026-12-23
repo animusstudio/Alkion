@@ -45,6 +45,8 @@ rights in every file in this repository:
 - Bundled Iconoir icons (regular, plus the solid star) retain their separate [MIT notice](app/assets/icons/NOTICE)
   and [source/provenance record](app/tool/iconoir/README.md). The root software
   grant does not replace those permissions.
+- The background shader `app/shaders/waves.frag` uses the permutation polynomial
+  of webgl-noise, under its own [MIT notice](app/assets/licenses/webgl-noise.txt).
 - Bundled fonts retain their accompanying OFL notices. Other third-party
   software, study material and assets retain their own terms and notices.
 - Brand/launcher artwork, names and trademarks, distinct non-software artwork
