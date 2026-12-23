@@ -5,11 +5,16 @@ import '../theme/app_theme.dart';
 /// Holds the exercises of a superset together: a bracket down the leading
 /// side of [child], from the first exercise to the last. Decorative; the
 /// label above names the superset.
+///
+/// Where each exercise is a row of its own, each draws its piece: only the
+/// [first] and the [last] close the bracket.
 class SupersetBracket extends StatelessWidget {
   const SupersetBracket({
     super.key,
     required this.start,
     this.inset = 40,
+    this.first = true,
+    this.last = true,
     required this.child,
   });
 
@@ -19,6 +24,8 @@ class SupersetBracket extends StatelessWidget {
   /// How far below the top and above the bottom of [child] it stands: the
   /// middle of the first and of the last row's artwork.
   final double inset;
+  final bool first;
+  final bool last;
   final Widget child;
 
   static const width = 7.0;
@@ -32,14 +39,18 @@ class SupersetBracket extends StatelessWidget {
         child,
         PositionedDirectional(
           start: start,
-          top: inset,
-          bottom: inset,
+          top: first ? inset : 0,
+          bottom: last ? inset : 0,
           width: width,
           child: IgnorePointer(
             child: DecoratedBox(
               key: const Key('superset-bracket'),
               decoration: BoxDecoration(
-                border: BorderDirectional(start: side, top: side, bottom: side),
+                border: BorderDirectional(
+                  start: side,
+                  top: first ? side : BorderSide.none,
+                  bottom: last ? side : BorderSide.none,
+                ),
               ),
             ),
           ),

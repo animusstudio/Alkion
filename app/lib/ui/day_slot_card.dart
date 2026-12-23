@@ -52,8 +52,8 @@ bool _isLargeText(BuildContext context) =>
 /// the warm-ups, RIR, fixed load and drops while More is closed, so no saved
 /// value is hidden.
 ///
-/// In a superset ([superset]) the card has no outline of its own: it is a row
-/// of a [DaySupersetCard].
+/// In a superset ([superset]) the card is a row under a [DaySupersetHeading]
+/// and draws its part of the one card around them.
 ///
 /// The card edits [draft] in place, only through `slot_modes.dart` and the
 /// set-count and metric writers below, and then calls [onChanged]. The host
@@ -75,6 +75,8 @@ class DaySlotCard extends StatefulWidget {
     this.partners = const [],
     this.superset = false,
     this.divided = false,
+    this.last = false,
+    this.supersetOpen = false,
     this.displayName,
     this.loadReference,
     this.enabled = true,
@@ -114,10 +116,13 @@ class DaySlotCard extends StatefulWidget {
   /// The names of the exercises done in turns with this one.
   final List<String> partners;
 
-  /// Whether the card is a row of a [DaySupersetCard], and then whether a
-  /// hairline sets it off from the row above.
+  /// Whether the card is a row of a superset, and then whether a hairline sets
+  /// it off from the exercise above, whether it is the last one, and whether
+  /// any of them is open.
   final bool superset;
   final bool divided;
+  final bool last;
+  final bool supersetOpen;
 
   /// False while the host's controls are locked: nothing edits or reorders.
   final bool enabled;
@@ -219,13 +224,15 @@ class _DaySlotCardState extends State<DaySlotCard> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Material(
+    final card = Material(
       color: t.surface,
-      shape: widget.superset
-          ? Border(
-              top: widget.divided ? BorderSide(color: t.line) : BorderSide.none,
-            )
-          : _outline(t, open: widget.expanded),
+      shape: _CardPart(
+        t,
+        open: widget.superset ? widget.supersetOpen : widget.expanded,
+        top: !widget.superset,
+        bottom: !widget.superset || widget.last,
+        divided: widget.divided,
+      ),
       clipBehavior: Clip.hardEdge,
       child: LayoutBuilder(
         builder: (context, box) {
@@ -249,6 +256,13 @@ class _DaySlotCardState extends State<DaySlotCard> {
           );
         },
       ),
+    );
+    if (!widget.superset) return card;
+    return SupersetBracket(
+      start: 6,
+      first: !widget.divided,
+      last: widget.last,
+      child: card,
     );
   }
 
@@ -685,12 +699,74 @@ class _DaySlotCardState extends State<DaySlotCard> {
 }
 
 /// The outline of a card on the page, stronger while an exercise in it is
-/// [open].
-ShapeBorder _outline(WorkoutTokens t, {required bool open}) =>
+/// open. The rows of a superset share one card: each draws its part, which is
+/// closed only at the [top] of the first and the [bottom] of the last.
+class _CardPart extends ShapeBorder {
+  const _CardPart(
+    this.tokens, {
+    required this.open,
+    this.top = true,
+    this.bottom = true,
+    this.divided = false,
+  });
+
+  final WorkoutTokens tokens;
+  final bool open;
+  final bool top;
+  final bool bottom;
+
+  /// A hairline along the open top edge.
+  final bool divided;
+
+  static const _radius = Radius.circular(AppRadius.panel);
+
+  @override
+  EdgeInsetsGeometry get dimensions => const EdgeInsets.all(1);
+
+  @override
+  ShapeBorder scale(double t) => this;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      Path()..addRRect(
+        RRect.fromRectAndCorners(
+          rect,
+          topLeft: top ? _radius : Radius.zero,
+          topRight: top ? _radius : Radius.zero,
+          bottomLeft: bottom ? _radius : Radius.zero,
+          bottomRight: bottom ? _radius : Radius.zero,
+        ),
+      );
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect.deflate(1));
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    // The whole card's outline, cut at the edges where it goes on.
+    const beyond = AppRadius.panel * 2;
+    canvas
+      ..save()
+      ..clipRect(rect);
     RoundedRectangleBorder(
-      side: BorderSide(color: open ? t.lineStrong : t.line),
-      borderRadius: BorderRadius.circular(AppRadius.panel),
+      side: BorderSide(color: open ? tokens.lineStrong : tokens.line),
+      borderRadius: const BorderRadius.all(_radius),
+    ).paint(
+      canvas,
+      Rect.fromLTRB(
+        rect.left,
+        top ? rect.top : rect.top - beyond,
+        rect.right,
+        bottom ? rect.bottom : rect.bottom + beyond,
+      ),
     );
+    if (divided) {
+      paintBorder(canvas, rect, top: BorderSide(color: tokens.line));
+    }
+    canvas.restore();
+  }
+}
 
 /// Drags the item at [index] of the nearest reorderable list, spoken as
 /// moving [name].
@@ -726,28 +802,35 @@ class _DragHandle extends StatelessWidget {
   );
 }
 
-/// A superset of a training day as one card with one handle. [exercises] is
-/// the list of its [DaySlotCard]s, which move only inside it.
-class DaySupersetCard extends StatelessWidget {
-  const DaySupersetCard({
+/// The heading row over the [DaySlotCard]s of a superset, and the top of
+/// their card. Its handle moves all of them.
+class DaySupersetHeading extends StatelessWidget {
+  const DaySupersetHeading({
     super.key,
     required this.names,
     required this.reorderIndex,
     required this.expanded,
     required this.enabled,
-    required this.exercises,
-  });
+  }) : floating = false;
+
+  /// The row while it is dragged: a card of its own that names the exercises,
+  /// because their rows stay behind.
+  const DaySupersetHeading.floating({super.key, required this.names})
+    : reorderIndex = 0,
+      expanded = false,
+      enabled = false,
+      floating = true;
 
   final List<String> names;
 
-  /// This card's index in the list of the day.
+  /// This row's index in the list of the day.
   final int reorderIndex;
 
   /// Whether one of its exercises is open; the handle then hides, as an open
   /// exercise's does.
   final bool expanded;
   final bool enabled;
-  final Widget exercises;
+  final bool floating;
 
   @override
   Widget build(BuildContext context) {
@@ -755,39 +838,41 @@ class DaySupersetCard extends StatelessWidget {
     final name = names.join(', ');
     return Material(
       color: t.surface,
-      shape: _outline(t, open: expanded),
+      shape: _CardPart(t, open: expanded, bottom: floating),
       clipBehavior: Clip.hardEdge,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      container: true,
-                      label: '${l.superset}: $name',
-                      excludeSemantics: true,
-                      child: SectionLabel(label: l.superset),
-                    ),
-                  ),
-                  if (!expanded)
-                    _DragHandle(
-                      key: const Key('day-superset-reorder'),
-                      name: name,
-                      index: reorderIndex,
-                      enabled: enabled,
-                    ),
-                ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  label: '${l.superset}: $name',
+                  excludeSemantics: true,
+                  child: floating
+                      ? FitLabel(
+                          name,
+                          style: WorkoutType.body(
+                            size: 15,
+                            weight: FontWeight.w500,
+                            color: t.text,
+                          ),
+                        )
+                      : SectionLabel(label: l.superset),
+                ),
               ),
-            ),
+              if (!expanded)
+                _DragHandle(
+                  key: floating ? null : const Key('day-superset-reorder'),
+                  name: name,
+                  index: reorderIndex,
+                  enabled: enabled,
+                ),
+            ],
           ),
-          SupersetBracket(start: 6, child: exercises),
-        ],
+        ),
       ),
     );
   }
