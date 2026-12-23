@@ -7,7 +7,8 @@ pipeline in one Android system WebView. No new package is required.
 
 ## Caller interface
 
-- `CharacterBodyStyle.male` / `.female` select artwork, not personal gender data.
+- `CharacterBodyStyle.male` / `.female` select artwork, not personal gender data. Both show
+  the same figure until a female figure exists.
 - `CharacterBodyController`: `front()`, `back()`, `side()`, `rotateBy(radians)`,
   `orbitBy(yaw, pitch)`, `zoomBy`, `setViewport`, `resetView()`, `resume()`,
   `pause()`, `retry()`; readable `yaw` and `pitch` (radians), `zoom`, `pan` and
@@ -47,8 +48,9 @@ pipeline in one Android system WebView. No new package is required.
   Mount only the selected card's renderer; destroy compact while enlarged is open.
 
 The bridge carries no workout records or identity. Rendering uses aggregate
-region scores, RGB palettes, selected style and motion state. The 49 glyphs,
-lighting, male `fullerMesh` and female `posedMesh` remain the approved functions.
+region scores, RGB palettes, selected style and motion state. The 49 glyphs and
+the lighting remain the approved functions. The figure is drawn as exported:
+`source-geometry.js` only measures it for framing.
 Palette changes invalidate the glyph atlas without changing geometry or glyph
 selection. Existing source studies remain untouched.
 
@@ -121,7 +123,7 @@ CPU work per glyph:
 1. the geometry renders into an offscreen 8-bit surface of three samples per
    cell side, with a 24-bit depth buffer;
 2. a cell pass evaluates the material sampler for every cell into a
-   cols×rows byte surface (glyph, region, shade, coverage count). It mirrors
+   cols×rows byte surface (glyph, heat, shade, coverage count). It mirrors
    `sampleSurfaceCell` and `materialGlyph` in integer arithmetic. The decisions
    that depend on floating point (role mix by shade, each cell's threshold and
    pool choice, column phase, alpha) come from tables built with the same
@@ -131,7 +133,8 @@ CPU work per glyph:
    source-over as Canvas does. The result is copied to the visible canvas once.
 
 Without WebGL2 the renderer keeps the CPU reference path: synchronous readback
-and one Canvas `drawImage` per glyph. In the default `auto` mode, a WebGL2
+and one Canvas `drawImage` per glyph, or two that add up to one glyph where
+colors blend. In the default `auto` mode, a WebGL2
 composer that fails to compile, link or complete its framebuffers, at setup or
 at a later resize, releases that context and falls back once to the CPU path
 on a fresh surface; an explicit `gpu` mode still fails. A host comparison of
@@ -139,7 +142,8 @@ both paths (both styles and themes, selection, ±45° tilt, zoom and pan,
 heatmap, explorer and compact sizes; SwiftShader and a hardware Vulkan GPU)
 found identical sampler output in every cell and identical geometry bytes.
 The displayed images differ by at most 5/255 per channel, from hardware
-filtering precision.
+filtering precision (up to 18/255 at
+single pixels with blended colors, SwiftShader, 2026-12-23).
 
 Pick pixels are read back asynchronously: the geometry surface is copied into a
 pixel-pack buffer behind a fence and copied out once the GPU has finished, in a
@@ -162,44 +166,29 @@ The exact display region keys are `chest`, `back`, `shoulders`, `quads`,
 `hamstrings`, `calves`, `biceps`, `triceps`, `glutes`, `core`, `forearms`,
 `adductors` and `abductors`. Dart emits all thirteen; Android and JavaScript
 reject missing/extra keys and any protocol version other than 5. The glyph atlas has a
-neutral row plus one row per region (14 rows).
+neutral and an accent row; scores and selection do not rebuild it.
 
-`regions.js` defines the independently versioned installed projection
-`alkion-surface-5`. Its original source-coordinate fields select the posterior
-pelvis, abdominal wall, lower arms, medial proximal thigh and lateral hip before
-male fullness or female posing. The shader receives those coordinates
-separately from the posed surface. Source positions, normals, topology, UVs,
-binary hashes and the original eight-region PNG masks remain unchanged.
+The figure itself carries the muscle groups. Its export gives every triangle one
+group, from the muscle under the skin, for picking: its vertices point at one
+column of `regions.png`, whose value is the index in `surfaceRegions`. For color,
+every vertex holds its shares of up to four groups (`groups`, `shares`). They
+come from spreading every group about 2 cm along the skin, so an arm never
+colors the trunk beside it, and points at one place hold the same shares on both
+sides of a border.
 
-Fields are tested in order. Glutes, core and forearms come first. Since
-`alkion-surface-4` the glute and core fields are rounded zones rather than
-boxes: one lobe per side of the posterior pelvis, clear of the cleft, and a
-shield over the abdominal wall that narrows toward the groin. Each outline
-dissolves over a narrow rim through a fixed grain in source coordinates, so the
-rim stays put on the surface while the figure turns. Since `alkion-surface-5`
-every other region dissolves over the same band (±0.02 source units), so a
-colored group reads as an area rather than a cut-out:
+A region's heat is its score, or 1 when it is selected. The vertex shader sums
+the heat of a point's groups by their shares; each glyph then mixes neutral and
+accent by that heat. A colored muscle therefore fades into bare skin or into the
+next muscle's color without a step, also where three groups meet. Heat changes
+color only: glyph choice, light and opacity stay as they are. The limit for
+picking runs through the middle of the fade. Hands, feet, head, neck and shins
+claim no group; next to a muscle their color fades out. `regions.js` names the
+installed projection `alkion-surface-7`; projections up to 5 painted groups by
+position on the former models.
 
-- painted mask regions are read at a UV displaced by that grain. At setup the
-  renderer draws the mesh once in UV space into a 1024² island texture; a
-  displaced read that leaves the islands keeps the undisplaced id, so UV seams
-  never speckle the inside of a region. Without that texture every read keeps
-  its own id, which is the crisp `alkion-surface-4` look;
-- the forearm and both hip boxes test a point displaced by the grain, so their
-  cuts at the elbow, wrist and hip dissolve the same way.
-
-Forearms come before the masks. Every painted mask region then keeps its own
-(displaced) id, so quads keep the anterior thigh and hamstrings the posterior
-thigh. Only then do the two hip fields claim surface the masks leave unpainted:
-
-- abductors: the side of the pelvis from the iliac crest to the greater
-  trochanter, behind the abdominal wall and lateral to the gluteal field;
-- adductors: the inner thigh from the groin toward mid-thigh, front and back,
-  beside but not on the midline.
-
-Older regions retain their original mask outside the code-defined fields. Deep anatomy and unsupported semantic mappings claim no
-pixels; a catalog label never selects pixels by itself. This is a coarse display
-projection, not a precise anatomical segmentation.
+Unsupported semantic mappings claim no pixels; a catalog label never selects
+pixels by itself. This is a coarse display projection, not a precise anatomical
+segmentation.
 
 The workload counts keep separate strength (all roles, primary, secondary,
 stabilizer), stretch-target, mobility-target, conditioning-participation and
@@ -392,36 +381,21 @@ snapshot queue with display and lifecycle state. Dart additionally times out
 an unanswered request after two seconds. No unbounded request/timer queue is
 introduced. Native controls and labeled muscle lists remain caller-owned.
 
-## Private inputs and local builds
+## Body figure and local builds
 
-Only generic runtime files and the existing OFL font enter tracked source.
-Source-derived binaries, metadata and masks are never tracked. From repo root:
-
-```sh
-make -C app stage-character-body \
-  BODY_MALE_ASSETS=/absolute/private/male/assets \
-  BODY_FEMALE_ASSETS=/absolute/private/female/assets
-make -C app verify-character-body
-```
-
-The stager requires all six approved SHA-256 values and matching manifest/binary
-hashes. It copies only `body.mesh.json`, `body.mesh.bin`, `regions.png` for each
-style into ignored `app/build/private-character-body/assets/body_models/`.
-It rejects symlinked inputs/output ancestry and never accepts a destination.
-This explicit local staging is not publication or redistribution permission.
-
-The build includes those bytes **only** with `ALKION_PRIVATE_BODY_ASSETS=1`.
-Omitting that flag excludes staged files even if they remain on disk. The
-ordinary source checkout builds without them and reports unavailable artwork.
-Gradle fails closed when opt-in is requested before staging.
+One figure (`body.mesh.json`, `body.mesh.bin` and `regions.png`) is tracked in
+`app/android/app/src/main/assets/body_models/figure/` under
+[CC BY-SA 4.0](../../app/android/app/src/main/assets/body_models/NOTICE.md), so
+every APK contains it. The Android host serves it for both styles. It is 2 units
+high and centred, +Y up, +Z front. Replacing it means a new export in the same
+format and its SHA-256 values in `app/tool/verify_body_models.py`. From the
+repository root:
 
 ```sh
-# Use the already approved disposable ANDROID_USER_HOME and Java/SDK env.
-ALKION_PRIVATE_BODY_ASSETS=1 make -C app build-character-body-preview
-# Full development app, also without debugger network permission:
-ALKION_PRIVATE_BODY_ASSETS=1 ALKION_BODY_PREVIEW_OFFLINE=1 \
-  make -C app build-apk-dev
-# Missing-art checkpoint: omit ALKION_PRIVATE_BODY_ASSETS.
+make -C app verify-body-models
+# The same check on a built APK:
+python3 app/tool/verify_body_models.py --apk /absolute/path/to/app.apk
+# Synthetic preview; use the approved disposable ANDROID_USER_HOME and Java/SDK env.
 make -C app build-character-body-preview
 ```
 
@@ -461,12 +435,12 @@ Focused checks from the repository root:
 `node app/tool/check_character_body.mjs`,
 `node app/tool/check_character_body_material.mjs`,
 `python3 app/tool/check_character_body_bridge.py` (JDK 17+),
-`python3 app/tool/test_stage_character_body.py`,
+`python3 app/tool/test_verify_body_models.py`,
 `make -C app test TEST='test/ui/character_body_test.dart test/ui/body_figure_test.dart test/ui/body_catalog_views_test.dart test/catalog_ui/body_manipulation_gesture_test.dart test/catalog_ui/catalog_muscle_explorer_test.dart'`.
 The gesture tests drive real multi-pointer sequences inside scrolling ancestors,
 including a second finger landing after the first has passed slop; they are
 not native touch qualification.
-They establish host-side protocol/loader/motion/material/native-queue/stager/controller behavior,
+They establish host-side protocol/loader/motion/material/native-queue/model-file/controller behavior,
 including exact synthetic surface-pixel mapping and delayed MethodChannel
 responses across frame, layout, style, rotation, retry and disposal changes, not
 Android rendering performance. The first disposable emulator checkpoint must

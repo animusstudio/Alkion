@@ -2,7 +2,7 @@
 
 A separate study of the owner-supplied female anatomy under the [female source plan](../../plans/2026-10-24-source-female-character-body.md). It reuses the approved source-GLB conversion, character material, lighting, density and workload pipeline. The supplied female mesh provides the complete anatomy and proportions; the earlier male study and rejected derived-female experiment remain preserved separately.
 
-The public checkout contains only generic conversion, rendering and verification code, approved fonts with their notices, and the unchanged synthetic workload contract. The original GLB, its texture, region recipe, derived binary/mask and preview stay in explicitly selected private directories outside this checkout. The body models are the owner's own work. They are not published here because the owner has not released them under a public licence.
+The public checkout contains only generic conversion, rendering and verification code, approved fonts with their notices, and the unchanged synthetic workload contract. The original GLB, its texture, region recipe, derived binary/mask and preview stay in explicitly selected private directories outside this checkout. The origin of the source models could not be confirmed, so they are not published here and no licence is granted for them. The app no longer uses them: it shows [another figure](../../../app/android/app/src/main/assets/body_models/NOTICE.md) since the [replacement plan](../../plans/2026-12-23-body-figure-replacement.md).
 
 ## Prepare a private preview
 
