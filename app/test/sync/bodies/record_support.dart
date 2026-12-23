@@ -6,6 +6,7 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
@@ -432,4 +433,95 @@ Future<String> catalogDay(
   return (await store.getAll(
     'SELECT id FROM day_templates',
   )).map((r) => r['id'] as String).firstWhere((id) => !before.contains(id));
+}
+
+/// The load of every set of the workout [id] in order, `-` for a removed
+/// one.
+Future<List<String>> setLoads(LocalStore store, String id) async => [
+  for (final row in await store.getAll(
+    'SELECT deleted,catalog_set_bytes FROM sets WHERE session_id=? ORDER BY set_number,id',
+    [id],
+  ))
+    row['deleted'] == 1
+        ? '-'
+        : loadIn(decodeCatalogBytes(row['catalog_set_bytes'] as Object)),
+];
+
+/// The load that set evidence, stored or in a clash, reports.
+String loadIn(Object? evidence) =>
+    (((evidence! as Map)['metrics'] as Map)['reported_load'] as Map)['raw']
+        as String;
+
+/// Set [index] of the workout [id] changed to [load] in History, through the
+/// app's own edit.
+Future<void> relift(LocalStore store, String id, int index, String load) async {
+  final repo = SessionRepository.local(store);
+  final set = (await repo.setsForSession(
+    id,
+  )).singleWhere((s) => s.id == '$id-set-$index');
+  await repo.commitPrepared(
+    repo.prepareCatalogSetEdit(
+      sessionId: id,
+      workoutRevision: set.workoutRevision!,
+      setId: set.id,
+      setRevision: set.localRevision!,
+      evidence: CatalogSetEvidence(
+        selection: set.catalog!.selection,
+        metrics: {
+          ...set.catalog!.metrics,
+          'reported_load': CatalogMetricEvidence.fromInput(
+            load,
+            metric: 'reported_load',
+            unit: 'kg',
+          ),
+        },
+      ),
+    ),
+  );
+}
+
+/// Set [index] of the workout [id] removed in History, with the workout's
+/// new revision.
+Future<void> dropSet(LocalStore store, String id, int index) => rawEdit(
+  store,
+  LocalRef(store.profileId, RecordKind.workout, id),
+  LocalActionKind.workoutEdit,
+  [
+    (
+      LocalRef(store.profileId, RecordKind.workoutSet, '$id-set-$index'),
+      const {},
+      true,
+    ),
+    (LocalRef(store.profileId, RecordKind.workout, id), const {}, false),
+  ],
+);
+
+/// The day [id] saved as the day editor saves it: every live item is
+/// written again, those in [items] with their new fields and those in
+/// [dropped] deleted, then the day itself with [day].
+Future<void> saveDay(
+  LocalStore store,
+  String id, {
+  Map<String, Object?> day = const {},
+  Map<String, Map<String, Object?>> items = const {},
+  Set<String> dropped = const {},
+}) async {
+  final live = await store.getAll(
+    'SELECT id FROM day_template_items WHERE day_template_id=? AND deleted=0 ORDER BY position',
+    [id],
+  );
+  LocalRef slot(String id) =>
+      LocalRef(store.profileId, RecordKind.trainingSlot, id);
+  final owner = LocalRef(store.profileId, RecordKind.trainingDay, id);
+  await rawEdit(store, owner, LocalActionKind.planEdit, [
+    for (final row in live)
+      (
+        slot(row['id'] as String),
+        items[row['id']] ?? const {},
+        dropped.contains(row['id']),
+      ),
+    for (final MapEntry(:key, :value) in items.entries)
+      if (!live.any((row) => row['id'] == key)) (slot(key), value, false),
+    (owner, day, false),
+  ]);
 }

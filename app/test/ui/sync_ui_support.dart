@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/sync/connection.dart';
 import 'package:alkion/sync/core/secret_store.dart';
+import 'package:alkion/sync/engine/clashes.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/sync/scheduler.dart';
@@ -229,11 +230,22 @@ final class FakeSource implements SyncActivitySource {
   }
 
   @override
-  Future<SyncRecordActionOutcome> restoreMyVersion(
+  Future<SyncRecordActionOutcome> useMine(
     SyncCollection collection,
     String wireId,
+    SyncRecordClashes? shown,
   ) async {
-    calls.add('restoreMyVersion ${collection.name}/$wireId');
+    calls.add('useMine ${collection.name}/$wireId');
+    return outcome;
+  }
+
+  @override
+  Future<SyncRecordActionOutcome> keepCurrent(
+    SyncCollection collection,
+    String wireId,
+    SyncRecordClashes? shown,
+  ) async {
+    calls.add('keepCurrent ${collection.name}/$wireId');
     return outcome;
   }
 }

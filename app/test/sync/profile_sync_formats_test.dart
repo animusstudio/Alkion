@@ -302,7 +302,7 @@ void main() {
     expect(await b.drift(), isEmpty);
   });
 
-  test('Restore my version of a setting goes through the preference '
+  test('A4 Use mine for a setting goes through the preference '
       'services: the value shows at once, it is stored and sent, and the '
       'next save of each service succeeds', () async {
     final server = await serve();
@@ -313,17 +313,15 @@ void main() {
     await units.load();
     await settings.setMode('light');
     await units.setUnit(Unit.lb);
-    final h = await host(a.store, server, settings, units: units)
-      ..attach();
-    await idle(h);
 
+    // The other phone chose later, before this one first synced.
     final b = await phone(server);
-    await b.synced();
     await later();
     await save(b.store, 'mode', 'dark');
     await save(b.store, 'unit', 'kg');
     expect((await b.synced()).sent, 2);
-    await schedulerOf(h).syncNow();
+    final h = await host(a.store, server, settings, units: units)
+      ..attach();
     await idle(h);
     await until(
       () => settings.mode == 'dark' && units.unit == Unit.kg,
@@ -331,12 +329,13 @@ void main() {
     );
 
     final engine = h.current.value!.engine;
+    final shown = {for (final r in await engine.clashes()) r.wireId: r};
     expect(
-      await engine.restoreMyVersion(SyncCollection.settings, 'mode'),
+      await engine.useMine(SyncCollection.settings, 'mode', shown['mode']),
       SyncRecordActionOutcome.done,
     );
     expect(
-      await engine.restoreMyVersion(SyncCollection.settings, 'unit'),
+      await engine.useMine(SyncCollection.settings, 'unit', shown['unit']),
       SyncRecordActionOutcome.done,
     );
     expect([settings.mode, units.unit], ['light', Unit.lb]);
@@ -571,8 +570,10 @@ final class _Held implements SyncBodyFormat<LocalTransaction> {
   Future<void> hide(LocalTransaction records, String localId) =>
       inner.hide(records, localId);
   @override
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) =>
-      inner.restoreOwn(localId, rows);
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  ) => inner.returnRows(localId, rows);
 }
 
 bool _equal(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);

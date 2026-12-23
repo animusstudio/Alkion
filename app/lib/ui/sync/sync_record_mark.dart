@@ -133,7 +133,7 @@ String syncNoteSentence(AppLocalizations l, SyncNote note) =>
       SyncNoteKind.updatedFromServer => l.syncNoteUpdated,
     };
 
-enum _Action { useServer, restoreMine, sendAgain }
+enum _Action { useServer, useMine, sendAgain }
 
 /// The one sheet for a record's notes: what happened in plain words, the
 /// server's own text when it sent one, and the actions that resolve it.
@@ -182,7 +182,7 @@ Future<void> showSyncRecordSheet(
       if (canUseServer)
         WSheetAction(label: l.syncUseServerVersion, value: _Action.useServer),
       if (notes.of(SyncNoteKind.updatedFromServer) != null)
-        WSheetAction(label: l.syncRestoreMyVersion, value: _Action.restoreMine),
+        WSheetAction(label: l.syncRestoreMyVersion, value: _Action.useMine),
       if (notes.of(SyncNoteKind.missing) != null)
         WSheetAction(
           label: l.syncSendEverythingAgain,
@@ -207,7 +207,7 @@ Future<void> showSyncRecordSheet(
   }
   final outcome = choice == _Action.useServer
       ? await activity.useServerVersion(notes)
-      : await activity.restoreMyVersion(notes);
+      : await activity.useMine(notes);
   if (context.mounted) _outcome(context, outcome);
 }
 
@@ -217,7 +217,9 @@ void _outcome(BuildContext context, SyncRecordActionOutcome outcome) {
     SyncRecordActionOutcome.done => null,
     SyncRecordActionOutcome.noServerRecord => l.syncActionNoServerRecord,
     SyncRecordActionOutcome.refused => l.syncActionRefused,
-    SyncRecordActionOutcome.nothingToRestore => l.syncActionNothingToRestore,
+    SyncRecordActionOutcome.nothingToUse ||
+    SyncRecordActionOutcome.changedSinceShown => l.syncActionNothingToRestore,
+    SyncRecordActionOutcome.placeTaken ||
     SyncRecordActionOutcome.unknownRecord ||
     SyncRecordActionOutcome.failed => l.syncActionFailed,
     // A change without an answer, a cycle running, or the record open in

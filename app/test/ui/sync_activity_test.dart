@@ -666,7 +666,7 @@ void main() {
       expect(find.text(l.syncUseServerVersion), findsNothing);
       await tester.tap(find.text(l.syncRestoreMyVersion));
       await settle(tester);
-      expect(source.calls, ['restoreMyVersion workouts/wire-r1']);
+      expect(source.calls, ['useMine workouts/wire-r1']);
       await tester.pumpWidget(const SizedBox());
     });
 

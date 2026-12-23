@@ -229,12 +229,12 @@ final class SyncRecordState {
   final List<LocalRevision>? settled;
   final DateTime? settledAt;
 
-  /// The phone's own revisions the server last held as they were, in this
-  /// epoch: those of a change it answered `applied`, or those the record
-  /// had when both sides first met with the same content (protocol 15).
-  /// Kept when a later server record replaces them, so a reader can tell
-  /// that nothing of the phone's own was lost then. Null when the server
-  /// took none in this epoch.
+  /// The phone's own revisions whose replacement needs no mark, in this
+  /// epoch and at most one per stored row, the newest: what a change the
+  /// server answered `applied` held, what a server record left standing when
+  /// it was adopted, what the record had when both sides met with the same
+  /// content (protocol 15), and what the user gave up with Keep. Null when
+  /// there is none.
   final List<LocalRevision>? matched;
   final SyncRejection? rejection;
 
@@ -436,6 +436,62 @@ final class SettingRevision {
   final String? serverVersion;
 }
 
+/// A stored row whose current revision one server record wrote over an
+/// earlier one ([SyncStorageReader.rowsWrittenBy]).
+final class ServerWrittenRow {
+  const ServerWrittenRow({
+    required this.row,
+    required this.previous,
+    required this.overOwn,
+    required this.removed,
+    this.served,
+  });
+
+  /// The row's current revision, the server record's.
+  final LocalRevision row;
+
+  /// The revision directly before it (a setting: that one's position), and
+  /// whether it is the user's own.
+  final int previous;
+  final bool overOwn;
+
+  /// Whether this revision deleted a row that was live.
+  final bool removed;
+
+  /// The newest revision before [row] that the same server and account
+  /// wrote in the same epoch; null when there is none. For a setting, whose
+  /// history names no server and no epoch, the newest any server wrote.
+  final int? served;
+}
+
+/// What a stored row held at one revision. [fields] are the row's columns
+/// as the revision kept them, each `..._bytes` member as the JSON value it
+/// holds; a set's evidence is in the form that embeds its selection
+/// (`alkion-catalog-set` version 1) when the store holds that selection. A
+/// setting has the one field `value`.
+final class SyncRowContent {
+  const SyncRowContent({
+    required this.revision,
+    required this.deleted,
+    required this.fields,
+  });
+  final int revision;
+  final bool deleted;
+  final Map<String, Object?> fields;
+}
+
+/// What a row is called on the screen, as far as the store knows it.
+final class SyncRowPlace {
+  const SyncRowPlace({this.exercises = const {}, this.number});
+
+  /// The stored name of every exercise the row names, by its local ID.
+  final Map<String, String?> exercises;
+
+  /// For a set of a workout: its number among the live sets of its block (a
+  /// removed set counts where it stood), warm-ups included, from 1.
+  final int? number;
+}
+
 /// A finished workout's finish-time evidence as its finish stored it
 /// (`alkion-native-finish-time/1`), exactly; the body format checks it.
 final class FinishTimeEvidence {
@@ -520,9 +576,34 @@ abstract interface class SyncStorageReader {
   /// Where the record revision [revision] came from; null for the user's own.
   Future<RevisionOrigin?> originOf(LocalRevision revision);
 
-  /// The highest revision of the stored row [kind]/[id] that no server
-  /// record wrote: what Restore my version starts from. Null when none.
-  Future<int?> latestOwnRevision(String kind, String id);
+  /// The newest revision no server record wrote of every stored row
+  /// [record] is built from, in a fixed order; a row without one is left
+  /// out.
+  Future<List<LocalRevision>> ownRevisionsOf(SyncLocalRecord record);
+
+  /// The stored rows of [record] whose current revision the server record
+  /// [collection]/[wireId] at [serverVersion] wrote over an earlier one,
+  /// under [key] and in [epoch], in the order of [revisionsOf]. A setting's
+  /// history names only the version, so only that is compared.
+  Future<List<ServerWrittenRow>> rowsWrittenBy(
+    SyncAccountKey key,
+    SyncLocalRecord record, {
+    required SyncCollection collection,
+    required String wireId,
+    required String serverVersion,
+    required String epoch,
+  });
+
+  /// What the row held at [revision]; null when the history has no such
+  /// revision or it cannot be read.
+  Future<SyncRowContent?> contentOf(LocalRevision revision);
+
+  /// What to call the row [revision] names, whose content may be any of
+  /// [contents].
+  Future<SyncRowPlace> placeOf(
+    LocalRevision revision,
+    List<SyncRowContent> contents,
+  );
   Future<List<SettingRevision>> settingHistory(String key);
   Future<Map<String, FinishTimeEvidence>> finishTimes(
     Iterable<String> workoutIds,

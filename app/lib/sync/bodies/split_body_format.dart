@@ -511,13 +511,15 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
   }
 
   @override
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) =>
-      restoreOwnRows(
-        store,
-        LocalRef(store.profileId, RecordKind.trainingDay, localId),
-        (edit: LocalActionKind.planEdit, restore: LocalActionKind.planRestore),
-        rows,
-      );
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  ) => returnRecordRows(
+    store,
+    LocalRef(store.profileId, RecordKind.trainingDay, localId),
+    (edit: LocalActionKind.planEdit, restore: LocalActionKind.planRestore),
+    rows,
+  );
 }
 
 typedef _Row = ({

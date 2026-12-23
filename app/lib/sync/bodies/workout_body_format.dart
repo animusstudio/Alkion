@@ -714,26 +714,28 @@ final class WorkoutBodyFormat
   }
 
   @override
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) =>
-      restoreOwnRows(
-        store,
-        LocalRef(store.profileId, RecordKind.workout, localId),
-        (
-          edit: LocalActionKind.workoutEdit,
-          restore: LocalActionKind.workoutRestore,
-        ),
-        rows,
-        bumpOwner: true,
-        after: (tx, revision) async {
-          final session = await tx.record(
-            LocalRef(tx.profileId, RecordKind.workout, localId),
-          );
-          if (session == null || session['deleted'] == 1) return;
-          if (await _derivable(tx, localId)) {
-            await writeCatalogDerivations(tx, localId, revision);
-          }
-        },
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  ) => returnRecordRows(
+    store,
+    LocalRef(store.profileId, RecordKind.workout, localId),
+    (
+      edit: LocalActionKind.workoutEdit,
+      restore: LocalActionKind.workoutRestore,
+    ),
+    rows,
+    bumpOwner: true,
+    after: (tx, revision) async {
+      final session = await tx.record(
+        LocalRef(tx.profileId, RecordKind.workout, localId),
       );
+      if (session == null || session['deleted'] == 1) return;
+      if (await _derivable(tx, localId)) {
+        await writeCatalogDerivations(tx, localId, revision);
+      }
+    },
+  );
 
   /// Whether [writeCatalogDerivations] can run for [sessionId] without
   /// throwing: every live set it reads, those of the workout and those of

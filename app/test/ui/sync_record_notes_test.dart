@@ -87,7 +87,7 @@ void main() {
     expect(await described(a), ['updatedFromServer $chest null null']);
 
     expect(
-      await a.engine.restoreMyVersion(SyncCollection.exercises, wire('chest')),
+      await a.useMine(SyncCollection.exercises, wire('chest')),
       SyncRecordActionOutcome.done,
     );
     expect(
@@ -125,7 +125,7 @@ void main() {
     expect(await described(a), ['updatedFromServer $chest null null']);
 
     expect(
-      await a.engine.restoreMyVersion(SyncCollection.exercises, wire('chest')),
+      await a.useMine(SyncCollection.exercises, wire('chest')),
       SyncRecordActionOutcome.done,
     );
     expect((await a.row('muscle_targets', chest))!['target_sets'], 11);
@@ -152,7 +152,7 @@ void main() {
     expect(await described(a), ['updatedFromServer $chest null null']);
 
     expect(
-      await a.engine.restoreMyVersion(SyncCollection.exercises, wire('chest')),
+      await a.useMine(SyncCollection.exercises, wire('chest')),
       SyncRecordActionOutcome.done,
     );
     expect((await a.row('muscle_targets', chest))!['target_sets'], 13);
@@ -237,7 +237,7 @@ void main() {
     expect((await a.row('muscle_targets', chest))!['target_sets'], 14);
     expect(await described(a), ['updatedFromServer $chest null null']);
     expect(
-      await a.engine.restoreMyVersion(SyncCollection.exercises, wire('chest')),
+      await a.useMine(SyncCollection.exercises, wire('chest')),
       SyncRecordActionOutcome.done,
     );
     expect((await a.row('muscle_targets', chest))!['target_sets'], 12);

@@ -15,6 +15,7 @@ import 'package:alkion/sync/core/server_identity.dart';
 import 'package:alkion/sync/core/transport.dart';
 import 'package:alkion/sync/engine/body_format.dart';
 import 'package:alkion/sync/engine/canonical_json.dart';
+import 'package:alkion/sync/engine/clashes.dart';
 import 'package:alkion/sync/engine/sync_api.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
@@ -337,31 +338,32 @@ abstract base class _RowFormat
   }
 
   @override
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) async {
-    final own = rows.single.own;
-    if (own == null) return false;
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  ) async {
+    final SyncRowReturn(:row, :to) = rows.single;
     final history = await store.get(
       'SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
-      [store.profileId, _kindName, localId, own],
+      [store.profileId, _kindName, localId, to],
     );
-    final fields = Map<String, Object?>.from(
-      jsonDecode(utf8.decode((history['payload_bytes'] as List).cast<int>()))
-          as Map,
-    );
-    final row = await store.readTransaction(
+    final stored = await store.readTransaction(
       (tx) => tx.record(_ref(tx, localId)),
     );
-    if (row == null || row['revision'] != rows.single.row.revision) {
-      return false;
+    if (stored == null || stored['revision'] != row.revision) {
+      return SyncReturnOutcome.changed;
     }
     await localWrite(
       store,
       _kind,
       localId,
-      fields,
+      Map<String, Object?>.from(
+        jsonDecode(utf8.decode((history['payload_bytes'] as List).cast<int>()))
+            as Map,
+      ),
       deleted: history['deleted'] == 1,
     );
-    return true;
+    return SyncReturnOutcome.done;
   }
 }
 
@@ -648,8 +650,10 @@ final class SettingFormat implements SyncBodyFormat<LocalTransaction> {
   Future<void> hide(LocalTransaction tx, String localId) async {}
 
   @override
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) async =>
-      false;
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  ) async => SyncReturnOutcome.changed;
 }
 
 /// A [SyncApi] over the real adapter that records what was asked and lets
@@ -983,8 +987,32 @@ final class _FaultyWriter implements SyncStorageWriter {
     String wireId,
   ) => w.keptAsideCopy(key, collection, wireId);
   @override
-  Future<int?> latestOwnRevision(String kind, String id) =>
-      w.latestOwnRevision(kind, id);
+  Future<List<LocalRevision>> ownRevisionsOf(SyncLocalRecord record) =>
+      w.ownRevisionsOf(record);
+  @override
+  Future<List<ServerWrittenRow>> rowsWrittenBy(
+    SyncAccountKey key,
+    SyncLocalRecord record, {
+    required SyncCollection collection,
+    required String wireId,
+    required String serverVersion,
+    required String epoch,
+  }) => w.rowsWrittenBy(
+    key,
+    record,
+    collection: collection,
+    wireId: wireId,
+    serverVersion: serverVersion,
+    epoch: epoch,
+  );
+  @override
+  Future<SyncRowContent?> contentOf(LocalRevision revision) =>
+      w.contentOf(revision);
+  @override
+  Future<SyncRowPlace> placeOf(
+    LocalRevision revision,
+    List<SyncRowContent> contents,
+  ) => w.placeOf(revision, contents);
   @override
   Future<RevisionPosition> latestPosition() => w.latestPosition();
   @override
@@ -1269,6 +1297,30 @@ final class Phone {
       storage.read((sync) => sync.changes(account, states: states));
   Future<List<KeptAsideCopy>> keptAside() =>
       storage.read((sync) => sync.keptAside(account));
+
+  /// What the server replaced of the user's values in one record; null when
+  /// nothing.
+  Future<SyncRecordClashes?> clashesOf(
+    SyncCollection collection,
+    String wireId,
+  ) async => (await engine.clashes())
+      .where((r) => r.collection == collection && r.wireId == wireId)
+      .firstOrNull;
+
+  /// Use mine and Keep for what the record lists now.
+  Future<SyncRecordActionOutcome> useMine(
+    SyncCollection collection,
+    String wireId,
+  ) async =>
+      engine.useMine(collection, wireId, await clashesOf(collection, wireId));
+  Future<SyncRecordActionOutcome> keepCurrent(
+    SyncCollection collection,
+    String wireId,
+  ) async => engine.keepCurrent(
+    collection,
+    wireId,
+    await clashesOf(collection, wireId),
+  );
 
   /// What the local record would send now.
   Future<SyncLocalBody?> built(SyncLocalKind kind, String id) =>

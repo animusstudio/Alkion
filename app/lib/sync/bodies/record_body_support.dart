@@ -18,7 +18,6 @@ import '../../domain/local_action.dart';
 import '../../store/local_store.dart';
 import '../engine/body_format.dart';
 import '../engine/canonical_json.dart';
-import '../engine/sync_storage.dart' show LocalRevision;
 
 /// Local data a body cannot carry (a value outside the protocol's shape, or
 /// a stored column the body has no member for). [SyncBodyFormat.read]
@@ -688,28 +687,24 @@ Map<String, Object?> _payloadFields(Object? payload) {
   return fields;
 }
 
-/// The local actions a restore of my version is recorded as: [edit] for a
-/// live owner, [restore] for an owner the store holds deleted (the store
-/// takes no other action on a deleted target).
-typedef RestoreActions = ({LocalActionKind edit, LocalActionKind restore});
+/// The local actions a return of rows is recorded as: [edit] for a live
+/// owner, [restore] for an owner the store holds deleted (the store takes no
+/// other action on a deleted target).
+typedef ReturnActions = ({LocalActionKind edit, LocalActionKind restore});
 
-/// Thrown inside a restore that would write nothing, so no action is kept.
-final class _NothingToRestore implements Exception {
-  const _NothingToRestore();
-}
-
-/// Restore my version for a record of several rows (protocol 15): in one
-/// local action on the owner [owner], each row in [rows] goes back to its
-/// own revision; a row with none did not exist in that state and is written
-/// deleted. False, with nothing written, when a row changed meanwhile or
-/// nothing would change. [after] runs in the same transaction with the
-/// owner's revision. With [bumpOwner] the owner takes a new revision with
-/// any change of its rows, as a workout does with every edit of its sets.
-Future<bool> restoreOwnRows(
+/// [SyncBodyFormat.returnRows] for a record of several rows (use my values
+/// plan D2, D4): one local action on the owner [owner]. Every row in [rows]
+/// is compared with the store; only one with a revision to go back to is
+/// written, with all that revision held. A column that revision did not
+/// know keeps its value. [after] runs in the same transaction with the
+/// owner's revision. With [bumpOwner] the owner takes a new revision of the
+/// same content with any change of its rows, as a workout does with every
+/// edit of its sets.
+Future<SyncReturnOutcome> returnRecordRows(
   LocalDatabase store,
   LocalRef owner,
-  RestoreActions actions,
-  List<SyncOwnRevision> rows, {
+  ReturnActions actions,
+  List<SyncRowReturn> rows, {
   Future<void> Function(LocalTransaction tx, int ownerRevision)? after,
   bool bumpOwner = false,
 }) async {
@@ -717,7 +712,7 @@ Future<bool> restoreOwnRows(
     final row = await tx.record(owner);
     return (await tx.latestRevision(owner), row?['deleted'] == 1);
   });
-  if (base == 0) return false;
+  if (base == 0) return SyncReturnOutcome.changed;
   try {
     await store.apply(
       LocalAction(
@@ -727,71 +722,49 @@ Future<bool> restoreOwnRows(
         baseLocalRevision: base,
         createdAt: OperationInstant.now(),
         input: {
-          'restore_own': [
+          'return_rows': [
             for (final row in rows)
-              {
-                'kind': row.row.kind,
-                'id': row.row.id,
-                'revision': row.row.revision,
-                'own': row.own,
-              },
+              if (row.to != null)
+                {
+                  'kind': row.row.kind,
+                  'id': row.row.id,
+                  'revision': row.row.revision,
+                  'to': row.to,
+                },
           ],
         },
       ),
       (tx) async {
-        final current = <LocalRevision, Map<String, dynamic>>{};
-        for (final row in rows) {
-          final kind = RecordKind.values.asNameMap()[row.row.kind];
+        final returning = <(LocalRef, Map<String, dynamic>, int)>[];
+        for (final SyncRowReturn(:row, :to) in rows) {
+          final kind = RecordKind.values.asNameMap()[row.kind];
           if (kind == null) throw const StoreException('revision_conflict');
-          final stored = await tx.record(
-            LocalRef(tx.profileId, kind, row.row.id),
-          );
-          if (stored == null || stored['revision'] != row.row.revision) {
+          final ref = LocalRef(tx.profileId, kind, row.id);
+          final stored = await tx.record(ref);
+          if (stored == null || stored['revision'] != row.revision) {
             throw const StoreException('revision_conflict');
           }
-          current[row.row] = stored;
+          if (to != null) returning.add((ref, stored, to));
         }
         var ownerRevision = await tx.latestRevision(owner);
-        var wrote = false;
         var ownerWritten = false;
-        for (final row in rows) {
-          if (row.own == row.row.revision) continue;
-          final kind = RecordKind.values.byName(row.row.kind);
-          final ref = LocalRef(tx.profileId, kind, row.row.id);
-          final stored = current[row.row]!;
-          int? revision;
-          if (row.own == null) {
-            revision = await writeRowIfChanged(
-              tx,
-              ref,
-              stored,
-              projectionFields(stored),
-              deleted: true,
-            );
-          } else {
-            final history = await tx.getOptional(
-              'SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
-              [tx.profileId, kind.name, ref.id, row.own],
-            );
-            if (history == null) {
-              throw const StoreException('revision_conflict');
-            }
-            revision = await writeRowIfChanged(
-              tx,
-              ref,
-              stored,
-              _payloadFields(history['payload_bytes']),
-              deleted: history['deleted'] == 1,
-            );
-          }
-          if (revision == null) continue;
-          wrote = true;
-          if (kind == owner.kind && ref.id == owner.id) {
+        for (final (ref, stored, to) in returning) {
+          final history = await tx.getOptional(
+            'SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
+            [tx.profileId, ref.kind.name, ref.id, to],
+          );
+          if (history == null) throw const StoreException('revision_conflict');
+          final revision = await writeRowIfChanged(tx, ref, stored, {
+            ...projectionFields(stored),
+            ..._payloadFields(history['payload_bytes']),
+          }, deleted: history['deleted'] == 1);
+          if (revision != null &&
+              ref.kind == owner.kind &&
+              ref.id == owner.id) {
             ownerRevision = revision;
             ownerWritten = true;
           }
         }
-        if (!wrote) throw const _NothingToRestore();
         if (bumpOwner && !ownerWritten) {
           final stored = (await tx.record(owner))!;
           ownerRevision = (await writeRowIfChanged(
@@ -807,14 +780,12 @@ Future<bool> restoreOwnRows(
         return {'revision': ownerRevision};
       },
     );
-  } on _NothingToRestore {
-    return false;
   } on StoreException catch (error) {
     if (error.category == 'revision_conflict' ||
         error.category == 'deleted_target') {
-      return false;
+      return SyncReturnOutcome.changed;
     }
     rethrow;
   }
-  return true;
+  return SyncReturnOutcome.done;
 }

@@ -1,12 +1,14 @@
 import 'dart:convert';
 
 import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/exercise_repository.dart' show projectionFields;
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/sync/bodies/record_body_support.dart';
+import 'package:alkion/sync/engine/clashes.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -730,7 +732,7 @@ void main() {
     });
   });
 
-  group('Restore my version', () {
+  group('Use mine for a whole record', () {
     test(
       'an exercise deleted elsewhere comes back as a new local edit',
       () async {
@@ -759,7 +761,7 @@ void main() {
 
         await later();
         expect(
-          await a.engine.restoreMyVersion(SyncCollection.exercises, id),
+          await a.useMine(SyncCollection.exercises, id),
           SyncRecordActionOutcome.done,
         );
         expect((await a.row('exercises', id))!['deleted'], 0);
@@ -804,7 +806,7 @@ void main() {
 
       await later();
       expect(
-        await a.engine.restoreMyVersion(SyncCollection.splits, day),
+        await a.useMine(SyncCollection.splits, day),
         SyncRecordActionOutcome.done,
       );
       final restored = (await a.row('day_templates', day))!;
@@ -860,7 +862,7 @@ void main() {
 
         await later();
         expect(
-          await a.engine.restoreMyVersion(SyncCollection.workouts, id),
+          await a.useMine(SyncCollection.workouts, id),
           SyncRecordActionOutcome.done,
         );
         expect((await a.row('sessions', id))!['deleted'], 0);
@@ -874,5 +876,522 @@ void main() {
         await agree(a, b);
       },
     );
+  });
+
+  group('Use mine and Keep', () {
+    /// The rows a record's clashes list: `kind id` with both sides, a load
+    /// for a set, `Removed` for a side that has none.
+    Future<List<String>> listed(
+      Phone p,
+      SyncCollection collection,
+      String id,
+    ) async {
+      String side(SyncRowContent c) => c.deleted
+          ? 'Removed'
+          : c.fields['catalog_set_bytes'] == null
+          ? '${c.fields['name'] ?? c.fields['label'] ?? c.fields['target_working_sets']}'
+          : loadIn(c.fields['catalog_set_bytes']);
+      return [
+        for (final clash
+            in (await p.clashesOf(collection, id))?.rows ?? const <SyncClash>[])
+          '${clash.row.kind} ${clash.row.id}: ${side(clash.now)} / '
+              '${side(clash.yours)}',
+      ];
+    }
+
+    /// Two phones on one server with a workout of six sets logged on the
+    /// first and received by the second.
+    Future<(Phone, Phone, String)> workout({
+      SyncPolicy policy = SyncPolicy.merge,
+    }) async {
+      final server = await serve(policy: policy);
+      final a = await phone(server);
+      final row = await seedCustomExercise(a.store, bundle, 'Synthetic row');
+      final id = newId();
+      await finishWorkout(
+        a.store,
+        id,
+        '2026-05-07',
+        row.selection,
+        loads: ['60', '61', '62', '63', '64', '65'],
+      );
+      await a.synced();
+      final b = await phone(server);
+      await b.synced();
+      await later();
+      return (a, b, id);
+    }
+
+    const wo = SyncCollection.workouts;
+
+    test('A1 of a workout received by sync only the set both phones changed '
+        'is listed and written back; every other set stays, none is '
+        'deleted', () async {
+      final (a, b, id) = await workout();
+      await relift(b.store, id, 1, '81');
+      await later();
+      await relift(a.store, id, 1, '91');
+      await relift(a.store, id, 3, '93');
+      await a.synced();
+      expect((await b.synced()).superseded, 1);
+
+      expect(await setLoads(b.store, id), ['60', '91', '62', '93', '64', '65']);
+      expect(await listed(b, wo, id), ['workoutSet $id-set-1: 91 / 81']);
+      final clash = (await b.clashesOf(wo, id))!.rows.single;
+      expect(clash.place.number, 2);
+      expect(clash.place.exercises.values, ['Synthetic row']);
+      expect(clash.changed, {'catalog_set_bytes'});
+      // The evidence reads without the store.
+      final evidence = CatalogSetEvidence.fromJson(
+        Map<String, dynamic>.from(
+          clash.yours.fields['catalog_set_bytes']! as Map,
+        ),
+      );
+      expect(evidence.metrics['reported_load']!.raw, '81');
+
+      final before = {
+        for (final row in await b.rows('sets')) row['id']: row['revision'],
+      };
+      await later();
+      expect(await b.useMine(wo, id), SyncRecordActionOutcome.done);
+      expect(await setLoads(b.store, id), ['60', '81', '62', '93', '64', '65']);
+      expect(
+        {for (final row in await b.rows('sets')) row['id']: row['revision']},
+        {...before, '$id-set-1': (before['$id-set-1'] as int) + 1},
+        reason: 'only the clashing set is written',
+      );
+      expect(await listed(b, wo, id), isEmpty);
+      expect((await b.synced()).applied, 1);
+      await a.synced();
+      expect(await setLoads(a.store, id), ['60', '81', '62', '93', '64', '65']);
+      expect(await listed(a, wo, id), isEmpty);
+      await agree(a, b);
+    });
+
+    test('A2 a set of a workout logged here that the other phone corrected '
+        'earlier keeps the correction', () async {
+      final (a, b, id) = await workout();
+      await relift(b.store, id, 5, '75');
+      await b.synced();
+      await a.synced();
+      await later();
+      await relift(a.store, id, 1, '81');
+      await later();
+      await relift(b.store, id, 1, '91');
+      await relift(b.store, id, 3, '93');
+      await b.synced();
+      expect((await a.synced()).superseded, 1);
+      expect(await listed(a, wo, id), ['workoutSet $id-set-1: 91 / 81']);
+
+      await later();
+      expect(await a.useMine(wo, id), SyncRecordActionOutcome.done);
+      expect(await setLoads(a.store, id), ['60', '81', '62', '93', '64', '75']);
+      await a.synced();
+      await b.synced();
+      expect(await setLoads(b.store, id), ['60', '81', '62', '93', '64', '75']);
+      await agree(a, b);
+    });
+
+    test('A3 different sets changed on each phone and merged: nothing is '
+        'listed, also after the other phone corrects the set changed '
+        'here', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      await relift(b.store, id, 3, '93');
+      await b.synced();
+      expect((await a.synced()).merged, 1);
+      expect(await setLoads(a.store, id), ['60', '81', '62', '93', '64', '65']);
+      expect(await listed(a, wo, id), isEmpty);
+      expect(
+        await a.engine.useMine(wo, id, null),
+        SyncRecordActionOutcome.nothingToUse,
+      );
+      expect(
+        await a.engine.keepCurrent(wo, id, null),
+        SyncRecordActionOutcome.nothingToUse,
+      );
+
+      await b.synced();
+      await later();
+      await relift(b.store, id, 1, '91');
+      await b.synced();
+      expect((await a.synced()).downloaded, 1);
+      expect(await setLoads(a.store, id), ['60', '91', '62', '93', '64', '65']);
+      expect(await listed(a, wo, id), isEmpty);
+      expect(await listed(b, wo, id), isEmpty);
+    });
+
+    test('A3 a set changed here and the notes changed elsewhere: the '
+        'workout\'s own row, which a set edit writes again unchanged, lost '
+        'nothing', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      final onB = LocalRef(b.store.profileId, RecordKind.workout, id);
+      await rawEdit(b.store, onB, LocalActionKind.workoutEdit, [
+        (onB, {'notes': 'Synthetic note'}, false),
+      ]);
+      await b.synced();
+      expect((await a.synced()).merged, 1);
+      expect((await a.row('sessions', id))!['notes'], 'Synthetic note');
+      expect(await listed(a, wo, id), isEmpty);
+    });
+
+    test('A3 the same correction made on both phones lists nothing', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      await later();
+      await relift(b.store, id, 1, '81');
+      await relift(b.store, id, 2, '92');
+      await b.synced();
+      expect((await a.synced()).superseded, 1);
+      expect(await setLoads(a.store, id), ['60', '81', '92', '63', '64', '65']);
+      expect(await listed(a, wo, id), isEmpty);
+    });
+
+    test('A3 a value changed and changed back before the sync lost '
+        'nothing', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      await relift(a.store, id, 1, '61');
+      await relift(a.store, id, 2, '82');
+      await later();
+      await relift(b.store, id, 1, '91');
+      await b.synced();
+      expect((await a.synced()).merged, 1);
+      expect(await setLoads(a.store, id), ['60', '91', '82', '63', '64', '65']);
+      expect(await listed(a, wo, id), isEmpty);
+    });
+
+    test('A4 a day: the item both changed and the weekday come back, the '
+        'item added elsewhere stays, and an item a save only wrote again is '
+        'not listed', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final curl = await seedCatalogExercise(
+        a.store,
+        bundle,
+        SyntheticVariant.curl,
+      );
+      final day = await catalogDay(a.store, 'Synthetic pull day', curl);
+      final first = (await a.rows('day_template_items')).single;
+      final second = newId();
+      await saveDay(
+        a.store,
+        day,
+        items: {
+          second: {...projectionFields(first), 'position': 2},
+        },
+      );
+      await a.synced();
+      final b = await phone(server);
+      await b.synced();
+      await later();
+      final changed = first['id'] as String;
+      // Saving the day here writes every item again.
+      await saveDay(
+        a.store,
+        day,
+        day: {'scheduled_weekday': 3},
+        items: {
+          changed: {'target_working_sets': 5},
+        },
+      );
+      await later();
+      final added = newId();
+      await saveDay(
+        b.store,
+        day,
+        day: {'scheduled_weekday': 4},
+        items: {
+          changed: {'target_working_sets': 6},
+          second: {'target_working_sets': 7},
+          added: {
+            ...projectionFields((await b.rows('day_template_items')).first),
+            'position': 3,
+          },
+        },
+      );
+      await b.synced();
+      expect((await a.synced()).superseded, 1);
+      const splits = SyncCollection.splits;
+      final clashes = (await a.clashesOf(splits, day))!.rows;
+      expect(
+        [
+          for (final c in clashes)
+            '${c.row.kind} ${c.row.id} ${c.changed.join(',')}',
+        ],
+        [
+          'trainingDay $day scheduled_weekday',
+          'trainingSlot $changed target_working_sets',
+        ],
+      );
+      expect(clashes.last.place.exercises.keys, [curl.exercise.id]);
+
+      await later();
+      expect(await a.useMine(splits, day), SyncRecordActionOutcome.done);
+      final items = {
+        for (final row in await a.rows('day_template_items'))
+          row['id']: [row['deleted'], row['target_working_sets']],
+      };
+      expect(items, {
+        changed: [0, 5],
+        second: [0, 7],
+        added: [0, first['target_working_sets']],
+      });
+      expect((await a.row('day_templates', day))!['scheduled_weekday'], 3);
+      await a.synced();
+      await b.synced();
+      await agree(a, b);
+      expect(await listed(a, splits, day), isEmpty);
+      expect(await listed(b, splits, day), isEmpty);
+    });
+
+    test('A4 a custom exercise: the setup both renamed comes back, the setup '
+        'that only came by sync stays', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final row = await seedCustomExercise(a.store, bundle, 'Synthetic row');
+      final id = row.exercise.id;
+      await a.synced();
+      final b = await phone(server);
+      await b.synced();
+      await later();
+      Future<String> setupOf(Phone p) async =>
+          (await p.rows('exercise_tracking_contexts')).single['id'] as String;
+      final setup = await setupOf(b);
+      Future<void> rename(Phone p, String label, {String? name}) async {
+        final owner = LocalRef(p.store.profileId, RecordKind.exercise, id);
+        await rawEdit(p.store, owner, LocalActionKind.definitionEdit, [
+          (
+            LocalRef(
+              p.store.profileId,
+              RecordKind.trackingContext,
+              await setupOf(p),
+            ),
+            {'label': label},
+            false,
+          ),
+          (owner, {'name': ?name}, false),
+        ]);
+      }
+
+      await rename(b, 'Setup here');
+      await later();
+      await rename(a, 'Setup elsewhere', name: 'Synthetic row renamed');
+      await a.synced();
+      expect((await b.synced()).superseded, 1);
+      const ex = SyncCollection.exercises;
+      expect(await listed(b, ex, id), [
+        'trackingContext $setup: Setup elsewhere / Setup here',
+      ]);
+      await later();
+      expect(await b.useMine(ex, id), SyncRecordActionOutcome.done);
+      expect(
+        (await b.row('exercise_tracking_contexts', setup))!['label'],
+        'Setup here',
+      );
+      expect(
+        [
+          for (final key in ['name', 'deleted'])
+            (await b.row('exercises', id))![key],
+        ],
+        ['Synthetic row renamed', 0],
+      );
+      await b.synced();
+      await a.synced();
+      await agree(a, b);
+    });
+
+    test('A5 a set removed elsewhere that was changed here is listed as '
+        'removed now, and comes back', () async {
+      final (a, b, id) = await workout();
+      await dropSet(b.store, id, 1);
+      await later();
+      await relift(a.store, id, 1, '81');
+      await b.synced();
+      expect((await a.synced()).sent, 1);
+      expect(await setLoads(a.store, id), ['60', '-', '62', '63', '64', '65']);
+      expect(await listed(a, wo, id), ['workoutSet $id-set-1: Removed / 81']);
+      expect((await a.clashesOf(wo, id))!.rows.single.place.number, 2);
+      await later();
+      expect(await a.useMine(wo, id), SyncRecordActionOutcome.done);
+      expect(await setLoads(a.store, id), ['60', '81', '62', '63', '64', '65']);
+      await a.synced();
+      await b.synced();
+      expect(await setLoads(b.store, id), ['60', '81', '62', '63', '64', '65']);
+      await agree(a, b);
+    });
+
+    test('A5 A10 a set removed here that was changed elsewhere, after Use the '
+        'server\'s version over a refused change, is listed as removed on '
+        'this side, and is removed again', () async {
+      final (a, b, id) = await workout();
+      await relift(b.store, id, 1, '91');
+      await b.synced();
+      await later();
+      await dropSet(a.store, id, 1);
+      a.api.reject[id] = {'reason': 'not_allowed'};
+      expect((await a.synced()).rejected, 1);
+      expect(await listed(a, wo, id), isEmpty);
+      expect(
+        await a.engine.useServerVersion(wo, id),
+        SyncRecordActionOutcome.done,
+      );
+      expect(await listed(a, wo, id), ['workoutSet $id-set-1: 91 / Removed']);
+      a.api.reject.clear();
+      await later();
+      expect(await a.useMine(wo, id), SyncRecordActionOutcome.done);
+      expect(await setLoads(a.store, id), ['60', '-', '62', '63', '64', '65']);
+      await a.synced();
+      await b.synced();
+      expect(await setLoads(b.store, id), ['60', '-', '62', '63', '64', '65']);
+      await agree(a, b);
+    });
+
+    test('A6 a workout deleted elsewhere while a set was changed here comes '
+        'back whole, with what sync had brought', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 3, '93');
+      await a.synced();
+      await b.synced();
+      await later();
+      await SessionRepository.local(a.store).deleteSession(
+        id,
+        observedRevision: (await a.row('sessions', id))!['revision'] as int,
+      );
+      await later();
+      await relift(b.store, id, 1, '81');
+      await a.synced();
+      expect((await b.synced()).superseded, 1);
+      expect((await b.row('sessions', id))!['deleted'], 1);
+      final shown = (await b.clashesOf(wo, id))!;
+      expect(shown.recordRemoved, isTrue);
+
+      await later();
+      expect(await b.useMine(wo, id), SyncRecordActionOutcome.done);
+      expect((await b.row('sessions', id))!['deleted'], 0);
+      expect(await setLoads(b.store, id), ['60', '81', '62', '93', '64', '65']);
+      expect((await b.synced()).applied, 1);
+      expect(b.api.pushes.last.single['kind'], 'restore');
+      await a.synced();
+      expect(await setLoads(a.store, id), ['60', '81', '62', '93', '64', '65']);
+      await agree(a, b);
+    });
+
+    test('A6 a workout deleted elsewhere and not changed here is no '
+        'loss', () async {
+      final (a, b, id) = await workout();
+      await SessionRepository.local(b.store).deleteSession(
+        id,
+        observedRevision: (await b.row('sessions', id))!['revision'] as int,
+      );
+      await b.synced();
+      expect((await a.synced()).downloaded, 1);
+      expect((await a.row('sessions', id))!['deleted'], 1);
+      expect(await listed(a, wo, id), isEmpty);
+    });
+
+    test('A7 Keep ends the matter without writing or sending; a later clash '
+        'is listed again', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      await later();
+      await relift(b.store, id, 1, '91');
+      await b.synced();
+      await a.synced();
+      final writes = (await a.rows('record_revisions')).length;
+      expect(await a.keepCurrent(wo, id), SyncRecordActionOutcome.done);
+      expect(await listed(a, wo, id), isEmpty);
+      a.restart();
+      expect(await listed(a, wo, id), isEmpty);
+      final full = await a.synced(fullCheck: true);
+      expect([full.sent, full.fullCheck, a.api.pushes], [0, true, isEmpty]);
+      expect(await a.rows('record_revisions'), hasLength(writes));
+      expect(await listed(a, wo, id), isEmpty);
+      // Another set changed here: the answer to that keeps the choice.
+      await later();
+      await relift(a.store, id, 2, '82');
+      expect((await a.synced()).applied, 1);
+      expect(await listed(a, wo, id), isEmpty);
+      await b.synced();
+
+      await later();
+      await relift(a.store, id, 1, '84');
+      await later();
+      await relift(b.store, id, 1, '94');
+      await b.synced();
+      await a.synced();
+      expect(await listed(a, wo, id), ['workoutSet $id-set-1: 94 / 84']);
+    });
+
+    test('A9 an interrupted Use mine leaves the workout as it was', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      await relift(a.store, id, 2, '82');
+      await later();
+      await relift(b.store, id, 1, '91');
+      await relift(b.store, id, 2, '92');
+      await b.synced();
+      await a.synced();
+      final shown = (await a.clashesOf(wo, id))!;
+      expect(shown.rows, hasLength(2));
+      final writes = (await a.rows('record_revisions')).length;
+      // The write of the second set fails, after the first was written.
+      await a.store.writeTransaction(
+        (tx) => tx.execute(
+          'CREATE TEMP TRIGGER synthetic_fault BEFORE INSERT ON main.record_revisions '
+          "WHEN NEW.record_id='$id-set-2' "
+          "BEGIN SELECT RAISE(ABORT,'synthetic_fault'); END",
+        ),
+      );
+      expect(
+        await a.engine.useMine(wo, id, shown),
+        SyncRecordActionOutcome.failed,
+      );
+      expect(await setLoads(a.store, id), ['60', '91', '92', '63', '64', '65']);
+      expect(await a.rows('record_revisions'), hasLength(writes));
+      // The store has reopened, without the fault.
+      expect(
+        await a.engine.useMine(wo, id, shown),
+        SyncRecordActionOutcome.done,
+      );
+      expect(await setLoads(a.store, id), ['60', '81', '82', '63', '64', '65']);
+    });
+
+    test('A9 with a server that stores whatever arrives last the phones '
+        'agree after Use mine', () async {
+      final (a, b, id) = await workout(policy: SyncPolicy.lastArrival);
+      await relift(a.store, id, 1, '81');
+      await relift(b.store, id, 1, '91');
+      await b.synced();
+      a.api.reject[id] = {'reason': 'not_allowed'};
+      await a.synced();
+      a.api.reject.clear();
+      await a.engine.useServerVersion(wo, id);
+      expect(await listed(a, wo, id), ['workoutSet $id-set-1: 91 / 81']);
+      expect(await a.useMine(wo, id), SyncRecordActionOutcome.done);
+      await a.synced();
+      await b.synced();
+      expect(await setLoads(b.store, id), ['60', '81', '62', '63', '64', '65']);
+      expect(await listed(b, wo, id), isEmpty);
+      await agree(a, b);
+    });
+
+    test('D3 a record deleted on both phones lists nothing', () async {
+      final (a, b, id) = await workout();
+      await relift(a.store, id, 1, '81');
+      for (final p in [a, b]) {
+        if (p == b) await relift(b.store, id, 1, '91');
+        await SessionRepository.local(p.store).deleteSession(
+          id,
+          observedRevision: (await p.row('sessions', id))!['revision'] as int,
+        );
+        await later();
+      }
+      await b.synced();
+      await a.synced();
+      expect((await a.row('sessions', id))!['deleted'], 1);
+      expect(await listed(a, wo, id), isEmpty);
+    });
   });
 }

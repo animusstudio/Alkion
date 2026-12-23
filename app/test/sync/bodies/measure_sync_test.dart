@@ -351,7 +351,7 @@ void main() {
       );
     });
 
-    test('E-A18 Restore my version writes this phone\'s setting back as a '
+    test('E-A18 A4 Use mine writes this phone\'s setting back as a '
         'new local edit', () async {
       final server = await serve();
       final a = await phone(server);
@@ -370,10 +370,7 @@ void main() {
 
       await later();
       expect(
-        await a.engine.restoreMyVersion(
-          SyncCollection.settings,
-          'rest_compound_seconds',
-        ),
+        await a.useMine(SyncCollection.settings, 'rest_compound_seconds'),
         SyncRecordActionOutcome.done,
       );
       expect(await stored(a.store, 'rest_compound_seconds'), 100);
@@ -483,65 +480,59 @@ void main() {
     });
   });
 
-  group('Restore my version', () {
-    test('E-A18 a weigh-in and a goal come back as a new local edit', () async {
-      final server = await serve();
-      final a = await phone(server);
-      final b = await phone(server);
-      final day = await weigh(a.store, '2026-09-01', '80');
-      final target = await goal(a.store, 'chest', 10);
-      await a.synced();
-      await b.synced();
-      await later();
-      await reweigh(a.store, day, '81');
-      await editGoal(a.store, target, 12);
-      await later();
-      await reweigh(b.store, await weighIdOn(b, '2026-09-01'), '90');
-      await editGoal(b.store, await goalIdOf(b, 'chest'), 14);
-      await b.synced();
-      final lost = await a.synced();
-      expect([lost.superseded, lost.downloaded], [2, 2]);
-      expect((await weighRow(a.store, day))['weight_kg'], '90');
-      expect((await goalRow(a.store, target))['target_sets'], 14);
+  group('Use mine', () {
+    test(
+      'E-A18 A4 a weigh-in and a goal come back as a new local edit',
+      () async {
+        final server = await serve();
+        final a = await phone(server);
+        final b = await phone(server);
+        final day = await weigh(a.store, '2026-09-01', '80');
+        final target = await goal(a.store, 'chest', 10);
+        await a.synced();
+        await b.synced();
+        await later();
+        await reweigh(a.store, day, '81');
+        await editGoal(a.store, target, 12);
+        await later();
+        await reweigh(b.store, await weighIdOn(b, '2026-09-01'), '90');
+        await editGoal(b.store, await goalIdOf(b, 'chest'), 14);
+        await b.synced();
+        final lost = await a.synced();
+        expect([lost.superseded, lost.downloaded], [2, 2]);
+        expect((await weighRow(a.store, day))['weight_kg'], '90');
+        expect((await goalRow(a.store, target))['target_sets'], 14);
 
-      await later();
-      expect(
-        await a.engine.restoreMyVersion(
-          SyncCollection.bodyweight,
-          '2026-09-01',
-        ),
-        SyncRecordActionOutcome.done,
-      );
-      expect(
-        await a.engine.restoreMyVersion(
-          SyncCollection.goals,
-          derivedAbd('chest'),
-        ),
-        SyncRecordActionOutcome.done,
-      );
-      expect((await weighRow(a.store, day))['weight_kg'], '81');
-      expect((await goalRow(a.store, target))['target_sets'], 12);
-      // Through the action path: a journal row for each restore.
-      expect(
-        (await a.rows('operations')).map((r) => r['action']),
-        containsAll(['bodyweightEdit', 'targetSet']),
-      );
-      expect((await a.synced()).sent, 2);
-      await b.synced();
-      expect(
-        (await weighRows(b.store, '2026-09-01')).single['weight_kg'],
-        '81',
-      );
-      expect((await goalRows(b.store, 'chest')).single['target_sets'], 12);
-      expect(
-        await a.engine.restoreMyVersion(
-          SyncCollection.bodyweight,
-          '2026-09-01',
-        ),
-        SyncRecordActionOutcome.nothingToRestore,
-      );
-      await agree(a, b);
-    });
+        await later();
+        expect(
+          await a.useMine(SyncCollection.bodyweight, '2026-09-01'),
+          SyncRecordActionOutcome.done,
+        );
+        expect(
+          await a.useMine(SyncCollection.goals, derivedAbd('chest')),
+          SyncRecordActionOutcome.done,
+        );
+        expect((await weighRow(a.store, day))['weight_kg'], '81');
+        expect((await goalRow(a.store, target))['target_sets'], 12);
+        // Through the action path: a journal row for each restore.
+        expect(
+          (await a.rows('operations')).map((r) => r['action']),
+          containsAll(['bodyweightEdit', 'targetSet']),
+        );
+        expect((await a.synced()).sent, 2);
+        await b.synced();
+        expect(
+          (await weighRows(b.store, '2026-09-01')).single['weight_kg'],
+          '81',
+        );
+        expect((await goalRows(b.store, 'chest')).single['target_sets'], 12);
+        expect(
+          await a.useMine(SyncCollection.bodyweight, '2026-09-01'),
+          SyncRecordActionOutcome.nothingToUse,
+        );
+        await agree(a, b);
+      },
+    );
   });
 }
 

@@ -602,16 +602,18 @@ final class ExerciseBodyFormat
   }
 
   @override
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) =>
-      restoreOwnRows(
-        store,
-        LocalRef(store.profileId, RecordKind.exercise, localId),
-        (
-          edit: LocalActionKind.definitionEdit,
-          restore: LocalActionKind.definitionRestore,
-        ),
-        rows,
-      );
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  ) => returnRecordRows(
+    store,
+    LocalRef(store.profileId, RecordKind.exercise, localId),
+    (
+      edit: LocalActionKind.definitionEdit,
+      restore: LocalActionKind.definitionRestore,
+    ),
+    rows,
+  );
 }
 
 typedef _Row = ({

@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'body_format.dart';
 import 'canonical_json.dart';
+import 'clashes.dart';
 import 'sync_api.dart';
 import 'sync_storage.dart';
 
@@ -242,9 +243,17 @@ enum SyncRecordActionOutcome {
   /// is kept aside.
   refused,
 
-  /// Restore my version: no revision of this phone to go back to, or the
-  /// record changed meanwhile.
-  nothingToRestore,
+  /// Use mine or Keep: the record's current version replaced no value of
+  /// the user's.
+  nothingToUse,
+
+  /// Use mine or Keep: the record, or what it lost, is no longer what was
+  /// shown. Nothing changed.
+  changedSinceShown,
+
+  /// Use mine: another live record holds the day of the weigh-in or the
+  /// muscle of the goal. Nothing changed.
+  placeTaken,
 
   /// The server could not be reached or refused; nothing changed.
   failed,
@@ -1482,7 +1491,10 @@ final class SyncEngine<D> {
           serverDeleted: record.deleted,
           settled: change.localRevisions,
           settledAt: at,
-          matched: change.localRevisions,
+          matched: heldWith(
+            state.matched,
+            await _ownAmong(sync, local, change.localRevisions),
+          ),
           rejection: null,
           missingSince: null,
         );
@@ -1529,12 +1541,17 @@ final class SyncEngine<D> {
           );
           if (outcome is SyncApplied) {
             final now = SyncLocalRecord(format.localKind, outcome.localId);
+            final standing = await sync.revisionsOf(now);
             state = state.copyWith(
               local: now,
               serverVersion: record.version,
               serverDeleted: record.deleted,
-              settled: await sync.revisionsOf(now),
+              settled: standing,
               settledAt: at,
+              matched: heldWith(
+                state.matched,
+                await _ownAmong(sync, now, standing),
+              ),
               rejection: null,
               missingSince: null,
             );
@@ -1611,6 +1628,41 @@ final class SyncEngine<D> {
       await _maybeFreeze(run, step, sync, records, local);
     }
   }
+
+  /// Those of [revisions], revisions of [local], that are the user's own:
+  /// what the server is known to hold, or to have left standing, when the
+  /// record settles ([SyncRecordState.matched]).
+  static Future<List<LocalRevision>> _ownAmong(
+    SyncStorageReader sync,
+    SyncLocalRecord? local,
+    List<LocalRevision> revisions,
+  ) async {
+    if (local == null) return const [];
+    final newest = {
+      for (final own in await sync.ownRevisionsOf(local))
+        (own.kind, own.id): own.revision,
+    };
+    final own = <LocalRevision>[];
+    for (final revision in revisions) {
+      final latest = newest[(revision.kind, revision.id)];
+      // Past the user's newest it is a server's; before it (edited since
+      // the change was frozen) the history says whose it is.
+      if (latest == null || latest < revision.revision) continue;
+      if (latest == revision.revision || await _isOwn(sync, revision)) {
+        own.add(revision);
+      }
+    }
+    return own;
+  }
+
+  static Future<bool> _isOwn(
+    SyncStorageReader sync,
+    LocalRevision revision,
+  ) async => revision.kind == 'setting'
+      ? (await sync.settingHistory(
+          revision.id,
+        )).any((h) => h.position == revision.revision && h.origin != 'server')
+      : await sync.originOf(revision) == null;
 
   /// Whether the server held the base of [change] deleted: the two are one
   /// fact and are written back together. A change frozen without the flag
@@ -1794,7 +1846,12 @@ final class SyncEngine<D> {
                   serverDeleted: record.deleted,
                   settled: current,
                   settledAt: _now(),
-                  matched: current,
+                  // Whatever the phone's own history of it holds is settled:
+                  // both sides agree, so nothing of it is lost here.
+                  matched: heldWith(
+                    state?.matched,
+                    await sync.ownRevisionsOf(local),
+                  ),
                   rejection: null,
                   missingSince: null,
                 ),
@@ -1849,6 +1906,7 @@ final class SyncEngine<D> {
       return;
     }
     final now = SyncLocalRecord(format.localKind, outcome.localId);
+    final standing = await sync.revisionsOf(now);
     await sync.putRecord(
       account,
       (state ?? SyncRecordState(collection: collection, wireId: wireId))
@@ -1856,8 +1914,12 @@ final class SyncEngine<D> {
             local: now,
             serverVersion: record.version,
             serverDeleted: record.deleted,
-            settled: await sync.revisionsOf(now),
+            settled: standing,
             settledAt: _now(),
+            matched: heldWith(
+              state?.matched,
+              await _ownAmong(sync, now, standing),
+            ),
             rejection: null,
             missingSince: null,
           ),
@@ -2324,7 +2386,7 @@ final class SyncEngine<D> {
   }
 
   /// After a `duplicate` answer the phone's copy is hidden in favour of the
-  /// record the server named and stays restorable (protocol 8.4), but only
+  /// record the server named and keeps its history (protocol 8.4), but only
   /// once that record is on the phone and live: hidden earlier, the user
   /// would see neither while the other record waits aside. A copy edited
   /// since the answer, or in use, is left alone.
@@ -2474,7 +2536,7 @@ final class SyncEngine<D> {
   /// Use the server's version: replaces the local record with the server's
   /// current one (fetched now; the copy kept aside when the server cannot
   /// be reached), clears its rejection and keeps the replaced revision in
-  /// the history, where [restoreMyVersion] finds it. When the server no
+  /// the history, where [clashes] finds it. When the server no
   /// longer holds the record, or refuses to say, nothing is applied: an
   /// earlier copy is not the server's version now. It runs like a cycle:
   /// none starts while it runs, and it does nothing while one runs.
@@ -2565,14 +2627,19 @@ final class SyncEngine<D> {
           return;
         }
         final now = SyncLocalRecord(format.localKind, outcome.localId);
+        final standing = await sync.revisionsOf(now);
         await sync.putRecord(
           account,
           state.copyWith(
             local: now,
             serverVersion: record.version,
             serverDeleted: record.deleted,
-            settled: await sync.revisionsOf(now),
+            settled: standing,
             settledAt: _now(),
+            matched: heldWith(
+              state.matched,
+              await _ownAmong(sync, now, standing),
+            ),
             rejection: null,
             missingSince: null,
           ),
@@ -2600,46 +2667,126 @@ final class SyncEngine<D> {
     return SyncRecordActionOutcome.failed;
   }
 
-  /// Restore my version: brings back the state the record had at this
-  /// phone's own last revisions, as a new local edit. The next cycle sends
-  /// it as a new change (as `restore` when the server holds the record
-  /// deleted), and the server decides again. A record in use (open in an
-  /// editor, part of a workout in progress) is left alone: writing under
-  /// it would make its own save fail.
-  Future<SyncRecordActionOutcome> restoreMyVersion(
+  /// What the server's current versions replaced of the user's values
+  /// ([recordClashes]), for every record that lost some. Local only.
+  Future<List<SyncRecordClashes>> clashes() => storage.read((sync) async {
+    final epoch = (await sync.account(account))?.epoch;
+    return [
+      for (final state in await sync.records(account))
+        if (_byCollection.containsKey(state.collection))
+          ?await recordClashes(sync, account, epoch, state),
+    ];
+  });
+
+  /// Use mine: writes the user's values in [shown], what the user was shown
+  /// of this record ([clashes]), back as one new local edit. The next cycle
+  /// sends it as a new change (as `restore` when the server holds the
+  /// record deleted), and the server decides again. Every other row stays
+  /// as it is. Null for [shown] means the user was shown nothing.
+  Future<SyncRecordActionOutcome> useMine(
     SyncCollection collection,
     String wireId,
-  ) async {
-    final format = _byCollection[collection];
-    if (format == null) return SyncRecordActionOutcome.unknownRecord;
-    final plan = await storage.read((sync) async {
-      final state = await sync.record(account, collection, wireId);
-      final local = state?.local;
-      if (local == null) return null;
-      final rows = <SyncOwnRevision>[];
-      for (final row in await sync.revisionsOf(local)) {
-        // A setting's history names its own origins; its format reads it.
-        final own = row.kind == 'setting'
-            ? null
-            : await sync.latestOwnRevision(row.kind, row.id);
-        rows.add(SyncOwnRevision(row, own));
-      }
-      return (local: local, rows: rows);
-    });
-    if (plan == null) return SyncRecordActionOutcome.unknownRecord;
-    if (_isBusy(plan.local)) return SyncRecordActionOutcome.pendingChange;
-    final replaced = plan.rows.any(
-      (row) => row.row.kind == 'setting' || row.own != row.row.revision,
+    SyncRecordClashes? shown,
+  ) => _answerClashes(collection, wireId, shown, (format, clashes) async {
+    final current = await storage.read(
+      (sync) => sync.revisionsOf(clashes.local),
     );
-    if (!replaced) return SyncRecordActionOutcome.nothingToRestore;
+    final outcome = await format.returnRows(clashes.local.id, [
+      for (final row in current) SyncRowReturn(row, clashes.returns[row]),
+    ]);
+    return switch (outcome) {
+      SyncReturnOutcome.done => SyncRecordActionOutcome.done,
+      SyncReturnOutcome.changed => SyncRecordActionOutcome.changedSinceShown,
+      SyncReturnOutcome.placeTaken => SyncRecordActionOutcome.placeTaken,
+    };
+  });
+
+  /// Keep what's there now: the replaced values in [shown] need no mark any
+  /// more ([SyncRecordState.matched]). Nothing of the record is written and
+  /// nothing is sent.
+  Future<SyncRecordActionOutcome> keepCurrent(
+    SyncCollection collection,
+    String wireId,
+    SyncRecordClashes? shown,
+  ) => _answerClashes(
+    collection,
+    wireId,
+    shown,
+    (format, clashes) => storage.transaction((sync, _) async {
+      final state = await sync.record(account, collection, wireId);
+      final now = state == null
+          ? null
+          : await recordClashes(
+              sync,
+              account,
+              (await sync.account(account))?.epoch,
+              state,
+            );
+      if (now == null || !now.sameAs(clashes)) {
+        return SyncRecordActionOutcome.changedSinceShown;
+      }
+      await sync.putRecord(
+        account,
+        state!.copyWith(
+          matched: heldWith(state.matched, [
+            for (final clash in now.rows)
+              LocalRevision(clash.row.kind, clash.row.id, clash.yours.revision),
+          ]),
+        ),
+      );
+      return SyncRecordActionOutcome.done;
+    }),
+  );
+
+  /// Runs one answer to a record's clashes. It holds the cycle fence like
+  /// [useServerVersion], so the version, the revisions held and the open
+  /// changes stand still; it works the clashes out again and refuses when
+  /// they are not the ones [shown]. A record in use (open in an editor,
+  /// part of a workout in progress) is left alone: writing under it would
+  /// make its own save fail.
+  Future<SyncRecordActionOutcome> _answerClashes(
+    SyncCollection collection,
+    String wireId,
+    SyncRecordClashes? shown,
+    Future<SyncRecordActionOutcome> Function(
+      SyncBodyFormat<D> format,
+      SyncRecordClashes clashes,
+    )
+    answer,
+  ) async {
+    if (_running) return SyncRecordActionOutcome.pendingChange;
+    // Taken before the first await, so no cycle can start in between.
+    _running = true;
     try {
-      return await format.restoreOwn(plan.local.id, plan.rows)
-          ? SyncRecordActionOutcome.done
-          : SyncRecordActionOutcome.nothingToRestore;
+      final format = _byCollection[collection];
+      final (state, now) = await storage.read((sync) async {
+        final state = await sync.record(account, collection, wireId);
+        final epoch = (await sync.account(account))?.epoch;
+        return (
+          state,
+          state == null
+              ? null
+              : await recordClashes(sync, account, epoch, state),
+        );
+      });
+      final local = state?.local;
+      if (format == null || local == null) {
+        return SyncRecordActionOutcome.unknownRecord;
+      }
+      if (_isBusy(local)) return SyncRecordActionOutcome.pendingChange;
+      if (now == null && shown == null) {
+        return SyncRecordActionOutcome.nothingToUse;
+      }
+      if (now == null || shown == null || !now.sameAs(shown)) {
+        return SyncRecordActionOutcome.changedSinceShown;
+      }
+      return await answer(format, now);
     } catch (_) {
-      // Nothing is half written: the format writes through one local
-      // action.
+      // Nothing is half written: a return is one local action, Keep one
+      // transaction.
       return SyncRecordActionOutcome.failed;
+    } finally {
+      _running = false;
     }
   }
 

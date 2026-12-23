@@ -518,21 +518,27 @@ void main() {
     );
     // Store reads go first: the store serializes every transaction, so one
     // inside the storage's read would wait for it forever.
-    final workoutRevision = (await store.get(
-      "SELECT revision FROM sessions WHERE id='catalog-w2'",
-    ))['revision'];
+    final workoutRevision =
+        (await store.get(
+              "SELECT revision FROM sessions WHERE id='catalog-w2'",
+            ))['revision']
+            as int;
     final setCount = (await store.getAll(
       "SELECT 1 FROM sets WHERE session_id='catalog-w2'",
     )).length;
     await storage.read((sync) async {
       expect(await sync.originOf(appliedRevision), isNotNull);
       expect(
-        await sync.latestOwnRevision('bodyweight', appliedRevision.id),
-        isNull,
+        await sync.ownRevisionsOf(
+          SyncLocalRecord(SyncLocalKind.bodyweight, appliedRevision.id),
+        ),
+        isEmpty,
       );
       expect(
-        await sync.latestOwnRevision('workout', 'catalog-w2'),
-        workoutRevision,
+        await sync.ownRevisionsOf(
+          const SyncLocalRecord(SyncLocalKind.workout, 'catalog-w2'),
+        ),
+        contains(LocalRevision('workout', 'catalog-w2', workoutRevision)),
       );
       final revisions = await sync.revisionsOf(
         const SyncLocalRecord(SyncLocalKind.workout, 'catalog-w2'),
@@ -771,7 +777,7 @@ void main() {
         [_account, SyncCollection.goals, 'g-1', 'v7', edited, 'e-1'],
       );
       expect(await sync.everyRecord(), [target]);
-      expect(await sync.latestOwnRevision('muscleTarget', 't-1'), isNull);
+      expect(await sync.ownRevisionsOf(target), isEmpty);
       // What a server record wrote is not this phone's change.
       expect(
         (await sync.changedSince(_account, RevisionPosition.start)).records,
@@ -889,7 +895,9 @@ void main() {
       },
     );
     await storage.read((sync) async {
-      expect(await sync.latestOwnRevision('muscleTarget', 't-1'), 2);
+      expect(await sync.ownRevisionsOf(target), const [
+        LocalRevision('muscleTarget', 't-1', 2),
+      ]);
       // Edited by the user: no longer the server's copy.
       expect(await sync.serverCopyOf(target), isNull);
       expect(
