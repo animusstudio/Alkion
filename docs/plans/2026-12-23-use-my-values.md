@@ -1,7 +1,7 @@
 # Use my values after a sync clash
 
 Date: 2026-12-23. Lane: **Full** (sync, preservation of training data), as one document. Status:
-**Approved** by the owner on 2026-12-23 (the behavior below; the design review checks the rules).
+**Done**, approved by the owner on 2026-12-23 (the behavior below; the design review checks the rules).
 Parent: [development](../alkion/development.md).
 Related: [sync engine](2026-12-21-sync-engine.md) (E6, E-A18, E-A19, E-A21; this plan replaces
 its Restore my version), [sync protocol](../alkion/sync-protocol.md).
@@ -136,4 +136,4 @@ listed once. A row is compared whole: when one phone adds a set above others and
 corrects one of the moved sets, that set is listed with both values although only its place was
 changed here. After such a merge two sets can hold the same number, as before.
 
-Next: publishing needs the owner's word.
+Published 2026-12-23.
