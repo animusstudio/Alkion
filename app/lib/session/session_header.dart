@@ -508,6 +508,8 @@ class SessionHeader extends StatelessWidget {
                           builder: (context, label, _) => FitLabel(
                             label,
                             maxLines: large ? 4 : 2,
+                            // A long name leaves room for the values.
+                            breakHyphens: true,
                             style: WorkoutType.body(
                               size: 12,
                               color: tokens.dim,

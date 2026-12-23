@@ -150,13 +150,20 @@ class LiveEntrances<T> {
   final _toEnter = <T>{};
   bool _built = false;
 
-  /// Records the items of one build, in order.
-  void build(Iterable<T> items, {bool entering = true}) {
+  /// Records the items of one build, in order. An item seen first in a later
+  /// build is to enter, or with [isNew] one it is true for.
+  void build(
+    Iterable<T> items, {
+    bool entering = true,
+    bool Function(T)? isNew,
+  }) {
     final current = items.toSet();
     _seen.retainAll(current);
     _toEnter.retainAll(current);
     for (final item in current) {
-      if (_seen.add(item) && _built && entering) _toEnter.add(item);
+      if (_seen.add(item) && entering && (isNew?.call(item) ?? _built)) {
+        _toEnter.add(item);
+      }
     }
     _built = true;
   }
@@ -539,21 +546,30 @@ class _ExerciseHeaderState extends State<ExerciseHeader> {
                         ),
                       ),
               );
+              final nameKey = ValueKey('block-title-${ex.id}');
+              final nameStyle = WorkoutType.body(
+                size: 16,
+                weight: FontWeight.w500,
+                color: tokens.text,
+              );
               final contextText = typed ? selection!.contextLabel : subLabel;
               final labels = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  FitLabel(
-                    key: ValueKey('block-title-${ex.id}'),
-                    exercise.name,
-                    maxLines: stacked ? 5 : 2,
-                    minScale: expanded == null ? supersetNameScale : .8,
-                    style: WorkoutType.body(
-                      size: 16,
-                      weight: FontWeight.w500,
-                      color: tokens.text,
+                  if (expanded == null)
+                    WholeName(
+                      key: nameKey,
+                      exercise.name,
+                      maxLines: 5,
+                      style: nameStyle,
+                    )
+                  else
+                    FitLabel(
+                      key: nameKey,
+                      exercise.name,
+                      maxLines: stacked ? 5 : 2,
+                      style: nameStyle,
                     ),
-                  ),
                   const SizedBox(height: 4),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,

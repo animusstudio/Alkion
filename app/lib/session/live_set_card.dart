@@ -12,7 +12,7 @@ import '../widgets/rir_picker.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/tag.dart';
 import 'active_session_controller.dart';
-import 'set_line.dart' show partSpoken, supersetNameScale;
+import 'set_line.dart' show WholeName, partSpoken;
 
 /// The open set of the workout is flat (plan 2026-12-18 D10): no box, no
 /// fill and no outline. It is an inset section of its exercise: a title row
@@ -123,6 +123,11 @@ class LiveSetTitle extends StatelessWidget {
             ...partSpoken(l, set, workIndex, drop: drop),
             done ? l.sessionSetStateDone : l.sessionSetStateNotDone,
           ].join(', ');
+    final style = WorkoutType.body(
+      size: 14,
+      weight: FontWeight.w500,
+      color: tokens.text,
+    );
     final range = repRange;
     final rangeText = range == null || range.low >= range.high
         ? null
@@ -146,16 +151,9 @@ class LiveSetTitle extends StatelessWidget {
                       child: Semantics(
                         label: spoken,
                         excludeSemantics: spoken != null,
-                        child: FitLabel(
-                          label,
-                          maxLines: name == null ? 2 : 4,
-                          minScale: name == null ? .8 : supersetNameScale,
-                          style: WorkoutType.body(
-                            size: 14,
-                            weight: FontWeight.w500,
-                            color: tokens.text,
-                          ),
-                        ),
+                        child: name == null
+                            ? FitLabel(label, maxLines: 2, style: style)
+                            : WholeName(label, style: style),
                       ),
                     ),
                     if (rangeText != null) ...[

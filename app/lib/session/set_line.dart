@@ -360,10 +360,8 @@ class SupersetSetLine extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                FitLabel(
+                                WholeName(
                                   name,
-                                  maxLines: stacked ? 4 : 2,
-                                  minScale: supersetNameScale,
                                   style: WorkoutType.body(
                                     size: 14,
                                     color: done ? tokens.text : tokens.dim,
@@ -410,9 +408,29 @@ class SupersetSetLine extends StatelessWidget {
   }
 }
 
-/// How small a superset may draw an exercise's name before it is cut: one long
-/// word shares its line with the artwork and the state.
-const double supersetNameScale = .55;
+/// An exercise's name shown whole, on as many lines as it needs. At a large
+/// text size it shrinks for a word longer than its line, or past [maxLines].
+class WholeName extends StatelessWidget {
+  const WholeName(
+    this.name, {
+    super.key,
+    required this.style,
+    this.maxLines = 4,
+  });
+
+  final String name;
+  final TextStyle style;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) => FitLabel(
+    name,
+    style: style,
+    maxLines: maxLines,
+    minScale: .55,
+    breakHyphens: true,
+  );
+}
 
 /// The width of what leads a superset's rows and every drop's row.
 const double partLeadWidth = 26;
