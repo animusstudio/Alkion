@@ -1980,7 +1980,7 @@
   "syncMarkMissing": "Not on the server",
   "syncMarkKeptAside": "Server copy waiting",
   "syncMarkWaiting": "Waiting to send",
-  "syncMarkUpdated": "Updated from the server",
+  "syncMarkChangedElsewhere": "Changed on your other phone",
   "syncNoteRejected": "The server did not accept your last change. It stays on this phone as you left it and is not sent again until you edit it.",
   "syncNoteRejectedDuplicate": "The server already has the same thing under another entry. Your copy stays on this phone.",
   "syncNoteRejectedMissing": "The server did not accept your last change because it uses something the server does not have. It stays on this phone and is not sent again until you edit it.",
@@ -1994,7 +1994,6 @@
   "syncNoteKeptUnreadable": "The server sent a copy this app cannot read. Your copy stays as it is.",
   "syncNoteHeldBack": "Your change waits until the server accepts something it uses.",
   "syncNoteWaitingLong": "Your change has waited more than a day to be sent. It is sent when the server can be reached.",
-  "syncNoteUpdated": "This was changed here and elsewhere. The server's version is shown. Yours is kept and can be brought back.",
   "syncNoteServerSays": "The server says: {text}",
   "@syncNoteServerSays": {
     "placeholders": {
@@ -2004,14 +2003,62 @@
     }
   },
   "syncUseServerVersion": "Use the server's version",
-  "syncRestoreMyVersion": "Restore my version",
+  "syncUseMine": "Use mine",
+  "syncKeepCurrent": "Keep what's there now",
+  "syncClashNow": "Now",
+  "syncClashYours": "Yours",
+  "syncClashRemoved": "Removed",
+  "syncClashNotSet": "Not set",
+  "syncClashSet": "{exercise}, set\u00a0{number}",
+  "@syncClashSet": {
+    "placeholders": {
+      "exercise": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "syncClashWarmupSet": "{exercise}, set\u00a0{number} (warm-up)",
+  "@syncClashWarmupSet": {
+    "placeholders": {
+      "exercise": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "syncClashOrder": "Order",
+  "syncClashOther": "Other details",
+  "syncClashWorkoutName": "Workout name",
+  "syncClashDate": "Date",
+  "syncClashFinished": "Finished",
+  "syncClashNotes": "Notes",
+  "syncClashDay": "Training day",
+  "syncClashWeekday": "Weekday",
+  "syncClashSetup": "Variation or equipment",
+  "syncClashWeighIn": "Weigh-in, {date}",
+  "@syncClashWeighIn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "syncSendEverythingAgain": "Send everything again",
   "syncSendEverythingAgainBody": "This phone compares everything with the server and sends what the server lacks or holds differently, including what it no longer has. Nothing on this phone is deleted. It can take a while.",
   "syncSendEverythingAgainConfirm": "Send everything",
   "syncActionBusy": "Sync is busy. Try again in a moment.",
   "syncActionNoServerRecord": "The server does not have this anymore.",
   "syncActionRefused": "The server's version cannot be shown yet. It is kept on this phone.",
-  "syncActionNothingToRestore": "There is no earlier version of yours to bring back.",
+  "syncActionNothingToUse": "There is nothing of yours left to bring back.",
+  "syncActionChangedSince": "This has changed since. Look again.",
+  "syncActionInUse": "This is in use right now. Try again in a moment.",
+  "syncActionWeighInTaken": "There is already another weigh-in for that day. Nothing changed.",
+  "syncActionGoalTaken": "There is already another goal for that muscle. Nothing changed.",
   "syncActionFailed": "That did not work. Nothing changed. Try again later.",
   "syncLastSyncedAt": "Last synced {time}",
   "@syncLastSyncedAt": {
@@ -2054,5 +2101,5 @@
   "syncMergeConfirm": "Add my data",
   "syncMergeDecline": "Not now",
   "syncUseServerVersionTitle": "Use the server's version?",
-  "syncUseServerVersionBody": "The server's version replaces yours on this phone. Until you edit it, Restore my version brings yours back."
+  "syncUseServerVersionBody": "The server's version replaces yours on this phone. Until this changes again, you can still choose Use mine."
 }

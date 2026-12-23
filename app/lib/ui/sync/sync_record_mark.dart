@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../catalog_ui/catalog_scope.dart';
 import '../../domain/local_action.dart';
 import '../../l10n/app_localizations.dart';
 import '../../sync/engine/sync_engine.dart';
@@ -9,11 +10,15 @@ import '../../theme/alkion_icon.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/press_feedback.dart';
 import '../../theme/typography.dart';
+import '../../units/unit_service.dart';
 import '../../widgets/fit_label.dart';
 import '../../widgets/w_action_sheet.dart';
 import '../../widgets/w_dialog.dart';
 import '../../widgets/w_toast.dart';
+import '../today_labels.dart';
 import 'sync_activity.dart';
+import 'sync_clash_lines.dart';
+import 'sync_clash_list.dart';
 
 /// The one mark a synced record carries where it is listed and opened
 /// (sync engine plan E-A31, E-A18): a small glyph and a few words, only
@@ -64,7 +69,7 @@ class SyncNotesMark extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
     final headline = notes.headline;
-    final quiet = headline.kind == SyncNoteKind.updatedFromServer;
+    final quiet = headline.kind == SyncNoteKind.changedElsewhere;
     final color = quiet ? tokens.dim : tokens.caution;
     return Padding(
       padding: padding,
@@ -107,11 +112,12 @@ String syncNoteLabel(AppLocalizations l, SyncNoteKind kind) => switch (kind) {
   SyncNoteKind.missing => l.syncMarkMissing,
   SyncNoteKind.keptAside => l.syncMarkKeptAside,
   SyncNoteKind.heldBack || SyncNoteKind.waitingLong => l.syncMarkWaiting,
-  SyncNoteKind.updatedFromServer => l.syncMarkUpdated,
+  SyncNoteKind.changedElsewhere => l.syncMarkChangedElsewhere,
 };
 
-/// One plain sentence per note.
-String syncNoteSentence(AppLocalizations l, SyncNote note) =>
+/// One plain sentence per note; none for a clash, whose list says it
+/// ([SyncClashList]).
+String? syncNoteSentence(AppLocalizations l, SyncNote note) =>
     switch (note.kind) {
       SyncNoteKind.rejected => switch (note.reason) {
         'duplicate' => l.syncNoteRejectedDuplicate,
@@ -130,13 +136,16 @@ String syncNoteSentence(AppLocalizations l, SyncNote note) =>
       },
       SyncNoteKind.heldBack => l.syncNoteHeldBack,
       SyncNoteKind.waitingLong => l.syncNoteWaitingLong,
-      SyncNoteKind.updatedFromServer => l.syncNoteUpdated,
+      SyncNoteKind.changedElsewhere => null,
     };
 
-enum _Action { useServer, useMine, sendAgain }
+enum _Action { useServer, useMine, keepCurrent, sendAgain }
 
 /// The one sheet for a record's notes: what happened in plain words, the
-/// server's own text when it sent one, and the actions that resolve it.
+/// server's own text when it sent one, and the actions that resolve it. For a
+/// clash it lists what differs ([SyncClashList]) over Use mine and Keep
+/// what's there now, which answer the whole list; the list is the
+/// confirmation.
 Future<void> showSyncRecordSheet(
   BuildContext context,
   SyncRecordNotes notes,
@@ -150,39 +159,71 @@ Future<void> showSyncRecordSheet(
   final canUseServer =
       rejected != null ||
       (kept != null && kept.reason == KeptAsideReason.localWork.name);
+  final clashed = notes.of(SyncNoteKind.changedElsewhere) != null;
+  final browse = CatalogScope.maybeOf(context)?.bundle.browse;
+  final lines = switch (notes.clashes) {
+    final clashes? when clashed => syncClashLines(
+      clashes,
+      l: l,
+      units: Provider.of<UnitService?>(context, listen: false) ?? UnitService(),
+      muscle: (key) => volumeGroupLabel(context, key, browse),
+    ),
+    _ => const <SyncClashLine>[],
+  };
+  final said = [
+    for (final note in notes.notes)
+      if (syncNoteSentence(l, note) case final sentence?) (note, sentence),
+  ];
   final choice = await showWActionSheet<_Action>(
     context,
+    pinActions: clashed,
+    tall: lines.length > 3,
     title: syncNoteLabel(l, notes.headline.kind),
-    content: Padding(
+    content: Column(
       key: const Key('sync-record-sheet'),
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final note in notes.notes) ...[
-            Text(
-              syncNoteSentence(l, note),
-              style: WorkoutType.body(size: 14, color: tokens.text),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (said.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (note, sentence) in said) ...[
+                  Text(
+                    sentence,
+                    style: WorkoutType.body(size: 14, color: tokens.text),
+                  ),
+                  if (note.serverText case final text?) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      l.syncNoteServerSays(text),
+                      key: const Key('sync-record-server-text'),
+                      style: WorkoutType.body(size: 13, color: tokens.dim),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                ],
+                // The title is about another note then.
+                if (clashed)
+                  Text(
+                    l.syncMarkChangedElsewhere,
+                    style: WorkoutType.body(size: 14, color: tokens.text),
+                  ),
+              ],
             ),
-            if (note.serverText case final text?) ...[
-              const SizedBox(height: 4),
-              Text(
-                l.syncNoteServerSays(text),
-                key: const Key('sync-record-server-text'),
-                style: WorkoutType.body(size: 13, color: tokens.dim),
-              ),
-            ],
-            const SizedBox(height: 10),
-          ],
-        ],
-      ),
+          ),
+        if (lines.isNotEmpty) SyncClashList(lines: lines),
+      ],
     ),
     actions: [
       if (canUseServer)
         WSheetAction(label: l.syncUseServerVersion, value: _Action.useServer),
-      if (notes.of(SyncNoteKind.updatedFromServer) != null)
-        WSheetAction(label: l.syncRestoreMyVersion, value: _Action.useMine),
+      if (clashed) ...[
+        WSheetAction(label: l.syncUseMine, value: _Action.useMine),
+        WSheetAction(label: l.syncKeepCurrent, value: _Action.keepCurrent),
+      ],
       if (notes.of(SyncNoteKind.missing) != null)
         WSheetAction(
           label: l.syncSendEverythingAgain,
@@ -205,29 +246,47 @@ Future<void> showSyncRecordSheet(
     );
     if (confirmed != true || !context.mounted) return;
   }
-  final outcome = choice == _Action.useServer
-      ? await activity.useServerVersion(notes)
-      : await activity.useMine(notes);
-  if (context.mounted) _outcome(context, outcome);
-}
-
-void _outcome(BuildContext context, SyncRecordActionOutcome outcome) {
-  final l = AppLocalizations.of(context);
-  final text = switch (outcome) {
-    SyncRecordActionOutcome.done => null,
-    SyncRecordActionOutcome.noServerRecord => l.syncActionNoServerRecord,
-    SyncRecordActionOutcome.refused => l.syncActionRefused,
-    SyncRecordActionOutcome.nothingToUse ||
-    SyncRecordActionOutcome.changedSinceShown => l.syncActionNothingToRestore,
-    SyncRecordActionOutcome.placeTaken ||
-    SyncRecordActionOutcome.unknownRecord ||
-    SyncRecordActionOutcome.failed => l.syncActionFailed,
-    // A change without an answer, a cycle running, or the record open in
-    // an editor or a workout: it can be done a little later.
-    _ => l.syncActionBusy,
+  final outcome = switch (choice) {
+    _Action.useServer => await activity.useServerVersion(notes),
+    _Action.keepCurrent => await activity.keepCurrent(notes),
+    _ => await activity.useMine(notes),
   };
+  if (!context.mounted) return;
+  final text = syncOutcomeText(
+    l,
+    outcome,
+    notes.local.kind,
+    clash: choice != _Action.useServer,
+  );
   if (text != null) showWToast(context, text, error: true);
 }
+
+/// Why an action on a record of [kind] changed nothing, in plain words; null
+/// when it was done. [clash] is an answer to the list of a clash, whose
+/// words leave sync and the server out.
+String? syncOutcomeText(
+  AppLocalizations l,
+  SyncRecordActionOutcome outcome,
+  SyncLocalKind kind, {
+  required bool clash,
+}) => switch (outcome) {
+  SyncRecordActionOutcome.done => null,
+  SyncRecordActionOutcome.noServerRecord => l.syncActionNoServerRecord,
+  SyncRecordActionOutcome.refused => l.syncActionRefused,
+  SyncRecordActionOutcome.nothingToUse => l.syncActionNothingToUse,
+  SyncRecordActionOutcome.changedSinceShown => l.syncActionChangedSince,
+  SyncRecordActionOutcome.placeTaken => switch (kind) {
+    SyncLocalKind.bodyweight => l.syncActionWeighInTaken,
+    SyncLocalKind.muscleTarget => l.syncActionGoalTaken,
+    _ => l.syncActionFailed,
+  },
+  SyncRecordActionOutcome.unknownRecord ||
+  SyncRecordActionOutcome.failed => l.syncActionFailed,
+  // A change without an answer, a cycle running, or the record open in an
+  // editor or a workout: it can be done a little later.
+  SyncRecordActionOutcome.pendingChange =>
+    clash ? l.syncActionInUse : l.syncActionBusy,
+};
 
 /// Send everything again, after a confirmation that says what it does.
 Future<void> confirmSendEverythingAgain(

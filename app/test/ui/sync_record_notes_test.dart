@@ -73,7 +73,7 @@ void main() {
   }
 
   test('E-A18 only a record the server changed after a conflict is noted '
-      'Updated from the server, until Use mine', () async {
+      'Changed on your other phone, until Use mine', () async {
     final (a, b, chest) = await pair();
     final theirs = (await b.targetOf('chest'))!['id'] as String;
     await a.editTarget(chest, {'target_sets': 12});
@@ -84,7 +84,7 @@ void main() {
 
     final lost = await a.synced();
     expect(lost.superseded, 1);
-    expect(await described(a), ['updatedFromServer $chest null null']);
+    expect(await described(a), ['changedElsewhere $chest null null']);
 
     expect(
       await a.useMine(SyncCollection.exercises, wire('chest')),
@@ -105,7 +105,7 @@ void main() {
   });
 
   test('E-A7 E-A18 after a rejection, Use the server\'s version shows '
-      'Updated from the server, and Use mine brings the phone\'s '
+      'Changed on your other phone, and Use mine brings the phone\'s '
       'version back', () async {
     final (a, b, chest) = await pair();
     await b.editTarget((await b.targetOf('chest'))!['id'] as String, {
@@ -122,7 +122,7 @@ void main() {
       SyncRecordActionOutcome.done,
     );
     expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
-    expect(await described(a), ['updatedFromServer $chest null null']);
+    expect(await described(a), ['changedElsewhere $chest null null']);
 
     expect(
       await a.useMine(SyncCollection.exercises, wire('chest')),
@@ -133,7 +133,7 @@ void main() {
   });
 
   test('E-A18 after a copy kept aside, Use the server\'s version over an '
-      'unsent edit shows Updated from the server until Use mine', () async {
+      'unsent edit shows Changed on your other phone until Use mine', () async {
     final (a, b, chest) = await pair();
     await b.editTarget((await b.targetOf('chest'))!['id'] as String, {
       'target_sets': 14,
@@ -149,7 +149,7 @@ void main() {
       SyncRecordActionOutcome.done,
     );
     expect((await a.row('muscle_targets', chest))!['target_sets'], 14);
-    expect(await described(a), ['updatedFromServer $chest null null']);
+    expect(await described(a), ['changedElsewhere $chest null null']);
 
     expect(
       await a.useMine(SyncCollection.exercises, wire('chest')),
@@ -235,7 +235,7 @@ void main() {
       [true, 1],
     );
     expect((await a.row('muscle_targets', chest))!['target_sets'], 14);
-    expect(await described(a), ['updatedFromServer $chest null null']);
+    expect(await described(a), ['changedElsewhere $chest null null']);
     expect(
       await a.useMine(SyncCollection.exercises, wire('chest')),
       SyncRecordActionOutcome.done,
@@ -264,7 +264,7 @@ void main() {
     expect([result.firstConnection, result.downloaded], [true, 1]);
     expect(a.api.pushes.last.single['kind'], 'delete');
     expect((await a.row('muscle_targets', chest))!['deleted'], 0);
-    expect(await described(a), ['updatedFromServer $chest null null']);
+    expect(await described(a), ['changedElsewhere $chest null null']);
   });
 
   test('E-A18 the note goes once another server version replaced the one '
@@ -277,7 +277,7 @@ void main() {
     await b.editTarget(theirs, {'target_sets': 14});
     await b.synced();
     expect((await a.synced()).superseded, 1);
-    expect(await described(a), ['updatedFromServer $chest null null']);
+    expect(await described(a), ['changedElsewhere $chest null null']);
 
     await later();
     await b.editTarget(theirs, {'target_sets': 15});
@@ -316,7 +316,7 @@ void main() {
       SyncRecordActionOutcome.done,
     );
     expect(await a.settingValue('mode'), 'system');
-    expect(await described(a), ['updatedFromServer mode null null']);
+    expect(await described(a), ['changedElsewhere mode null null']);
 
     // Another value from elsewhere: the user's own is further back now.
     a.api.reject.clear();
@@ -363,7 +363,7 @@ void main() {
 
     await clash(12, 14);
     final note = (await notes(a)).single;
-    expect(note.of(SyncNoteKind.updatedFromServer), isNotNull);
+    expect(note.of(SyncNoteKind.changedElsewhere), isNotNull);
     final row = note.clashes!.rows.single;
     expect(
       [
@@ -391,7 +391,7 @@ void main() {
     expect((await a.row('muscle_targets', chest))!['target_sets'], 14);
 
     await clash(16, 18);
-    expect(await described(a), ['updatedFromServer $chest null null']);
+    expect(await described(a), ['changedElsewhere $chest null null']);
   });
 
   test('E-A7 a rejection carries the server\'s own text', () async {

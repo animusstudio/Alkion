@@ -32,7 +32,7 @@ enum SyncNoteKind {
   /// The server's version replaced a value of the user's
   /// ([SyncRecordNotes.clashes] says which): Use mine brings it back, Keep
   /// ends the matter.
-  updatedFromServer,
+  changedElsewhere,
 }
 
 final class SyncNote {
@@ -58,7 +58,7 @@ final class SyncRecordNotes {
   final String wireId;
   final SyncLocalRecord local;
 
-  /// What [SyncNoteKind.updatedFromServer] is about; null without that note.
+  /// What [SyncNoteKind.changedElsewhere] is about; null without that note.
   final SyncRecordClashes? clashes;
 
   /// Most important first.
@@ -266,7 +266,7 @@ Future<List<SyncRecordNotes>> syncRecordNotes<D>(
     add(
       ref,
       record.local,
-      SyncNote(SyncNoteKind.updatedFromServer, since: record.since),
+      SyncNote(SyncNoteKind.changedElsewhere, since: record.since),
     );
   }
   return [
