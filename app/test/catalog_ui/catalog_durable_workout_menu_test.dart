@@ -287,11 +287,9 @@ void main() {
   setUpAll(preloadAppFonts);
 
   // Plan 2026-12-18 D5, A7, and supersets S11: one exercise menu of six rows
-  // with an icon each; Reorder is disabled with one exercise; Add again and Use in this
-  // day are gone; Add warm-up adds a warm-up to this exercise.
-  testWidgets('the exercise menu holds its six rows in order', (
-    tester,
-  ) async {
+  // with an icon each; Reorder is disabled with one exercise; Add again and
+  // Use in this day are gone; Add warm-up adds a warm-up to this exercise.
+  testWidgets('the exercise menu holds its six rows in order', (tester) async {
     final w = await _DurableWorkout.open(tester);
     final l = w.labels(tester);
     final before = await w.exerciseCount(tester);
