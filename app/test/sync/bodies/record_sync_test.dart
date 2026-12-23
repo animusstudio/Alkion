@@ -1082,6 +1082,45 @@ void main() {
       expect(await listed(a, wo, id), isEmpty);
     });
 
+    test('A3 nor when the same value was saved again before the answer '
+        'arrived', () async {
+      final (a, b, id) = await bothChanged();
+      a.api.after = (call) async {
+        if (call == 'push') {
+          throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+        }
+      };
+      expect((await a.sync()).outcome, SyncCycleOutcome.unreachable);
+      a.api.after = null;
+      final sent = (await a.row('sets', '$id-set-1'))!['revision'] as int;
+      await relift(a.store, id, 5, '85');
+      await refinish(a.store, id);
+      expect((await a.row('sets', '$id-set-1'))!['revision'], sent + 1);
+      await corrects(b, id);
+      await a.synced();
+      await a.synced();
+      expect((await setLoads(a.store, id))[1], '91');
+      expect(await listed(a, wo, id), isEmpty);
+    });
+
+    test('A3 a really different value saved before the answer arrived is '
+        'still listed', () async {
+      final (a, b, id) = await bothChanged();
+      a.api.after = (call) async {
+        if (call == 'push') {
+          throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+        }
+      };
+      expect((await a.sync()).outcome, SyncCycleOutcome.unreachable);
+      a.api.after = null;
+      await relift(a.store, id, 1, '83');
+      await refinish(a.store, id);
+      await corrects(b, id);
+      await a.synced();
+      await a.synced();
+      expect(await listed(a, wo, id), ['workoutSet $id-set-1: 91 / 83']);
+    });
+
     test('A3 nor when the workout was open in an editor as the answer '
         'arrived', () async {
       final (a, b, id) = await bothChanged();

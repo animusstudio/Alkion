@@ -1670,8 +1670,9 @@ final class SyncEngine<D> {
   }
 
   /// The user's own revisions that [record], a version the server held but
-  /// this phone does not adopt now, holds as they stand: those its format
-  /// would not write over. A row the server had replaced is not among them,
+  /// this phone does not adopt now, holds: those its format would not write
+  /// over, or only with what they say already (a value saved again since the
+  /// change was sent). A row the server had replaced is not among them,
   /// so its loss still shows once a version is adopted. Everything written
   /// to find out is taken back. Empty when the format cannot apply the
   /// record at all (a body it does not know, a record it names that is not
@@ -1692,6 +1693,7 @@ final class SyncEngine<D> {
     }
     try {
       return await sync.rehearse(() async {
+        final before = await sync.revisionsOf(local);
         final outcome = await _write(
           sync,
           records,
@@ -1701,9 +1703,27 @@ final class SyncEngine<D> {
           epoch,
           rehearsal: true,
         );
-        return outcome is SyncApplied && outcome.localId == local.id
-            ? _ownAmong(sync, local, await sync.revisionsOf(local))
-            : const <LocalRevision>[];
+        if (outcome is! SyncApplied || outcome.localId != local.id) {
+          return const <LocalRevision>[];
+        }
+        final after = {
+          for (final row in await sync.revisionsOf(local))
+            (row.kind, row.id): row,
+        };
+        final held = <LocalRevision>[];
+        for (final row in before) {
+          final now = after[(row.kind, row.id)];
+          if (now == null) continue;
+          if (now != row) {
+            final mine = await sync.contentOf(row);
+            final theirs = await sync.contentOf(now);
+            if (mine == null || theirs == null || !sameContent(theirs, mine)) {
+              continue;
+            }
+          }
+          held.add(row);
+        }
+        return _ownAmong(sync, local, held);
       });
     } catch (_) {
       // The step runs again without asking; the record itself is not at

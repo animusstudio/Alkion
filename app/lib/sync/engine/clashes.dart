@@ -129,7 +129,7 @@ final class SyncRecordClashes {
 
 /// Whether two contents of a row say the same thing: both removed, or live
 /// with no field that differs.
-bool _same(SyncRowContent a, SyncRowContent b) =>
+bool sameContent(SyncRowContent a, SyncRowContent b) =>
     a.deleted == b.deleted && (a.deleted || _changed(a, b).isEmpty);
 
 /// The fields that a return from [now] to [yours] would change, apart from
@@ -205,7 +205,7 @@ Future<SyncRecordClashes?> recordClashes(
     if (!row.overOwn || (mine != null && mine >= row.previous)) continue;
     final now = await sync.contentOf(row.row);
     final yours = await sync.contentOf(LocalRevision(kind, id, row.previous));
-    if (now == null || yours == null || _same(now, yours)) continue;
+    if (now == null || yours == null || sameContent(now, yours)) continue;
     // What the server last held of the row before. A setting written by a
     // server since is not that: its history does not say in which epoch.
     final served = row.served;
@@ -216,7 +216,7 @@ Future<SyncRecordClashes?> recordClashes(
         : served;
     if (before != null) {
       final base = await sync.contentOf(LocalRevision(kind, id, before));
-      if (base != null && _same(base, yours)) continue;
+      if (base != null && sameContent(base, yours)) continue;
     }
     rows.add(
       SyncClash(
