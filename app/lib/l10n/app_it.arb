@@ -1060,5 +1060,9 @@
   "supersetSplit": "Dividi il superset",
   "supersetTakeOut": "Togli questo esercizio",
   "dayEditorDrops": "Drop dopo l’ultima serie",
-  "slotDropCount": "{count, plural, =1{1 drop} other{{count} drop}}"
+  "slotDropCount": "{count, plural, =1{1 drop} other{{count} drop}}",
+  "dropsTextSpoken": "drop {values}",
+  "historyDrop": "Drop {index}",
+  "historyAddDrop": "Aggiungi drop",
+  "historyRemoveDrop": "Rimuovi drop {index}"
 }

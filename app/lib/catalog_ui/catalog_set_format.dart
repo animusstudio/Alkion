@@ -135,6 +135,78 @@ List<CatalogSetRun> catalogRunsWithoutUnit(List<CatalogSetRun> runs) => [
 String catalogSetCompact(CatalogSetEvidence evidence, AppLocalizations l) =>
     catalogSetRuns(evidence, l).map((run) => run.text).join();
 
+/// The drops of a typed set, in order, as they follow its own text: `↓47.5×8`.
+/// Values stay as stored. The unit is left out where it is the one the set
+/// itself shows; any other unit is written out, as in `↓105 lb × 8`. [spoken]
+/// is the same drop in words, always with its unit.
+List<({String text, String spoken})> catalogDropTexts(
+  CatalogSetEvidence evidence,
+  AppLocalizations l,
+) {
+  final own = catalogSetRuns(evidence, l);
+  return [
+    for (final drop in evidence.drops)
+      () {
+        final runs = catalogSetRuns(evidence.withMetrics(drop), l);
+        String join(List<CatalogSetRun> runs) =>
+            runs.isEmpty ? '—' : runs.map((run) => run.text).join();
+        final sharesUnit =
+            own.isNotEmpty && catalogSharedUnit([own, runs]) != null;
+        return (
+          text: '↓${join(sharesUnit ? catalogRunsWithoutUnit(runs) : runs)}',
+          spoken: l.dropsTextSpoken(join(runs)),
+        );
+      }(),
+  ];
+}
+
+/// A set's own values, drawn by [child], with its drops after them. The drops
+/// move to further lines where the width ends; each scales down as a whole
+/// rather than being cut. The row around it reads them as one piece.
+class CatalogSetWithDrops extends StatelessWidget {
+  const CatalogSetWithDrops(
+    this.evidence, {
+    super.key,
+    required this.size,
+    required this.child,
+  });
+
+  final CatalogSetEvidence evidence;
+
+  /// The text size of the drops.
+  final double size;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (evidence.drops.isEmpty) return child;
+    final style = WorkoutType.mono(size: size, color: context.tokens.dim);
+    return Wrap(
+      spacing: 7,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        child,
+        for (final drop in catalogDropTexts(
+          evidence,
+          AppLocalizations.of(context),
+        ))
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              drop.text,
+              semanticsLabel: drop.spoken,
+              maxLines: 1,
+              softWrap: false,
+              style: style,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// [catalogSetCompact] styled like the classic set line: mono numbers, smaller
 /// dim units and faint separators. One line that scales down as a whole rather
 /// than ellipsising a number. Shows `—` when no metric is valid.

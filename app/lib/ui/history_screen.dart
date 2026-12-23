@@ -42,6 +42,7 @@ import 'slot_summary.dart' show SlotThumbnail;
 import '../widgets/w_sheet.dart';
 import '../domain/local_action.dart';
 import 'sync/sync_record_mark.dart';
+import 'workout_sections.dart';
 
 /// The History tab: a four-week summary band, then flat workout rows grouped
 /// by ISO week, each opening in place to its exercises and sets.
@@ -1494,8 +1495,12 @@ class SessionCardBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final block in blocks)
-          KeyedSubtree(
+        WorkoutSections(
+          sections: blocks,
+          nameOf: (block) => _blockName(l, block, catalogMap),
+          // The middle of a row's artwork.
+          bracketInset: 33,
+          row: (block) => KeyedSubtree(
             key: ValueKey(block.sets.first.id),
             child: _BlockRow(
               block: block,
@@ -1510,6 +1515,7 @@ class SessionCardBody extends StatelessWidget {
                   : () => edit(block),
             ),
           ),
+        ),
         if (blocks.any(
           (b) =>
               b.sets.first.catalog == null &&
@@ -1610,6 +1616,16 @@ class _InlineAction extends StatelessWidget {
   }
 }
 
+/// The name [block]'s row shows.
+String _blockName(
+  AppLocalizations l,
+  ExerciseBlockData block,
+  Map<String, Exercise> catalogMap,
+) =>
+    block.sets.first.catalog?.selection.displayLabel ??
+    catalogMap[block.exerciseId]?.name ??
+    l.historyDeletedExercise;
+
 /// One exercise of an open workout: its artwork, its name and machine, and
 /// its sets flowing across the line in logged order.
 class _BlockRow extends StatelessWidget {
@@ -1631,16 +1647,13 @@ class _BlockRow extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final nameStyle = WorkoutType.body(size: 14.5, color: tokens.text);
     final catalog = block.sets.first.catalog;
-    final String name;
+    final name = _blockName(l, block, catalogMap);
     final String machine;
     final Widget sets;
     if (catalog != null) {
-      name = catalog.selection.displayLabel;
       machine = catalog.selection.contextLabel;
       sets = _CatalogSets(sets: block.sets);
     } else {
-      final exercise = catalogMap[block.exerciseId];
-      name = exercise?.name ?? l.historyDeletedExercise;
       machine = '';
       sets = _TopSetLine(block: block, units: units);
     }
@@ -1709,7 +1722,7 @@ class _BlockRow extends StatelessWidget {
 /// A typed exercise's sets in logged order, wrapping across the width. The
 /// unit is written once when every set shares it ([catalogSharedUnit]);
 /// otherwise each set keeps its full compact text. Values are the stored
-/// text. A stored PR set carries the accent PR glyph.
+/// text. A stored PR set carries the accent PR glyph. Drops follow their set.
 class _CatalogSets extends StatelessWidget {
   const _CatalogSets({required this.sets});
 
@@ -1747,7 +1760,7 @@ class _CatalogSets extends StatelessWidget {
       );
       // A set too wide for the line scales down as a whole; a number is
       // never wrapped or cut.
-      return FittedBox(
+      final own = FittedBox(
         fit: BoxFit.scaleDown,
         alignment: AlignmentDirectional.centerStart,
         child: !set.isWarmup && set.isPr
@@ -1767,6 +1780,7 @@ class _CatalogSets extends StatelessWidget {
               )
             : text,
       );
+      return CatalogSetWithDrops(set.catalog!, size: 12.5, child: own);
     }
 
     return Wrap(

@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
 import '../data/catalog_execution_repository.dart' show catalogSetResolver;
-import '../data/models.dart' show hasQualifiedCalendarDay;
+import '../data/models.dart'
+    show LoggedSet, hasQualifiedCalendarDay, setSupersets;
+import '../domain/catalog_execution.dart' show CatalogMetricEvidence;
 import '../domain/evidence.dart';
+import '../domain/supersets.dart';
 import '../store/local_store.dart';
 import 'exact_json.dart';
 
@@ -53,6 +56,8 @@ Future<Map<String, Object?>?> buildHistoryExport(
         ? 'valid'
         : 'invalid',
   };
+  Map<String, Object?> measurements(Map<String, CatalogMetricEvidence> part) =>
+      {for (final metric in part.entries) metric.key: metric.value.toJson()};
   final out = <Map<String, Object?>>[];
   final contextOrdinals = <String, int>{};
   for (final s in inRange) {
@@ -87,6 +92,12 @@ Future<Map<String, Object?>?> buildHistoryExport(
     final hasTyped = sorted.any(
       (row) => row['catalog_set_bytes'] != null || row['block_id'] != null,
     );
+    // The reading History shows, so both number the same supersets.
+    final supersets = sorted.every((row) => row['superset_id'] == null)
+        ? const <String, Superset<String>>{}
+        : setSupersets([
+            for (final row in sorted) LoggedSet.fromRow(row, catalog: catalog),
+          ]).byBlock;
     String? previousKey;
     var segment = -1;
     for (final r in sorted) {
@@ -133,6 +144,10 @@ Future<Map<String, Object?>?> buildHistoryExport(
                   'load_convention': selection.loadConvention,
                 };
               }(),
+            'superset':
+                ?supersets[e.value.first['block_id'] ??
+                        e.value.first['exercise_id']]
+                    ?.number,
             'sets': [
               for (final r in e.value)
                 () {
@@ -143,11 +158,13 @@ Future<Map<String, Object?>?> buildHistoryExport(
                   final validLoad = w.state == ValueState.valid;
                   if (evidence == null && !validLoad) unknownLoads++;
                   return <String, Object?>{
-                    if (evidence != null)
-                      'measurements': {
-                        for (final metric in evidence.metrics.entries)
-                          metric.key: metric.value.toJson(),
-                      },
+                    if (evidence != null) ...{
+                      'measurements': measurements(evidence.metrics),
+                      if (evidence.drops.isNotEmpty)
+                        'drops': [
+                          for (final drop in evidence.drops) measurements(drop),
+                        ],
+                    },
                     if (evidence == null) ...{
                       'weight_kg': {
                         'value': validLoad ? w.raw : null,

@@ -9,6 +9,7 @@ import '../data/body_workload_projection.dart';
 import '../catalog/catalog.dart';
 import '../catalog_ui/catalog_scope.dart';
 import '../ui/body_figure.dart';
+import '../ui/workout_sections.dart';
 import '../data/session_repository.dart';
 import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
@@ -258,6 +259,9 @@ class _SummaryBody extends StatelessWidget {
   CompatibilityCoverage get _coverage =>
       CompatibilityCoverage.sets(blocks.expand((b) => b.sets));
 
+  String _nameOf(ExerciseBlockData block) =>
+      exerciseNames[block.exerciseId] ?? block.exerciseId;
+
   int get _prCount => blocks.where((b) => b.isPr).length;
 
   @override
@@ -378,15 +382,19 @@ class _SummaryBody extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      for (final block in blocks)
-                        SummaryExerciseRow(
+                      WorkoutSections(
+                        sections: blocks,
+                        nameOf: (block) =>
+                            block.catalog?.displayLabel ?? _nameOf(block),
+                        // The middle of the first row's name.
+                        bracketInset: 23,
+                        row: (block) => SummaryExerciseRow(
                           block: block,
-                          name:
-                              exerciseNames[block.exerciseId] ??
-                              block.exerciseId,
+                          name: _nameOf(block),
                           unit: unit,
                           tokens: tokens,
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -514,7 +522,11 @@ class SummaryExerciseRow extends StatelessWidget {
             const SizedBox(height: 8),
             for (final set in block.sets)
               _SummarySetLine(
-                values: CatalogSetText(set.catalog!, size: 14),
+                values: CatalogSetWithDrops(
+                  set.catalog!,
+                  size: 14,
+                  child: CatalogSetText(set.catalog!, size: 14),
+                ),
                 rir: _shownRir(set),
               ),
           ],
@@ -624,7 +636,7 @@ class _SummarySetLine extends StatelessWidget {
     final rirTag = rir == null
         ? null
         : Tag(key: const Key('summary-set-rir'), label: l.sessionRir(rir!));
-    if (rirTag == null && badge == null) return values;
+    if (rirTag == null && badge == null) return MergeSemantics(child: values);
     return MergeSemantics(
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
