@@ -125,6 +125,9 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
   // day starts collapsed.
   String? _expandedExId;
 
+  // The least height of a row, and the layout it was worked out for.
+  ({double height, Object layout})? _rowHeight;
+
   // Each catalog context's last logged load, read once per context (never in
   // build); it seeds a Load switch from Last to Fixed.
   final Map<String, CatalogLoadReference> _loadReferences = {};
@@ -310,6 +313,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     if (_controlsLocked) return;
     setState(() {
       _expandedExId = _expandedExId == exId ? null : exId;
+      _settleRowHeight();
     });
   }
 
@@ -318,6 +322,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     setState(() {
       _place(_order.remove(slot));
       if (_expandedExId == slot.instanceKey) _expandedExId = null;
+      _settleRowHeight();
     });
   }
 
@@ -769,33 +774,55 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     );
   }
 
+  /// The least height of a row: two thirds of the tallest closed one (see
+  /// [DaySlotRow.closedHeight]). It is worked out while every exercise is
+  /// closed and then kept: an edit of the open one must not resize the rows
+  /// above it, nor a drag the rows it passes.
+  double _leastRowHeight(double width) {
+    final l = AppLocalizations.of(context);
+    final units = Provider.of<UnitService?>(context) ?? UnitService();
+    final layout = (
+      width,
+      MediaQuery.textScalerOf(context),
+      MediaQuery.boldTextOf(context),
+      l.localeName,
+      units.unit,
+    );
+    if (_rowHeight case (:final height, layout: final known)?
+        when known == layout) {
+      return height;
+    }
+    double tallest = 0;
+    for (final slot in _slots) {
+      final height = DaySlotRow.closedHeight(
+        context,
+        name: _nameOf(slot),
+        labels: slotSummary(
+          slotFromDraft(slot.draft),
+          _exerciseOf(slot),
+        ).labels(l, units),
+        width: width,
+      );
+      tallest = math.max(tallest, height);
+    }
+    final height = tallest * 2 / 3;
+    _rowHeight = (height: height, layout: layout);
+    return height;
+  }
+
+  /// Lets the next build work the least row height out again, unless an
+  /// exercise is open.
+  void _settleRowHeight() {
+    if (_expandedExId == null) _rowHeight = null;
+  }
+
   /// The day's exercises as one reorderable list, moved by their handles. A
   /// superset is a heading and a row per exercise, because the list cannot
   /// move it up past one exercise when it is one tall item.
   Widget _exerciseList(Unit unit, double width) {
     final order = _order;
     final rows = order.rows;
-    final l = AppLocalizations.of(context);
-    final units = Provider.of<UnitService?>(context) ?? UnitService();
-    // Two thirds of the tallest: see [DaySlotRow.closedHeight].
-    final minHeight =
-        _slots.fold(
-          0.0,
-          (tallest, slot) => math.max(
-            tallest,
-            DaySlotRow.closedHeight(
-              context,
-              name: _nameOf(slot),
-              labels: slotSummary(
-                slotFromDraft(slot.draft),
-                _exerciseOf(slot),
-              ).labels(l, units),
-              width: width,
-            ),
-          ),
-        ) *
-        2 /
-        3;
+    final minHeight = _leastRowHeight(width);
     return ReorderableListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -807,16 +834,29 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
         setState(() => _expandedExId = null);
       },
       onReorderItem: (from, to) {
-        if (!_controlsLocked) setState(() => _place(order.moveRow(from, to)));
+        if (_controlsLocked) return;
+        setState(() {
+          _place(order.moveRow(from, to));
+          _settleRowHeight();
+        });
       },
       proxyDecorator: (child, index, animation) => Material(
-        // Opaque: it moves over the other rows.
-        color: context.tokens.surface2,
+        // Opaque, because it moves over the other rows, and edged, because
+        // no shadow shows on the dark page.
+        color: context.tokens.surface,
         elevation: 6,
         shadowColor: Colors.black,
-        child: rows[index].item == null
-            ? DaySupersetHeading.floating(names: _namesOf(rows[index].entry))
-            : child,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border.symmetric(
+              horizontal: BorderSide(color: context.tokens.lineSection),
+            ),
+          ),
+          child: rows[index].item == null
+              ? DaySupersetHeading.floating(names: _namesOf(rows[index].entry))
+              : child,
+        ),
       ),
       itemBuilder: (context, i) {
         final (:entry, item: slot) = rows[i];

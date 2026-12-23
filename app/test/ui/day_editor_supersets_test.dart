@@ -608,6 +608,59 @@ void main() {
     await harness.unmount(tester);
   });
 
+  testWidgets('editing the open exercise resizes no other row', (tester) async {
+    const names = ['Row', 'Dip', 'Fly', 'Curl', 'Incline triceps extension'];
+    await harness.open(
+      tester,
+      seed: (d) async {
+        await _seed(d, names: names);
+        await d.execute(
+          'UPDATE day_template_items SET target_warmup_sets=0, '
+          'target_rir_low=NULL, target_rir_high=NULL '
+          "WHERE id<>'d1-i4'",
+        );
+      },
+    );
+    setPhone(tester, width: 360);
+    tester.view.physicalSize = Size(
+      tester.view.physicalSize.width,
+      2600 * tester.view.devicePixelRatio,
+    );
+    await mount(tester, locale: const Locale('de'));
+    List<double> others() => [
+      for (final name in names.take(4)) rectOf(tester, name).height,
+    ];
+    final closed = others();
+    final last = names.last;
+    final before = rectOf(tester, last).height;
+    await tester.tap(keyOf(tester, last, 'expand'));
+    await settle(tester);
+    await tester.tap(keyOf(tester, last, 'more'));
+    await settle(tester);
+    expect(others(), closed);
+    final top = rectOf(tester, last).top;
+    for (final stepper in ['drops', 'warmups']) {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(Key('day-slot-$stepper')),
+          matching: find.byKey(const Key('stepper-inc')),
+        ),
+      );
+      await settle(tester);
+      expect(others(), closed, reason: stepper);
+      expect(rectOf(tester, last).top, top, reason: stepper);
+    }
+
+    // Closed, the rows follow the one that grew.
+    await tester.tap(keyOf(tester, last, 'expand'));
+    await settle(tester);
+    final tallest = rectOf(tester, last).height;
+    expect(tallest, greaterThan(before));
+    expect(tallest * 2 / 3, greaterThan(closed.first));
+    expect(others(), everyElement(moreOrLessEquals(tallest * 2 / 3)));
+    await harness.unmount(tester);
+  });
+
   group('dragging', () {
     Finder handle(WidgetTester tester, String name) =>
         keyOf(tester, name, 'reorder');
@@ -742,6 +795,9 @@ void main() {
               .first,
         );
         expect(floating.color!.a, 1);
+        // Its chips and artwork stay visible on it.
+        final tokens = tester.element(find.byType(ReorderableListView)).tokens;
+        expect(floating.color, isNot(tokens.surface2));
         expect(floating.shadowColor, Colors.black);
         await gesture.up();
         await settle(tester);
