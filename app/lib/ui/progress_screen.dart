@@ -146,7 +146,7 @@ bool _readsSnapshots(ProgressSection section) =>
     section == ProgressSection.overview || section == ProgressSection.muscles;
 
 class ProgressScreenState extends State<ProgressScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late ProgressSection _section;
   final _built = <ProgressSection>{};
 
@@ -206,20 +206,12 @@ class ProgressScreenState extends State<ProgressScreen>
 
   bool get _visible => widget.visibility?.value ?? widget.visible;
 
-  /// The app coming back to the front is a return too: it may be another day,
-  /// and what the sections call today would be wrong.
-  late final AppLifecycleListener _lifecycle;
-
   @override
   void initState() {
     super.initState();
     _section = ProgressSection.overview;
     widget.visibility?.addListener(_visibilityChanged);
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (_visible) _visibilityChanged();
-      },
-    );
+    WidgetsBinding.instance.addObserver(this);
     _applyTarget(widget.initialTarget);
     _settle = SettleClock(vsync: this, slot: _section.index);
     if (_visible) _show();
@@ -243,6 +235,13 @@ class ProgressScreenState extends State<ProgressScreen>
       _settle.snap();
     }
     _syncMusclesVisible();
+  }
+
+  /// The app coming back to the front is a return too: it may be another day,
+  /// and what the sections call today would be wrong.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _visible) _visibilityChanged();
   }
 
   /// What [_show] may change; the objects compare by identity.
@@ -488,7 +487,7 @@ class ProgressScreenState extends State<ProgressScreen>
   @override
   void dispose() {
     widget.visibility?.removeListener(_visibilityChanged);
-    _lifecycle.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     _stopWidening();
     _settle.dispose();
     _musclesVisible.dispose();
