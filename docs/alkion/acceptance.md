@@ -16,6 +16,8 @@ reviews per task are in the plan's task state.
 - PASS on the host at `aa7a70db`: `make -C app test` (6,281 passed, 4 skipped),
   `make -C app analyze`, `make -C app format`, `make -C app alkion-store-recovery` (36
   cases), `node docs/alkion/sync-protocol/validate.cjs` (76 examples, 20 schemas).
+  With main at `26ee17ca` merged in, at `96f19218`: the four shards of the suite (6,292
+  passed, 4 skipped), analyze and format PASS.
 - What was checked: drops stay inside their set and count as one set, and lifted weight adds
   them or is unknown (A1 to A5); the order by round, one rest per round and the waiting
   round, with Undo, delete, join, leave and split (A6 to A10); how a drop opens, where it is
