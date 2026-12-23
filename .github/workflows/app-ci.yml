@@ -34,6 +34,9 @@ jobs:
       - name: Test catalog bundle guards
         run: make -C app test-catalog-import verify-catalog-bundle test-catalog-apk
 
+      - name: Test the Android library list check
+        run: make -C app test-android-libraries
+
       - name: Check the bundled body figure
         run: |
           make -C app test-body-models verify-body-models

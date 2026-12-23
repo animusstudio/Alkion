@@ -151,6 +151,7 @@ void main() {
       l.licensesArtwork,
       l.licensesCatalog,
       l.licensesIcons,
+      l.licensesAndroid,
       l.licensesBackground,
       l.licensesFonts,
     ]) {
@@ -204,6 +205,9 @@ void main() {
     for (final path in const [
       'assets/licenses/NOTICE.md',
       'assets/licenses/webgl-noise.txt',
+      'assets/licenses/android-libraries.md',
+      'assets/licenses/Apache-2.0.txt',
+      'assets/licenses/GPL-2.0-Classpath.txt',
       'assets/licenses/AGPL-3.0.txt',
       'assets/licenses/MIT-legacy.txt',
       'assets/catalog/LICENSE.txt',

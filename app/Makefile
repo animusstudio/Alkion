@@ -120,6 +120,7 @@ build-apk-local-test-release:
 	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-release.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-release.apk $(CATALOG_APPROVED_PAIR) --platform android-arm64 --generated-jni-dir build/app/intermediates/flutter/devRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR}"
+	$(MAKE) verify-android-libraries
 # Profile-mode ARM64 Dev APK for Flutter timeline and timing runs, signed like
 # a debug build with the disposable debug certificate only. Same options as
 # the release route; the APK verifier checks its catalog.
@@ -165,6 +166,13 @@ build-character-body-preview:
 	$(MAKE) verify-body-models
 	ALKION_BODY_PREVIEW_OFFLINE=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target lib/character_body_preview.dart
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
+# Fails when the release app holds an Android library that the licenses page
+# does not list. Needs android/gradlew, which the first APK build creates.
+.PHONY: verify-android-libraries test-android-libraries
+verify-android-libraries:
+	cd android && ./gradlew -q :app:dependencies --configuration devReleaseRuntimeClasspath | python3 ../tool/verify_android_libraries.py
+test-android-libraries:
+	python3 -m unittest discover -s tool -p test_verify_android_libraries.py
 verify-body-models:
 	python3 tool/verify_body_models.py
 test-body-models:

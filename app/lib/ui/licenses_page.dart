@@ -97,6 +97,17 @@ class AlkionLicensesPage extends StatelessWidget {
             ]),
           ),
           _CreditRow(
+            title: l.licensesAndroid,
+            credit:
+                'Android Jetpack, Kotlin, Tink, Gson, Okio and others. '
+                'Apache 2.0, BSD 3-Clause, GPL 2 with Classpath Exception.',
+            onTap: () => _read(context, l.licensesAndroid, const [
+              'assets/licenses/android-libraries.md',
+              'assets/licenses/Apache-2.0.txt',
+              'assets/licenses/GPL-2.0-Classpath.txt',
+            ]),
+          ),
+          _CreditRow(
             title: l.licensesPackages,
             credit: 'Flutter, Dart',
             onTap: () => Navigator.of(context).push(
