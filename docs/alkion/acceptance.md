@@ -42,8 +42,10 @@ reviews per task are in the plan's task state.
   overflow at 320 dp and 2.0 text in English, German, Spanish and Italian (A15); History,
   the summary, the export and Resume (A17); two devices through the reference server, and
   the baseline's sync code keeping the new records aside whole (A18 to A20).
-- Limits: host only; nothing was checked on a device or with TalkBack, and the light theme
-  was not looked at. A build from before migration 11 refuses the newer store. Another
+- On a phone, 2026-12-23: installed over the earlier version, opened without an error in the
+  log, and looked at by the owner. Not yet used in a real workout.
+- Limits: the checks above are host only; TalkBack was not tried, and the light theme was not
+  checked. A build from before migration 11 refuses the newer store. Another
   device needs this version before the first superset or drop reaches it; until then it keeps
   that day or workout aside.
 
