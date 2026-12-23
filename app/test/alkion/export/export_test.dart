@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/session_repository.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/export/alkion_exports.dart';
@@ -10,7 +13,9 @@ import 'package:alkion/files/document_access.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/finished_catalog_workout.dart';
 import '../../support/stored_rows.dart';
+import '../../support/synthetic_catalog.dart';
 import '../files/fake_documents.dart';
 
 const rich = 'full-rich-synthetic-v1.json';
@@ -280,4 +285,178 @@ void main() {
       }
     },
   );
+
+  group('supersets and drop sets S15', () {
+    late StoreHarness h;
+    late CatalogOwnedSelection curl, press;
+    setUp(() async {
+      h = await StoreHarness.open('export-supersets');
+      final bundle = syntheticCatalogBundle();
+      curl = await seedCatalogExercise(h.store, bundle, SyntheticVariant.curl);
+      press = await seedCatalogExercise(
+        h.store,
+        bundle,
+        SyntheticVariant.standingPress,
+      );
+    });
+    tearDown(() => h.close());
+
+    Future<Uint8List> export() async => exportBytes(
+      (await h.store.readTransaction(
+        (tx) => buildHistoryExport(
+          tx,
+          from: '2026-12-01',
+          to: '2026-12-31',
+          exportedAt: '2026-12-23T08:00:00Z',
+        ),
+      ))!,
+    );
+    List<Map<dynamic, dynamic>> exercises(Uint8List bytes) =>
+        (((decode(bytes)['sessions'] as List).single as Map)['exercises']
+                as List)
+            .cast();
+
+    test('a workout without either exports byte for byte as before', () async {
+      await finishCatalogWorkout(h.store, 'w', DateTime(2026, 12, 7), [
+        (curl, '60', '8', false),
+      ]);
+      expect(utf8.decode(await export()), _plainExport);
+    });
+
+    test('a set holds its drops and an exercise the number of its superset, '
+        'also in a section of its own', () async {
+      await finishCatalogWorkout(
+        h.store,
+        'w',
+        DateTime(2026, 12, 7),
+        [(curl, '60', '8', false), (press, '40', '10', false)],
+        drops: const {
+          0: [('47.5', '8'), ('37.5', '7')],
+        },
+        supersets: {curl.exercise.id: 'x', press.exercise.id: 'x'},
+      );
+      // A set of the first exercise, added later at the end.
+      final sessions = SessionRepository.local(h.store);
+      final first = (await sessions.setsForSession('w')).first;
+      await sessions.preloadCatalogDependencies(curl.selection);
+      await sessions.commitPrepared(
+        sessions.prepareCatalogSetAdd(
+          sessionId: 'w',
+          workoutRevision: first.workoutRevision!,
+          evidence: CatalogSetEvidence(
+            selection: curl.selection,
+            metrics: loadAndReps('35', '8'),
+          ),
+          blockId: first.blockId!,
+        ),
+      );
+      final bytes = await export();
+      final all = exercises(bytes);
+      expect([for (final e in all) e['superset']], [1, 1, 1]);
+      final sets = [for (final e in all) ...(e['sets'] as List).cast<Map>()];
+      expect(sets.first['drops'], [
+        for (final (load, reps) in [('47.5', '8'), ('37.5', '7')])
+          {
+            for (final MapEntry(:key, :value) in loadAndReps(
+              load,
+              reps,
+            ).entries)
+              key: value.toJson(),
+          },
+      ]);
+      expect(sets.skip(1).any((set) => set.containsKey('drops')), isFalse);
+      expect(containsKey(decode(bytes), 'superset_id'), isFalse);
+    });
+  });
 }
+
+/// The export of one plain workout, from the exporter before drops and
+/// supersets existed.
+const _plainExport = r'''
+{
+  "format": "alkion-history-export",
+  "version": 2,
+  "kind": "history-share",
+  "importable": false,
+  "exported_at": "2026-12-23T08:00:00Z",
+  "unit": "kg",
+  "date_range": {
+    "from": "2026-12-01",
+    "to": "2026-12-31"
+  },
+  "sessions": [
+    {
+      "date": "2026-12-07",
+      "label": "Synthetic",
+      "duration_min": {
+        "value": 50,
+        "state": "valid"
+      },
+      "order_uncertain": false,
+      "exercises": [
+        {
+          "name": "Neutral dumbbell curl",
+          "muscle_group": "",
+          "execution": {
+            "label": "Neutral dumbbell curl",
+            "setup": "",
+            "setup_ordinal": 1,
+            "measurement_profile": {
+              "format": "alkion-catalog-measurement-profile",
+              "version": 1,
+              "key": "load_reps",
+              "requiredMetrics": [
+                "reported_load",
+                "repetitions"
+              ],
+              "optionalMetrics": [],
+              "progressionPolicy": "load_reps_only"
+            },
+            "resistance_source": "external",
+            "load_convention": "reported_mass"
+          },
+          "sets": [
+            {
+              "measurements": {
+                "repetitions": {
+                  "state": "valid",
+                  "raw": "8",
+                  "unit": "count"
+                },
+                "reported_load": {
+                  "state": "valid",
+                  "raw": "60",
+                  "unit": "kg"
+                }
+              },
+              "rir": {
+                "value": 2,
+                "state": "valid"
+              },
+              "warmup": {
+                "value": false,
+                "state": "valid"
+              },
+              "captured_top_set": {
+                "value": false,
+                "state": "valid"
+              },
+              "captured_pr": {
+                "value": false,
+                "state": "valid"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "coverage": {
+    "sessions_without_qualified_date_excluded": 0,
+    "sets_with_unavailable_load": 0,
+    "sessions_with_uncertain_order": 0,
+    "excluded": "identifiers, source evidence, drafts, outbox, attempts, reviews and recovery state",
+    "load_fallback": "none; unavailable loads are never shown as zero"
+  }
+}
+''';
