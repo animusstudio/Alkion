@@ -39,8 +39,7 @@ and needs no connection. The record is the pull request.
   row opens its text; the bundled license copies equal the repository files; no word is lost
   when fixed line breaks are joined.
 - Limits: not looked at on a phone yet. "Software packages" lists the Dart and Flutter packages;
-  Android libraries that plugins pull in are not listed. The page names CC BY-SA 4.0 only for the illustrations
-  that the [artwork notice](../../app/assets/exercise_artwork/NOTICE.md) lists.
+  Android libraries that plugins pull in are not listed.
 
 ## Day editor without cards: host checks, 2026-12-23
 

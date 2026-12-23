@@ -77,7 +77,7 @@ migration, READY, deployment or a release.
 
 New owner-controlled software is licensed under [AGPL-3.0-only](LICENSE), with
 prior public MIT permissions preserved in [the legacy notice](LICENSES/MIT-legacy.txt).
-The 760 owner exercise illustrations, and the 771 of the female edition, are separately licensed
+The 1,542 owner exercise illustrations, in both editions, are separately licensed
 [CC BY-SA 4.0](app/assets/exercise_artwork/NOTICE.md). The 3D body figure is
 also [CC BY-SA 4.0](app/android/app/src/main/assets/body_models/NOTICE.md). Workout Guide assets
 (kept in source, not bundled in the app), bundled fonts and other third-party
