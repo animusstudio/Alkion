@@ -163,8 +163,8 @@ superset past that section does the same harm. Third look, at the changes of `24
 | Design review | Done | `945317c6`, `2433ef91` | FINDINGS on `03b87bd2` and `945317c6`, PASS on `2433ef91` |
 | T1 Stored data and counting | Done | `1dfbb90e` to `698a9642`, fixes to `88aec777` | FINDINGS (1 blocking, 3 minor) on `698a9642`; three fixed and checked, the fourth is T6 |
 | T2 Order, rounds, rest, drops | Done | `f2b2ce4f` to `7571d99a`, fixes to `6039b0b9` | FINDINGS (4 minor) on `7571d99a`; fixed and checked |
-| T3 Live workout screen | In work | | |
-| T4 Day editor and day view | Done | `0b50924b` to `664993b2`, fixes to `fe8ded67` | FINDINGS (2 minor) on `664993b2`; fixed and checked |
+| T3 Live workout screen | Built, in review | `2cb011c8` to `ca9e0f38` | |
+| T4 Day editor and day view | Done | `0b50924b` to `664993b2`, fixes to `fe8ded67` | FINDINGS (2 minor) on `664993b2`; fixed and checked. Later found while building T3: a superset did not move up past one exercise; fixed in `d7689ce9`, `2f37f988` |
 | T5 History, summary, export | Done | `37ccda15` to `1a598eec`, fixes in `5a347d5f` | FINDINGS (2 minor) on `1a598eec`; fixed and checked |
 | T6 Sync | Done | `ad0f9fc5`, `89a58889`, fixes in `06ce2f97` | FINDINGS (3 minor) on `89a58889`; fixed and checked |
 | T7 Records and the phone | Not started | | |
@@ -173,5 +173,5 @@ Baseline run (A19), 2026-12-23: the sync code of `390fd3f8` kept the new day and
 whole, marked `unknownBody`, and synced the other records; a plain workout that names the day
 waited. The same store opened by `89a58889` then took both in.
 
-Next: T3 with its review, then T7. No build goes out before T6: until then a workout with drops
+Next: the review of T3, then T7. No build goes out before T6: until then a workout with drops
 does not open on a second device.
