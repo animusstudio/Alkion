@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/memory_catalog_state.dart';
+import '../support/pump_until.dart';
 import '../support/screen_harness.dart';
 
 final _l = lookupAppLocalizations(const Locale('en'));
@@ -32,12 +33,16 @@ void main() {
 
   Future<void> openAddExercise(WidgetTester tester) async {
     final expand = find.byKey(const ValueKey('history-expand-w'));
-    await tester.tap(expand);
+    await tapWhenReady(tester, expand);
     await settleReal(tester);
     final add = find.byKey(const ValueKey('history-add-exercise'));
     await scrollIntoView(tester, find.byType(HistoryScreen), add);
-    await tester.tap(add);
-    await settleReal(tester, ticks: 8);
+    await tapWhenReady(tester, add);
+    await pumpUntil(
+      tester,
+      () => find.byType(CatalogPicker).evaluate().isNotEmpty,
+      reason: 'the catalog picker to open',
+    );
   }
 
   Future<void> tapInPicker(WidgetTester tester, Finder row) async {
@@ -54,8 +59,7 @@ void main() {
           )
           .first,
     );
-    await tester.tap(row);
-    await settleReal(tester, ticks: 10);
+    await tapWhenReady(tester, row);
   }
 
   Future<List<Map<String, dynamic>>> sets(WidgetTester tester) async =>
@@ -96,8 +100,12 @@ void main() {
       });
       final expand = find.byKey(const ValueKey('history-expand-fresh-session'));
       await settleUntilFound(tester, expand, where: 'History after the send');
-      await tester.tap(expand);
-      await settleReal(tester);
+      await tapWhenReady(tester, expand);
+      await pumpUntil(
+        tester,
+        () => find.text('Freshly Created Row').evaluate().isNotEmpty,
+        reason: 'the new exercise name in the expanded workout',
+      );
       expect(find.text('Freshly Created Row'), findsOneWidget);
       expect(find.text('Deleted exercise'), findsNothing);
       await harness.unmount(tester);
@@ -174,6 +182,13 @@ void main() {
       );
       expect(find.textContaining('Legacy exercise'), findsNothing);
       await tapInPicker(tester, row);
+      await pumpUntil(
+        tester,
+        () =>
+            find.byType(CatalogPicker).evaluate().isEmpty &&
+            find.byType(CatalogHistoryEditor).evaluate().isNotEmpty,
+        reason: 'the picker to close and the History editor to open',
+      );
 
       // The typed History editor opens for the chosen custom exercise.
       expect(find.byType(CatalogPicker), findsNothing);
@@ -189,21 +204,26 @@ void main() {
           find.byType(CatalogHistoryEditor),
           control,
         );
-        await tester.tap(control);
-        await settleReal(tester, ticks: 5);
-        await tester.enterText(
-          find.byKey(const Key('number-entry-field')),
-          text,
+        await tapWhenReady(tester, control);
+        final field = find.byKey(const Key('number-entry-field'));
+        await pumpUntil(
+          tester,
+          () => field.evaluate().isNotEmpty,
+          reason: 'the number entry field to open',
         );
-        await tester.tap(find.byKey(const Key('number-entry-done')));
-        await settleReal(tester, ticks: 5);
+        await tester.enterText(field, text);
+        await tapWhenReady(tester, find.byKey(const Key('number-entry-done')));
+        await pumpUntilGone(tester, field);
       }
 
       await typeMetric('reported_load', '22.5');
       await typeMetric('repetitions', '7');
-      await tester.tap(find.text('Save'));
-      await settleReal(tester, ticks: 12);
-      expect(find.byType(CatalogHistoryEditor), findsNothing);
+      await tapWhenReady(tester, find.text('Save'));
+      await pumpUntilGone(
+        tester,
+        find.byType(CatalogHistoryEditor),
+        reason: 'the History editor to close after Save',
+      );
 
       final stored = await sets(tester);
       expect(stored.map((s) => s['exercise_id']), [logged, custom]);
@@ -262,6 +282,11 @@ void main() {
       await tapInPicker(
         tester,
         find.byKey(ValueKey('variant:$variant@default')),
+      );
+      await pumpUntil(
+        tester,
+        () => find.text(_l.historyNoSetupToLog).evaluate().isNotEmpty,
+        reason: 'the no-setup message',
       );
       expect(find.text(_l.historyNoSetupToLog), findsOneWidget);
       expect(find.byType(CatalogHistoryEditor), findsNothing);

@@ -14,6 +14,7 @@ import 'package:alkion/util/dates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/pump_until.dart';
 import '../support/screen_harness.dart';
 
 // An open History workout (A3): one row per exercise with its artwork, its
@@ -291,20 +292,29 @@ void main() {
       final open = find.byKey(const ValueKey('history-expand-open-today'));
       await settleUntilFound(tester, open, where: 'History');
       await tester.ensureVisible(open);
-      // The row is built before the reveal lets a tap through; on a slow
-      // machine a fixed wait ends too early.
-      await settleUntilFound(
+      // The row is built before the reveal lets a tap through.
+      await tapWhenReady(
         tester,
-        open.hitTestable(),
-        where: 'the History row under the reveal',
+        open,
+        reason: 'the History row to take a tap under the reveal',
       );
-      await tester.tap(open);
       await settleUntilFound(
         tester,
         find.byType(SessionCardBody),
         where: 'the open workout',
       );
-      await settleReal(tester, ticks: 10);
+      // The body is open once its actions are built and its size stops
+      // changing from one tick to the next.
+      final body = find.byType(SessionCardBody);
+      final actions = find.byKey(const ValueKey('history-add-exercise'));
+      Rect? last;
+      await pumpUntil(tester, () {
+        if (actions.evaluate().isEmpty) return false;
+        final now = tester.getRect(body);
+        final stable = now == last;
+        last = now;
+        return stable;
+      }, reason: 'the open workout to be built and to stop growing');
     }
 
     testWidgets('opens in place under its row, expanded in semantics', (

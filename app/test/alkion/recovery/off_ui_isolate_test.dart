@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -14,16 +13,24 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import '../../support/backup_proof.dart' as proof;
 import '../../support/bulk_store.dart';
+import '../../support/stall_probe.dart';
 
 // Storage footprint T6: backup creation, receiving verification and restore
 // staging do their byte and covered-state work on worker isolates, so the UI
 // isolate keeps dispatching input while a multi-MB backup is handled (the
 // device check's 58.9 MB restore raised Android's "not responding" dialog).
 // A periodic timer on the test's own isolate stands in for input dispatch:
-// it must keep firing at least every 100 ms. Worker refusals must reach the
-// caller as the same StoreException categories.
+// the work must not hold that isolate for 100 ms between two of its ticks.
+// Worker refusals must reach the caller as the same StoreException categories.
+//
+// A gap between ticks counts by the run time of the isolate's thread in it,
+// not by its wall-clock length (`StallProbe`): on a loaded machine the thread
+// waits off the processor for 100 to 300 ms with no work on it, while work
+// on the isolate keeps the thread running, so 300 ms of work counts 300 ms
+// however busy the machine is. Where run time cannot be read (not Linux) the
+// wall-clock gap counts.
 
-/// The longest the UI isolate may go without running a queued timer.
+/// The most run time the work may hold the UI isolate between two ticks.
 const _responsive = Duration(milliseconds: 100);
 
 /// Synthetic bulk added to the profile: about 10 MB of snapshot, which the
@@ -33,35 +40,6 @@ const _bulkBytes = 8 * 1024 * 1024;
 Matcher _category(String category) => throwsA(
   isA<StoreException>().having((e) => e.category, 'category', category),
 );
-
-/// A 5 ms periodic timer on this isolate that records the longest gap
-/// between its ticks while it runs.
-final class _Probe {
-  final _clock = Stopwatch();
-  Timer? _timer;
-  var _last = Duration.zero;
-  var longest = Duration.zero;
-
-  bool get started => _timer != null;
-
-  void start() {
-    _clock.start();
-    _last = _clock.elapsed;
-    _timer = Timer.periodic(const Duration(milliseconds: 5), (_) => _tick());
-  }
-
-  void _tick() {
-    final now = _clock.elapsed;
-    if (now - _last > longest) longest = now - _last;
-    _last = now;
-  }
-
-  Duration stop() {
-    _timer?.cancel();
-    _tick();
-    return longest;
-  }
-}
 
 /// An error holding a receive port, which cannot be sent between isolates.
 final class _UnsendableFailure implements Exception {
@@ -82,16 +60,6 @@ final class _Holder {
 
 Future<int?> _lengthOffUi(_Holder holder) =>
     runOffUiIsolate(() => holder.data?.length);
-
-Future<Duration> _longestStall(Future<void> Function() work) async {
-  final probe = _Probe()..start();
-  try {
-    await work();
-  } finally {
-    probe.stop();
-  }
-  return probe.longest;
-}
 
 void main() {
   late Directory temp;
@@ -140,12 +108,19 @@ void main() {
 
   group('the UI isolate stays responsive', () {
     test('the probe sees a blocked UI isolate (negative control)', () async {
-      final stall = await _longestStall(() async {
+      final (stall, _) = await measureStall(() async {
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        final busy = Stopwatch()..start();
-        while (busy.elapsed < const Duration(milliseconds: 300)) {}
+        holdIsolate(const Duration(milliseconds: 300));
       });
-      expect(stall, greaterThanOrEqualTo(const Duration(milliseconds: 250)));
+      expect(
+        stall.held,
+        greaterThanOrEqualTo(const Duration(milliseconds: 250)),
+        reason: '$stall',
+      );
+      expect(stall.longest, greaterThanOrEqualTo(stall.held));
+      // CI runs on Linux: a silent fall back to wall-clock gaps would bring
+      // the machine noise back.
+      if (Platform.isLinux) expect(stall.byRunTime, isTrue);
     });
 
     test('while createBackup snapshots, inspects, compresses and verifies a '
@@ -155,25 +130,23 @@ void main() {
       await proof.seedBeforeBackup(store);
       await addSyntheticBulk(store, _bulkBytes);
       final out = await Directory(p.join(temp.path, 'create-out')).create();
-      late BackupReceipt receipt;
-      final stall = await _longestStall(() async {
-        receipt = await createBackup(store, out);
-      });
+      final (stall, receipt) = await measureStall(
+        () => createBackup(store, out),
+      );
       await store.close();
       expect(receipt.verified.databaseBytes.length, greaterThan(_bulkBytes));
-      expect(stall, lessThan(_responsive));
+      expect(stall.held, lessThan(_responsive), reason: '$stall');
     }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('while verifyBackupFile reads, inflates, hashes and inspects a '
         'multi-MB backup', () async {
       final (_, store, receipt) = await bulkProfile('verify');
       await store.close();
-      late VerifiedBackup verified;
-      final stall = await _longestStall(() async {
-        verified = await verifyBackupFile(File(receipt.path));
-      });
+      final (stall, verified) = await measureStall(
+        () => verifyBackupFile(File(receipt.path)),
+      );
       expect(verified.databaseBytes, receipt.verified.databaseBytes);
-      expect(stall, lessThan(_responsive));
+      expect(stall.held, lessThan(_responsive), reason: '$stall');
     }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('while a first-start restore verifies, stages and selects a '
@@ -182,12 +155,11 @@ void main() {
       await store.close();
       final target = await Directory(p.join(temp.path, 'target')).create();
       final root = proof.supportRootOf(target);
-      late RestoreOutcome outcome;
-      final stall = await _longestStall(() async {
-        outcome = await RestoreService(root).restore(File(receipt.path));
-      });
+      final (stall, outcome) = await measureStall(
+        () => RestoreService(root).restore(File(receipt.path)),
+      );
       expect(outcome.mode, RestoreMode.fresh);
-      expect(stall, lessThan(_responsive));
+      expect(stall.held, lessThan(_responsive), reason: '$stall');
     }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('while a replace restore stages, reconciles and fences a multi-MB '
@@ -197,8 +169,9 @@ void main() {
       await store.close();
       // From the staged bytes on: opening the previous generation
       // (LocalStore.open's preflight) comes before and is not this work.
-      final probe = _Probe();
+      final probe = StallProbe();
       late final RestoreOutcome outcome;
+      late final Stall stall;
       try {
         outcome = await RestoreService(
           proof.supportRootOf(caseRoot),
@@ -207,13 +180,12 @@ void main() {
           },
         ).restore(File(receipt.path));
       } finally {
-        probe.stop();
+        stall = probe.stop();
       }
-      final stall = probe.longest;
       expect(probe.started, isTrue);
       expect(outcome.mode, RestoreMode.replace);
       expect(outcome.reconciliation['newer_work'], 'retained_for_review');
-      expect(stall, lessThan(_responsive));
+      expect(stall.held, lessThan(_responsive), reason: '$stall');
     }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('while an interrupted multi-MB restore is completed, and while '
@@ -236,19 +208,19 @@ void main() {
       }
 
       final completed = await interrupted('restore-intent');
-      final completing = await _longestStall(
+      final (completing, _) = await measureStall(
         () => RestoreService(root).complete(completed),
       );
       expect(selectedRestoreId(directory), completed);
-      expect(completing, lessThan(_responsive));
+      expect(completing.held, lessThan(_responsive), reason: '$completing');
 
       final kept = await interrupted('restore-fenced');
-      final keeping = await _longestStall(
+      final (keeping, _) = await measureStall(
         () => RestoreService(root).abandon(kept),
       );
       expect(pendingRestoreIds(directory), isEmpty);
       expect(selectedRestoreId(directory), completed);
-      expect(keeping, lessThan(_responsive));
+      expect(keeping.held, lessThan(_responsive), reason: '$keeping');
     }, timeout: const Timeout(Duration(minutes: 3)));
   });
 
