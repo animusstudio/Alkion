@@ -2266,5 +2266,34 @@
         "type": "int"
       }
     }
-  }
+  },
+  "trainingKeepScreenOn": "Keep the screen on during a workout",
+  "exportSpreadsheet": "Save as a spreadsheet",
+  "exportSpreadsheetSub": "Pick dates and save a CSV file with one line per set.",
+  "progressMusclesLastTrained": "{count, plural, =0{Today} =1{Yesterday} other{{count} days ago}}",
+  "@progressMusclesLastTrained": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesNotTrained": "{count, plural, =1{Not in the last week} other{Not in the last {count} weeks}}",
+  "@progressMusclesNotTrained": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressYearTitle": "Last 12 months",
+  "progressYearDays": "{count, plural, =1{1 training day} other{{count} training days}}",
+  "@progressYearDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressYearUnavailable": "The last 12 months could not be loaded."
 }

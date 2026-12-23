@@ -1110,5 +1110,13 @@
   "dropsTextSpoken": "drop {values}",
   "historyDrop": "Drop {index}",
   "historyAddDrop": "Añadir drop",
-  "historyRemoveDrop": "Quitar drop {index}"
+  "historyRemoveDrop": "Quitar drop {index}",
+  "trainingKeepScreenOn": "Mantener la pantalla encendida al entrenar",
+  "exportSpreadsheet": "Guardar como hoja de cálculo",
+  "exportSpreadsheetSub": "Elige las fechas y guarda un archivo CSV con una línea por serie.",
+  "progressMusclesLastTrained": "{count, plural, =0{Hoy} =1{Ayer} other{Hace {count} días}}",
+  "progressMusclesNotTrained": "{count, plural, =1{No en la última semana} other{No en las últimas {count} semanas}}",
+  "progressYearTitle": "Últimos 12 meses",
+  "progressYearDays": "{count, plural, =1{1 día de entrenamiento} other{{count} días de entrenamiento}}",
+  "progressYearUnavailable": "No se pudieron cargar los últimos 12 meses."
 }
