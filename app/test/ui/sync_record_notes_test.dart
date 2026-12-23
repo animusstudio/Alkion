@@ -73,7 +73,7 @@ void main() {
   }
 
   test('E-A18 only a record the server changed after a conflict is noted '
-      'Updated from the server, until Restore my version', () async {
+      'Updated from the server, until Use mine', () async {
     final (a, b, chest) = await pair();
     final theirs = (await b.targetOf('chest'))!['id'] as String;
     await a.editTarget(chest, {'target_sets': 12});
@@ -105,7 +105,7 @@ void main() {
   });
 
   test('E-A7 E-A18 after a rejection, Use the server\'s version shows '
-      'Updated from the server, and Restore my version brings the phone\'s '
+      'Updated from the server, and Use mine brings the phone\'s '
       'version back', () async {
     final (a, b, chest) = await pair();
     await b.editTarget((await b.targetOf('chest'))!['id'] as String, {
@@ -133,7 +133,7 @@ void main() {
   });
 
   test('E-A18 after a copy kept aside, Use the server\'s version over an '
-      'unsent edit shows Updated from the server until restored', () async {
+      'unsent edit shows Updated from the server until Use mine', () async {
     final (a, b, chest) = await pair();
     await b.editTarget((await b.targetOf('chest'))!['id'] as String, {
       'target_sets': 14,
@@ -210,7 +210,7 @@ void main() {
 
   test('E-A18 E-A23 a version the server took in an earlier epoch is not '
       'held now: when the server went back and its copy replaces the '
-      'phone\'s, the record is noted and Restore my version brings it '
+      'phone\'s, the record is noted and Use mine brings it '
       'back', () async {
     final server = await serve();
     final a = await phone(server);
@@ -325,6 +325,73 @@ void main() {
     await b.synced();
     expect((await a.synced()).downloaded, 1);
     expect(await described(a), isEmpty);
+  });
+
+  test('A3 parts of a record changed on each phone and merged are not noted, '
+      'nor is the other phone\'s later correction of what this one '
+      'changed', () async {
+    final (a, b, chest) = await pair();
+    final theirs = (await b.targetOf('chest'))!['id'] as String;
+    // The stand-in keeps both parts in one row, so the server's merge
+    // replaces the row of each phone; its fields lost nothing here.
+    await a.editTarget(chest, {'target_sets': 12});
+    await a.synced();
+    await b.editTarget(theirs, {'user_id': 'cable'});
+    await b.synced();
+    await a.synced();
+    expect(await described(a), isEmpty);
+    await later();
+    await b.synced();
+    await b.editTarget(theirs, {'target_sets': 15});
+    await b.synced();
+    expect((await a.synced()).downloaded, 1);
+    expect(await described(a), isEmpty);
+  });
+
+  test('A7 the note carries what clashed; Keep takes it away for good, and a '
+      'later clash is noted again', () async {
+    final (a, b, chest) = await pair();
+    final theirs = (await b.targetOf('chest'))!['id'] as String;
+    Future<void> clash(int mine, int other) async {
+      await later();
+      await a.editTarget(chest, {'target_sets': mine});
+      await later();
+      await b.editTarget(theirs, {'target_sets': other});
+      await b.synced();
+      expect((await a.synced()).superseded, 1);
+    }
+
+    await clash(12, 14);
+    final note = (await notes(a)).single;
+    expect(note.of(SyncNoteKind.updatedFromServer), isNotNull);
+    final row = note.clashes!.rows.single;
+    expect(
+      [
+        row.changed,
+        row.now.fields['target_sets'],
+        row.yours.fields['target_sets'],
+      ],
+      [
+        {'target_sets'},
+        14,
+        12,
+      ],
+    );
+    final writes = await a.rows('record_revisions');
+    expect(
+      await a.engine.keepCurrent(note.collection, note.wireId, note.clashes),
+      SyncRecordActionOutcome.done,
+    );
+    expect(await described(a), isEmpty);
+    a.restart();
+    final full = await a.synced(fullCheck: true);
+    expect([full.sent, full.downloaded], [0, 0]);
+    expect(await described(a), isEmpty);
+    expect(await a.rows('record_revisions'), hasLength(writes.length));
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 14);
+
+    await clash(16, 18);
+    expect(await described(a), ['updatedFromServer $chest null null']);
   });
 
   test('E-A7 a rejection carries the server\'s own text', () async {

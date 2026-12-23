@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart' show projectionFields;
 import 'package:alkion/data/session_repository.dart';
@@ -1144,6 +1145,36 @@ void main() {
       await agree(a, b);
       expect(await listed(a, splits, day), isEmpty);
       expect(await listed(b, splits, day), isEmpty);
+    });
+
+    test('A3 a catalog exercise each phone took on its own before the first '
+        'sync, and a setup each wrote again, lists nothing: names the store '
+        'gives its rows and revisions are no value of the user\'s', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final b = await phone(server);
+      for (final p in [a, b]) {
+        await seedCatalogExercise(p.store, bundle, SyntheticVariant.curl);
+        await later();
+      }
+      // One phone has renamed the setup and back: its revisions carry other
+      // numbers.
+      final repo = CatalogExecutionRepository.local(b.store);
+      for (final label in ['Other', '']) {
+        final live = await seedCatalogExercise(
+          b.store,
+          bundle,
+          SyntheticVariant.curl,
+        );
+        await repo.commitContextPrepared(
+          repo.prepareRenameContext(live.selection, label),
+        );
+      }
+      await b.synced();
+      final met = await a.synced();
+      expect([met.superseded, met.downloaded], [1, 1]);
+      expect(await a.engine.clashes(), isEmpty);
+      expect(await b.engine.clashes(), isEmpty);
     });
 
     test('A4 a custom exercise: the setup both renamed comes back, the setup '

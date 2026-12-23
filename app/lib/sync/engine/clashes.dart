@@ -5,8 +5,32 @@ import 'sync_storage.dart';
 // values the server's current record replaced on this phone. The mark, the
 // sheet and the two answers all read [recordClashes].
 
-/// The columns that say when a row was written, not what it says.
-const _stamps = {'created_at', 'updated_at'};
+/// What a row says about its own writing and never about the user's data:
+/// when it was written, the slug each phone makes from a name and its own
+/// row ID, and the labels that number the revisions of an exercise's binding
+/// and setups, also inside the selection a row holds. Two phones that took
+/// the same catalog exercise each on its own differ in these alone.
+const _bookkeeping = {
+  'created_at',
+  'updated_at',
+  'slug',
+  'binding_revision',
+  'bindingRevision',
+  'contextRevision',
+};
+
+/// [value] without the bookkeeping inside it, as text to compare.
+String _said(Object? value) {
+  Object? plain(Object? value) => switch (value) {
+    final Map map => {
+      for (final MapEntry(:key, :value) in map.entries)
+        if (!_bookkeeping.contains(key)) key: plain(value),
+    },
+    final List list => [for (final entry in list) plain(entry)],
+    _ => value,
+  };
+  return canonicalJson(plain(value), strict: false);
+}
 
 /// One stored row where the server's value replaced one of the user's.
 final class SyncClash {
@@ -28,7 +52,8 @@ final class SyncClash {
   final SyncRowContent yours;
 
   /// The fields the two sides differ in, everything a return of [yours]
-  /// changes except the time stamps; empty when one side removed the row.
+  /// changes except the row's bookkeeping (times, revision labels, slug);
+  /// empty when one side removed the row.
   final Set<String> changed;
   final SyncRowPlace place;
 }
@@ -78,13 +103,11 @@ bool _same(SyncRowContent a, SyncRowContent b) =>
     a.deleted == b.deleted && (a.deleted || _changed(a, b).isEmpty);
 
 /// The fields that a return from [now] to [yours] would change, apart from
-/// the stamps. A field [yours] does not hold at all was not known when it
-/// was written and stays as it is.
+/// the bookkeeping. A field [yours] does not hold at all was not known when
+/// it was written and stays as it is.
 Set<String> _changed(SyncRowContent now, SyncRowContent yours) => {
   for (final MapEntry(:key, :value) in yours.fields.entries)
-    if (!_stamps.contains(key) &&
-        canonicalJson(value, strict: false) !=
-            canonicalJson(now.fields[key], strict: false))
+    if (!_bookkeeping.contains(key) && _said(value) != _said(now.fields[key]))
       key,
 };
 
