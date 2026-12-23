@@ -9,6 +9,7 @@ import 'catalog_load_history.dart';
 import 'models.dart' show hasQualifiedCalendarDay;
 import 'progress_sets.dart' show ProgressWindow, progressWeekStart;
 import 'progress_weeks.dart' show ProgressPrWeeks;
+import 'progress_year.dart' show ProgressYear, ProgressYearWorkout;
 
 // Qualification for the pinned SQLite calendar projection. Equality rejects
 // SQLite rollover normalization; the original date text stays in its record.
@@ -181,6 +182,48 @@ class StatsRepository {
       'WHERE se.profile_id=? AND se.deleted=0 AND se.date>=? AND se.date<? '
       'AND $_qualifiedStatsDay AND s.deleted=0 AND $catalogPrSql = 1 '
       'GROUP BY se.id';
+
+  /// Live workouts of [window] with their working sets, for Progress's year of
+  /// training: one bounded, grouped read of the window's sessions on a
+  /// qualified calendar day, oldest first. A workout without working sets is
+  /// in it with zero. Re-listenable; create it once, never in `build`.
+  Stream<ProgressYear> watchYear(ProgressWindow window) => reListenable(
+    () => db
+        .watch(
+          progressYearSql,
+          parameters: [db.profileId, window.firstWeek, window.endExclusive],
+        )
+        .map(
+          (rows) => ProgressYear(
+            window: window,
+            workouts: [
+              for (final row in rows)
+                // The SQL qualification and the Dart one agree; never throw.
+                if (row['date'] case final String date
+                    when hasQualifiedCalendarDay(date))
+                  ProgressYearWorkout(
+                    id: row['id'] as String,
+                    day: date,
+                    name: ProgressYearWorkout.nameOf(
+                      row['split_label'] as String?,
+                    ),
+                    workingSets: row['n'] as int,
+                  ),
+            ],
+          ),
+        ),
+  );
+
+  /// [watchYear]'s read, one row per workout. Parameters: profile id, first
+  /// week, exclusive end. Uses the session date index.
+  @visibleForTesting
+  static const progressYearSql =
+      'SELECT se.id AS id, se.date AS date, se.split_label AS split_label, COUNT(s.id) AS n '
+      'FROM sessions se LEFT JOIN sets s ON s.profile_id=se.profile_id AND s.session_id=se.id '
+      'AND s.deleted=0 AND s.is_warmup = 0 '
+      'WHERE se.profile_id=? AND se.deleted=0 AND se.date>=? AND se.date<? '
+      'AND $_qualifiedStatsDay '
+      'GROUP BY se.id ORDER BY se.date,se.created_at,se.id';
 
   /// One-shot lookup of the exercise trained in the most recent working set,
   /// for Progress's default target. Not a watch — call once on open.

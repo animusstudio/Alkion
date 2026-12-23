@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../data/body_workload.dart' show WorkloadAvailability;
 import '../data/progress_sets.dart';
 import '../data/progress_weeks.dart';
+import '../data/progress_year.dart';
 import '../data/stats_repository.dart';
 import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
@@ -26,6 +27,7 @@ import 'progress_muscles.dart';
 import 'progress_overview.dart';
 import 'progress_period.dart';
 import 'progress_segments.dart';
+import 'progress_year.dart';
 
 /// The sentinel value used to represent the Bodyweight target.
 const String bwId = '__bodyweight__';
@@ -90,6 +92,7 @@ class ProgressScreen extends StatefulWidget {
     this.bodySurface,
     this.watchSnapshots,
     this.watchPrWeeks,
+    this.watchYear,
   }) : assert(now == null || clock == null, 'Pass now or clock, not both');
 
   final String? initialTarget;
@@ -123,6 +126,11 @@ class ProgressScreen extends StatefulWidget {
   /// (tests). Called once per window; the result must be re-listenable.
   @visibleForTesting
   final Stream<ProgressPrWeeks> Function(ProgressWindow window)? watchPrWeeks;
+
+  /// Replaces [StatsRepository.watchYear] (tests): called once per window
+  /// the year of training is read for.
+  @visibleForTesting
+  final Stream<ProgressYear> Function(ProgressWindow window)? watchYear;
 
   @override
   State<ProgressScreen> createState() => ProgressScreenState();
@@ -173,6 +181,11 @@ class ProgressScreenState extends State<ProgressScreen>
   SharedLatest<ProgressSetsSnapshot>? _snapshots;
   SharedLatest<ProgressPrWeeks>? _prWeeks;
   ProgressOverviewSource? _overview;
+
+  // The Overview's year of training: its own window, whatever the period, so
+  // a wider or repeated read of the others leaves it as it is.
+  SharedLatest<ProgressYear>? _yearRead;
+  ProgressYearSource? _year;
   int _snapshotGeneration = 0;
 
   /// The chosen period, which the period rows show.
@@ -270,6 +283,10 @@ class ProgressScreenState extends State<ProgressScreen>
     } else if (reads && _prsFailed) {
       _retryPrs();
     }
+    if (_section == ProgressSection.overview && _failed(_yearRead!)) {
+      _connectYear();
+      _overview = _overviewSource();
+    }
   }
 
   /// The shared read ended, errored or reported the store unavailable: only
@@ -295,17 +312,37 @@ class ProgressScreenState extends State<ProgressScreen>
     _connect();
   }
 
+  /// The Overview's source over the current reads.
+  ProgressOverviewSource _overviewSource() => ProgressOverviewSource(
+    window: _window!,
+    snapshots: _snapshots!.stream,
+    prWeeks: _prWeeks!.stream,
+    year: _year,
+  );
+
+  /// Reads the year of training ending in the current week, unless it is
+  /// already read or loading.
+  void _connectYear() {
+    final window = ProgressWindow.ending(_clock(), weeks: progressYearWeeks);
+    final held = _yearRead;
+    if (held != null && _year!.window == window && !_failed(held)) return;
+    final read = SharedLatest(
+      widget.watchYear?.call(window) ??
+          StatsRepository.local(
+            context.read<LocalDatabase>(),
+          ).watchYear(window),
+    );
+    _yearRead = read;
+    _year = ProgressYearSource(window: window, year: read.stream);
+  }
+
   /// A new PR-weeks read over the current window, after the last one failed;
   /// the snapshots stay as they are.
   void _retryPrs() {
     final window = _window!;
     final prWeeks = SharedLatest(_readPrWeeks(window));
     _prWeeks = prWeeks;
-    _overview = ProgressOverviewSource(
-      window: window,
-      snapshots: _snapshots!.stream,
-      prWeeks: prWeeks.stream,
-    );
+    _overview = _overviewSource();
   }
 
   Stream<ProgressSetsSnapshot> _readSnapshots(ProgressWindow window) =>
@@ -324,11 +361,8 @@ class ProgressScreenState extends State<ProgressScreen>
     _window = window;
     _snapshots = shared;
     _prWeeks = prWeeks;
-    _overview = ProgressOverviewSource(
-      window: window,
-      snapshots: shared.stream,
-      prWeeks: prWeeks.stream,
-    );
+    _connectYear();
+    _overview = _overviewSource();
     _snapshotGeneration++;
     _stopWidening();
     _shownWeeks = _weeks;
@@ -347,11 +381,7 @@ class ProgressScreenState extends State<ProgressScreen>
     _window = window;
     shared.replace(_readSnapshots(window));
     _prWeeks!.replace(_readPrWeeks(window));
-    _overview = ProgressOverviewSource(
-      window: window,
-      snapshots: shared.stream,
-      prWeeks: _prWeeks!.stream,
-    );
+    _overview = _overviewSource();
   }
 
   /// Weeks the snapshot on screen holds; none yet counts as the window's.
@@ -504,6 +534,7 @@ class ProgressScreenState extends State<ProgressScreen>
             weeks: _weeks,
             shownWeeks: _shownWeeks,
             onWeeksChanged: _choosePeriod,
+            today: _clock(),
           ),
         ),
       ),
