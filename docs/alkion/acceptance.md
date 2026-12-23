@@ -6,6 +6,21 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Day editor without cards: host checks, 2026-12-23
+
+[Plan](../plans/2026-12-23-day-editor-lines.md) T1, branch `feat/day-editor-lines-20261223`, on the
+supersets branch below; code at `4590a563`.
+
+- PASS on the host at `4590a563`: `make -C app test` (6,325 passed, 4 skipped),
+  `make -C app analyze`, `make -C app format`.
+- What was checked: no fill, outline or gap and exactly one hairline between neighbours in both
+  themes (A1, A2, A6); artwork in one line and the values on one line at 412 dp in English (A3;
+  the other languages can take two); dragging up and down with long and short rows, and no row
+  above moving while an exercise is edited (A4); four languages at 320 and 412 dp, text 1.0 and
+  2.0 (A5).
+- Limits: host only; a phone, TalkBack and the real drag shadow were not looked at. At 320 dp and
+  2.0 text the names of a superset are cut while it is dragged, as before.
+
 ## Supersets and drop sets: host checks, 2026-12-23
 
 [Specification](../specs/2026-12-22-supersets-and-drop-sets.md) and

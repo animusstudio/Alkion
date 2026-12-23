@@ -93,7 +93,12 @@ distance, which now covers one more, shorter row; it needs a distance taken from
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| T1 Flat day editor | In work | | |
-| T2 Records | Not started | | |
+| T1 Flat day editor | Done | `f44476b4`, `d0553693`, `4e294c7d`, `4590a563` | FAIL at `d0553693` (row height floor moved the open exercise; estimate too high; dragged fill; toggle height), fixed; re-check at `4590a563` PASS |
+| T2 Records | Done | | |
 
-Next: T1, its review, T2, then the owner's look at it on the phone.
+Added while building: closed rows have a least height, so a tall row can be dragged up past a short
+one. The dragged fill is `surface`, as in the reorder sheet.
+Known: that height is kept while an exercise is open, so after adding exercises or an aborted drag it
+can be out of date until one is closed or dropped in a new place. No stuck drag was seen.
+
+Next: the owner's look at it on the phone, then the owner's word on publishing, after the supersets.
