@@ -97,9 +97,11 @@ class _Host extends StatefulWidget {
     this.unit = Unit.kg,
     this.rirControls = RirControls.show,
     this.loadReference,
+    this.minHeight = 0,
   });
 
   final List<_Entry> entries;
+  final double minHeight;
   final String? expanded;
   final Unit unit;
   final RirControls rirControls;
@@ -134,6 +136,7 @@ class _HostState extends State<_Host> {
           unit: widget.unit,
           rirControls: widget.rirControls,
           loadReference: widget.loadReference,
+          minHeight: widget.minHeight,
           expanded: expanded == e.key,
           onToggle: () => setState(() {
             toggles++;
@@ -466,38 +469,6 @@ void main() {
           ),
         );
         final wide = c.width >= 412 && c.textScale <= 1.3;
-        // What the list takes as a closed row's height covers it.
-        for (final (key, draft, name) in [
-          ('b', loaded(warmupSets: 2, rirLow: 2, rirHigh: 2), longName),
-          ('c', loaded(profile: 'duration_distance_optional'), 'Rower'),
-        ]) {
-          final row = find.byKey(ValueKey(key), skipOffstage: false);
-          await tester.scrollUntilVisible(
-            toggleOf(key),
-            100,
-            scrollable: verticalScrollableIn(find.byType(_Host)),
-          );
-          final context = tester.element(row);
-          final height = DaySlotRow.closedHeight(
-            context,
-            name: name,
-            labels: slotSummary(
-              slotFromDraft(draft),
-              bench,
-            ).labels(lookupAppLocalizations(c.locale), UnitService()),
-            width: c.width,
-          );
-          expect(
-            height,
-            greaterThanOrEqualTo(tester.getSize(row).height),
-            reason: '$where $key',
-          );
-        }
-        await tester.scrollUntilVisible(
-          toggleOf('a'),
-          -100,
-          scrollable: verticalScrollableIn(find.byType(_Host)),
-        );
         await openMore(tester);
         expect(find.byKey(const Key('day-slot-warmups')), findsOneWidget);
         expect(
@@ -526,6 +497,84 @@ void main() {
       });
     }
   });
+
+  for (final code in ['en', 'de', 'es', 'it']) {
+    testWidgets('the height worked out for a closed row is its height, $code', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(Locale(code));
+      final drafts = {
+        'Dip': loaded(),
+        'Incline dumbbell triceps extension': loaded(
+          warmupSets: 2,
+          rirLow: 1,
+          rirHigh: 2,
+          rirPolicy: RirPolicy.target,
+          profile: 'reps_duration_optional_load',
+          targets: {'reported_load': metric('reported_load', '102.5')},
+        )..targetDrops = 2,
+        longName: loaded(warmupSets: 1, rirLow: 2, rirHigh: 2),
+        'Rower': loaded(profile: 'duration_distance_optional'),
+      };
+      for (final width in [320.0, 360.0, 393.0, 412.0, 480.0]) {
+        for (final textScale in [1.0, 1.31, 1.5, 2.0]) {
+          setPhone(tester, width: width, height: 2400, textScale: textScale);
+          await _pumpHost(
+            tester,
+            tall: false,
+            locale: Locale(code),
+            _Host(
+              entries: [
+                for (final MapEntry(key: name, value: draft) in drafts.entries)
+                  _Entry(name, draft, name: name),
+              ],
+            ),
+          );
+          for (final MapEntry(key: name, value: draft) in drafts.entries) {
+            final row = find.byKey(ValueKey(name));
+            expect(
+              DaySlotRow.closedHeight(
+                tester.element(row),
+                name: name,
+                labels: slotSummary(
+                  slotFromDraft(draft),
+                  bench,
+                ).labels(l, UnitService()),
+                width: width,
+              ),
+              moreOrLessEquals(tester.getSize(row).height, epsilon: 1),
+              reason: '$name at $width dp $textScale',
+            );
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+  }
+
+  for (final width in [320.0, 412.0]) {
+    testWidgets('a row given more height opens from its top and bottom edge at '
+        '${width.round()}dp', (tester) async {
+      setPhone(tester, width: width);
+      const height = 180.0;
+      final state = await _pumpHost(
+        tester,
+        tall: false,
+        _Host(minHeight: height, entries: [_Entry('a', loaded())]),
+      );
+      final row = tester.getRect(find.byKey(const ValueKey('a')));
+      expect(row.height, height);
+      expect(tester.getRect(toggleOf('a')).top, row.top);
+      for (final (i, y) in [row.top + 4, row.bottom - 4].indexed) {
+        await tester.tapAt(Offset(100, y));
+        await tester.pumpAndSettle();
+        expect(state.toggles, 2 * i + 1);
+        expect(state.expanded, 'a');
+        await tester.tap(toggleOf('a'));
+        await tester.pumpAndSettle();
+      }
+    });
+  }
 
   group('More', () {
     for (final locale in const [Locale('en'), Locale('it')]) {

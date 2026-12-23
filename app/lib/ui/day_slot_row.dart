@@ -145,9 +145,9 @@ class DaySlotRow extends StatefulWidget {
   final bool enabled;
 
   /// The height a closed row of [name] and the chips [labels] takes in
-  /// [width], or a little more. The list keeps every row at two thirds of the
-  /// tallest with it: Flutter's list cannot move a row up past one of less
-  /// than half its height, and at just half it leaves no room to drop it.
+  /// [width]. The list keeps every row at two thirds of the tallest with it:
+  /// Flutter's list cannot move a row up past one of less than half its
+  /// height, and at just half it leaves no room to drop it.
   static double closedHeight(
     BuildContext context, {
     required String name,
@@ -155,24 +155,44 @@ class DaySlotRow extends StatefulWidget {
     required double width,
   }) {
     final narrow = _isNarrow(context, width);
+    final style = _nameStyle(context);
     // Beside the artwork, the gaps, the handle and the bin.
     final beside = width - _margin - SlotThumbnail.defaultWidth - 12 - 104;
-    final nameHeight = labelHeight(
+    final nameHeight = FitLabel.measure(
       context,
       name,
-      _nameStyle(context),
-      lines: _nameLines(narrow),
-      space: beside,
-    );
+      style: style,
+      maxLines: _nameLines(narrow),
+      maxWidth: beside,
+    ).height;
+    if (narrow) {
+      return math.max(SlotThumbnail.defaultHeight, nameHeight) +
+          24 +
+          _chipsBelow(context, labels, width);
+    }
     final chips = SlotSummaryChips.heightOf(
       context,
       labels,
-      width: narrow ? width - _margin - 16 : beside,
+      inherited: style,
+      width: beside,
     );
-    return narrow
-        ? math.max(SlotThumbnail.defaultHeight, nameHeight) + 24 + chips + 12
-        : math.max(SlotThumbnail.defaultHeight, nameHeight + 6 + chips) + 24;
+    return math.max(SlotThumbnail.defaultHeight, nameHeight + 6 + chips) + 24;
   }
+
+  /// The height of the chips under a narrow row's name, and of their space.
+  static double _chipsBelow(
+    BuildContext context,
+    List<String> labels,
+    double width,
+  ) =>
+      SlotSummaryChips.heightOf(
+        context,
+        labels,
+        // What a [Material] gives its content.
+        inherited: Theme.of(context).textTheme.bodyMedium!,
+        width: width - _margin - 16,
+      ) +
+      12;
 
   @override
   State<DaySlotRow> createState() => _DaySlotRowState();
@@ -277,7 +297,7 @@ class _DaySlotRowState extends State<DaySlotRow> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _header(context, narrow),
+              _header(context, narrow, box.maxWidth),
               // The body stays mounted while it folds away, so a collapse
               // shrinks the body itself rather than an empty space.
               Fold(
@@ -305,13 +325,19 @@ class _DaySlotRowState extends State<DaySlotRow> {
 
   // ── Header ────────────────────────────────────────────────────────────────
 
-  Widget _header(BuildContext context, bool narrow) {
+  Widget _header(BuildContext context, bool narrow, double width) {
     final l = AppLocalizations.of(context), t = context.tokens;
     // As [SlotSummaryChips] reads it, so the spoken chips match the shown.
     final units = Provider.of<UnitService?>(context) ?? UnitService();
     final summary = _summary;
     final chips = SlotSummaryChips(summary: summary);
-    final spoken = [_name, ...summary.labels(l, units)].join('\n');
+    final labels = summary.labels(l, units);
+    final spoken = [_name, ...labels].join('\n');
+    // The toggle fills what [DaySlotRow.minHeight] adds, so all of the row
+    // answers a tap.
+    final filled = narrow && widget.minHeight > 0
+        ? widget.minHeight - DaySlotRow._chipsBelow(context, labels, width)
+        : widget.minHeight;
 
     final name = FitLabel(
       _name,
@@ -323,7 +349,8 @@ class _DaySlotRowState extends State<DaySlotRow> {
       focusNode: _toggleFocus,
       onPressed: _toggle,
       style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
+        minimumSize: Size(48, math.max(48, filled)),
+        textStyle: _nameStyle(context),
         // Square and to the edge, for the press highlight.
         padding: const EdgeInsets.fromLTRB(_margin, 12, 0, 12),
         shape: const RoundedRectangleBorder(),
@@ -386,11 +413,9 @@ class _DaySlotRowState extends State<DaySlotRow> {
       ),
     );
 
-    return Container(
-      constraints: BoxConstraints(minHeight: widget.minHeight),
+    return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
