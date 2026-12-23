@@ -175,5 +175,7 @@ waited. The same store opened by `89a58889` then took both in.
 
 Integrated checks at `aa7a70db`: all PASS, figures in the [acceptance](../alkion/acceptance.md).
 
-Next: the final review, then the owner's word on publishing and on a phone build. No build goes out before T6: until then a workout with drops
-does not open on a second device.
+Final review of `390fd3f8..1ce25646`: FINDINGS, three minor, all wording in the documents, fixed; no
+product fault. It followed one workout from the plan to a second device and a restored backup.
+
+Next: the owner's word on publishing and on a phone build.
