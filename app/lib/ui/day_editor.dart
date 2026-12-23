@@ -33,7 +33,7 @@ import '../settings/settings_service.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
 import '../units/unit_service.dart';
-import 'day_slot_card.dart';
+import 'day_slot_row.dart';
 import 'slot_modes.dart' show hasLoadRow, newSlotDefaults;
 import 'slot_summary.dart' show slotFromDraft, slotSummary;
 import '../widgets/glyph_loading.dart';
@@ -777,13 +777,13 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     final rows = order.rows;
     final l = AppLocalizations.of(context);
     final units = Provider.of<UnitService?>(context) ?? UnitService();
-    // Two thirds of the tallest: see [DaySlotCard.closedHeight].
+    // Two thirds of the tallest: see [DaySlotRow.closedHeight].
     final minHeight =
         _slots.fold(
           0.0,
           (tallest, slot) => math.max(
             tallest,
-            DaySlotCard.closedHeight(
+            DaySlotRow.closedHeight(
               context,
               name: _nameOf(slot),
               labels: slotSummary(
@@ -881,7 +881,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     final selection = slot.draft.catalog;
     return Reveal(
       key: slot.rowKey,
-      child: DaySlotCard(
+      child: DaySlotRow(
         instanceKey: slot.instanceKey,
         draft: slot.draft,
         exercise: _exerciseOf(slot),

@@ -74,8 +74,8 @@ TextStyle _nameStyle(BuildContext context) => WorkoutType.body(
 /// The row edits [draft] in place, only through `slot_modes.dart` and the
 /// set-count and metric writers below, and then calls [onChanged]. The host
 /// owns which row is open ([expanded], [onToggle]) and the removal.
-class DaySlotCard extends StatefulWidget {
-  const DaySlotCard({
+class DaySlotRow extends StatefulWidget {
+  const DaySlotRow({
     super.key,
     required this.instanceKey,
     required this.draft,
@@ -175,10 +175,10 @@ class DaySlotCard extends StatefulWidget {
   }
 
   @override
-  State<DaySlotCard> createState() => _DaySlotCardState();
+  State<DaySlotRow> createState() => _DaySlotRowState();
 }
 
-class _DaySlotCardState extends State<DaySlotCard> {
+class _DaySlotRowState extends State<DaySlotRow> {
   /// The RIR row stays visible while this row is open once it has shown, so
   /// clearing RIR under `RirControls.off` does not take the row away.
   bool _rirLatched = false;
@@ -212,7 +212,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
       slotSummary(slotFromDraft(_draft), widget.exercise);
 
   @override
-  void didUpdateWidget(DaySlotCard oldWidget) {
+  void didUpdateWidget(DaySlotRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.expanded) {
       _rirLatched = false;
@@ -757,7 +757,7 @@ class _DragHandle extends StatelessWidget {
   );
 }
 
-/// The heading row over the [DaySlotCard]s of a superset. Its handle moves all
+/// The heading row over the [DaySlotRow]s of a superset. Its handle moves all
 /// of them.
 class DaySupersetHeading extends StatelessWidget {
   const DaySupersetHeading({

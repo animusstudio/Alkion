@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -132,7 +132,7 @@ void main() {
     setPhone(tester, width: 412);
     final guard = EditorGuard();
     await _mountDay(tester, harness, guard);
-    final cards = tester.widgetList<DaySlotCard>(find.byType(DaySlotCard));
+    final cards = tester.widgetList<DaySlotRow>(find.byType(DaySlotRow));
     expect(cards, hasLength(4));
     expect(cards.where((c) => c.expanded), isEmpty);
 
@@ -140,7 +140,7 @@ void main() {
     await settleReal(tester, ticks: 3);
     expect(
       tester
-          .widgetList<DaySlotCard>(find.byType(DaySlotCard))
+          .widgetList<DaySlotRow>(find.byType(DaySlotRow))
           .where((c) => c.expanded)
           .map((c) => c.displayName ?? c.exercise.name),
       ['Bench Press'],
@@ -151,7 +151,7 @@ void main() {
     // One card open at a time.
     expect(
       tester
-          .widgetList<DaySlotCard>(find.byType(DaySlotCard))
+          .widgetList<DaySlotRow>(find.byType(DaySlotRow))
           .where((c) => c.expanded)
           .map((c) => c.displayName ?? c.exercise.name),
       ['Brand New Movement'],
@@ -226,7 +226,7 @@ void main() {
     await add(real.SyntheticVariant.curl);
     await add(real.SyntheticVariant.standingPress);
     final cards = tester
-        .widgetList<DaySlotCard>(find.byType(DaySlotCard))
+        .widgetList<DaySlotRow>(find.byType(DaySlotRow))
         .toList();
     expect(cards, hasLength(2));
     expect(cards.map((c) => c.draft.catalog), everyElement(isNotNull));

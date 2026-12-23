@@ -9,7 +9,7 @@ import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/settings/settings_service.dart' show RirControls;
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/split_tab.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -58,7 +58,7 @@ void main() {
               buildDefaultDragHandles: false,
               onReorderItem: (_, _) {},
               children: [
-                DaySlotCard(
+                DaySlotRow(
                   key: const ValueKey('card'),
                   instanceKey: slot.instanceKey,
                   draft: slot.draft,

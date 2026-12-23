@@ -1,6 +1,6 @@
 import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/shell/w_tab_bar.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/day_view.dart';
 import 'package:alkion/ui/split_tab.dart';
 import 'package:alkion/widgets/settle.dart';
@@ -128,7 +128,7 @@ void main() {
     await settleReal(tester, ticks: 10);
     expect(await painted(), [false, true], reason: 'day view');
     tester.widget<DayView>(find.byType(DayView)).onEdit();
-    await settleUntilFound(tester, find.byType(DaySlotCard), where: 'editor');
+    await settleUntilFound(tester, find.byType(DaySlotRow), where: 'editor');
     await settleReal(tester, ticks: 10);
     expect(await painted(), [false, true], reason: 'editor');
     await harness.unmount(tester);

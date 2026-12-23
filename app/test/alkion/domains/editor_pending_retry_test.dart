@@ -12,7 +12,7 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/widgets/plan_form.dart';
@@ -367,7 +367,7 @@ void main() {
             );
             expect(find.byType(BottomSheet), findsNothing);
             final rows = tester
-                .widgetList<DaySlotCard>(find.byType(DaySlotCard))
+                .widgetList<DaySlotRow>(find.byType(DaySlotRow))
                 .toList();
             expect(rows.map((r) => r.draft.exerciseId), ['ex', 'other']);
             expect(rows.every((r) => !r.enabled), isTrue);
@@ -380,7 +380,7 @@ void main() {
             await tester.pump();
             expect(
               tester
-                  .widgetList<DaySlotCard>(find.byType(DaySlotCard))
+                  .widgetList<DaySlotRow>(find.byType(DaySlotRow))
                   .map((r) => r.draft.exerciseId),
               ['ex', 'other'],
             );

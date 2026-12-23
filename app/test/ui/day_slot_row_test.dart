@@ -8,7 +8,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/app_theme.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/slot_modes.dart';
 import 'package:alkion/ui/slot_summary.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -125,7 +125,7 @@ class _HostState extends State<_Host> {
       final e = entries[i];
       return KeyedSubtree(
         key: ValueKey(e.key),
-        child: DaySlotCard(
+        child: DaySlotRow(
           instanceKey: e.key,
           draft: e.draft,
           exercise: bench,
@@ -291,7 +291,7 @@ void main() {
         tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
       await _pumpHost(tester, _Host(entries: [_Entry('a', loaded())]));
-      final row = find.byType(DaySlotCard);
+      final row = find.byType(DaySlotRow);
       final closed = tester.getSize(row).height;
       await tester.tap(toggleOf('a'));
       await tester.pump();
@@ -394,7 +394,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(state.expanded, isNull);
       expect(body, findsOneWidget);
-      final card = find.byType(DaySlotCard);
+      final card = find.byType(DaySlotRow);
       final folding = tester.getSize(card).height;
       await tester.pumpAndSettle();
       expect(body, findsNothing);
@@ -478,7 +478,7 @@ void main() {
             scrollable: verticalScrollableIn(find.byType(_Host)),
           );
           final context = tester.element(row);
-          final height = DaySlotCard.closedHeight(
+          final height = DaySlotRow.closedHeight(
             context,
             name: name,
             labels: slotSummary(
@@ -1130,7 +1130,7 @@ void main() {
         wrapL10n(
           ListView(
             children: [
-              DaySlotCard(
+              DaySlotRow(
                 instanceKey: 'a',
                 draft: draft,
                 exercise: bench,

@@ -9,7 +9,7 @@ import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/ui/day_slot_card.dart';
+import 'package:alkion/ui/day_slot_row.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/ui/slot_summary.dart';
 import 'package:flutter/material.dart';
@@ -77,7 +77,7 @@ void main() {
     );
     await settleUntilFound(
       tester,
-      find.byType(DaySlotCard),
+      find.byType(DaySlotRow),
       where: 'day editor',
     );
     // The dissolve over the loaded editor takes no pointer.
@@ -109,8 +109,8 @@ void main() {
 
   /// The day on screen, top to bottom.
   String shown(WidgetTester tester) {
-    final cards = find.byType(DaySlotCard).evaluate().map((element) {
-      final card = element.widget as DaySlotCard;
+    final cards = find.byType(DaySlotRow).evaluate().map((element) {
+      final card = element.widget as DaySlotRow;
       return (
         letter: _names[card.displayName ?? card.exercise.name] ?? '?',
         top: tester.getTopLeft(find.byWidget(card)).dy,
@@ -125,8 +125,8 @@ void main() {
     return text.toString();
   }
 
-  DaySlotCard cardOf(WidgetTester tester, String name) => tester
-      .widgetList<DaySlotCard>(find.byType(DaySlotCard))
+  DaySlotRow cardOf(WidgetTester tester, String name) => tester
+      .widgetList<DaySlotRow>(find.byType(DaySlotRow))
       .singleWhere((card) => (card.displayName ?? card.exercise.name) == name);
 
   Rect rectOf(WidgetTester tester, String name) =>
@@ -341,9 +341,9 @@ void main() {
 
     /// The opacity each card is drawn at, by its letter.
     Map<String, double> drawn() => {
-      for (final element in find.byType(DaySlotCard).evaluate())
-        _names[(element.widget as DaySlotCard).displayName ??
-                (element.widget as DaySlotCard).exercise.name] ??
+      for (final element in find.byType(DaySlotRow).evaluate())
+        _names[(element.widget as DaySlotRow).displayName ??
+                (element.widget as DaySlotRow).exercise.name] ??
             '?': tester
             .widgetList<FadeTransition>(
               find.ancestor(
@@ -680,7 +680,7 @@ void main() {
       expect(shown(tester), 'B+C A D');
       for (final fade in tester.widgetList<FadeTransition>(
         find.ancestor(
-          of: find.byType(DaySlotCard),
+          of: find.byType(DaySlotRow),
           matching: find.byType(FadeTransition),
         ),
       )) {
@@ -779,7 +779,7 @@ void main() {
       );
       await mount(tester);
       List<String> order() =>
-          (tester.widgetList<DaySlotCard>(find.byType(DaySlotCard)).toList()
+          (tester.widgetList<DaySlotRow>(find.byType(DaySlotRow)).toList()
                 ..sort(
                   (a, b) => tester
                       .getTopLeft(find.byWidget(a))
