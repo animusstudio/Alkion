@@ -20,7 +20,6 @@ ordinary events break that:
    the app before the database is closed, every later start refuses.
 2. **The last frame is incomplete.** The app is killed, or the battery ends, while a frame is
    appended. SQLite has no commit for it.
-
 3. **An unfinished save left frames behind.** A large transaction writes frames before its commit.
    If it is rolled back and a smaller one commits, or the app dies inside it, whole frames with the
    current salts and a wrong checksum stay after the last commit. The design review reproduced it
@@ -49,10 +48,13 @@ that loss cannot be told from the file.
 SQLite's own rule would take the valid start of the log and silently drop committed saves behind a
 damaged frame. R3 refuses there instead.
 
-## Known limit
+## Known limits
 
-A commit frame that was itself only half written when the app or the power stopped, or a commit
-mark behind a half-written frame, still refuses, because it looks like damage to a committed save.
+- Some stops inside the last writes of a large save still refuse: its commit frame was half written,
+  or was written before earlier frames got their final checksums. The files look like damage to a
+  committed save. That save had not been confirmed and nothing committed before it is lost.
+- Damage that turns exactly the commit mark of the last save into zero looks like an unfinished save,
+  so the store opens at the save before it, as SQLite does.
 
 ## Non-goals
 
