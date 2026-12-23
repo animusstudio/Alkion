@@ -96,8 +96,9 @@ build-apk:
 	@case "$(ALKION_FLAVOR)" in dev|supported) ;; *) echo 'ALKION_FLAVOR must be dev or supported.' >&2; exit 2 ;; esac
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
-	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
+	$(MAKE) verify-body-models
 	$(FLUTTER) build apk --debug --no-pub --flavor "$(ALKION_FLAVOR)"$(SYNC_DEFINES)
+	python3 tool/verify_body_models.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk"
 	python3 tool/verify_catalog_apk.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk" $(CATALOG_APPROVED_PAIR) --catalog-only
 build-apk-dev:
 	$(MAKE) build-apk ALKION_FLAVOR=dev
@@ -107,7 +108,6 @@ build-apk-supported:
 # the notification trace and ALKION_TIMING=1 the startup and frame timing log.
 LOCAL_TEST_DEFINES = $(if $(filter 1,$(ALKION_NOTIFICATION_TRACE)), --dart-define=ALKION_NOTIFICATION_TRACE=true)$(if $(filter 1,$(ALKION_TIMING)), --dart-define=ALKION_TIMING=true)
 # Release-mode ARM64 Dev APK signed with the disposable debug certificate only.
-# ALKION_PRIVATE_BODY_ASSETS=1 adds the verified staged body models.
 # ANDROID_NDK_DIR is the Flutter-pinned NDK the APK verifier strips with.
 build-apk-local-test-release:
 	@test "$${ALKION_LOCAL_RELEASE_TEST}" = 1 || (echo 'Set ALKION_LOCAL_RELEASE_TEST=1 for a private release-mode test APK.' >&2; exit 2)
@@ -116,8 +116,9 @@ build-apk-local-test-release:
 	@test -n "$${ANDROID_NDK_DIR}" || (echo 'Set ANDROID_NDK_DIR to the explicit Flutter-pinned NDK 28.2.13676358 directory.' >&2; exit 2)
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
-	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
+	$(MAKE) verify-body-models
 	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
+	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-release.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-release.apk $(CATALOG_APPROVED_PAIR) --platform android-arm64 --generated-jni-dir build/app/intermediates/flutter/devRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR}"
 # Profile-mode ARM64 Dev APK for Flutter timeline and timing runs, signed like
 # a debug build with the disposable debug certificate only. Same options as
@@ -128,8 +129,9 @@ build-apk-local-test-profile:
 	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug-key directory.' >&2; exit 2)
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
-	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
+	$(MAKE) verify-body-models
 	$(FLUTTER) build apk --profile --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
+	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk $(CATALOG_APPROVED_PAIR) --catalog-only
 # Implicit app/device/scaffold actions and retired capture/release routes
 # remain unavailable; use explicit build and qualification routes above.
@@ -158,21 +160,23 @@ sync-reference-server:
 	$(DART) run tool/sync_reference/main.dart $(SYNC_REFERENCE_ARGS)
 
 # Isolated synthetic artwork checkpoint; does not open an Alkion store.
-.PHONY: build-character-body-preview stage-character-body verify-character-body
+.PHONY: build-character-body-preview verify-body-models test-body-models
 build-character-body-preview:
+	$(MAKE) verify-body-models
 	ALKION_BODY_PREVIEW_OFFLINE=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target lib/character_body_preview.dart
-stage-character-body:
-	@test -n "$(BODY_MALE_ASSETS)" -a -n "$(BODY_FEMALE_ASSETS)" || (echo 'Supply explicit private BODY_MALE_ASSETS and BODY_FEMALE_ASSETS.' >&2; exit 2)
-	python3 tool/stage_character_body.py --male-assets "$(BODY_MALE_ASSETS)" --female-assets "$(BODY_FEMALE_ASSETS)"
-verify-character-body:
-	python3 tool/stage_character_body.py --verify
+	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
+verify-body-models:
+	python3 tool/verify_body_models.py
+test-body-models:
+	python3 -m unittest discover -s tool -p test_verify_body_models.py
 
 # Separate offline, synthetic ARM64 artifact. Build only; never install a device.
 .PHONY: build-character-body-preview-isolated
 build-character-body-preview-isolated:
 	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug signer directory.' >&2; exit 2)
-	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
+	$(MAKE) verify-body-models
 	ALKION_ISOLATED_BODY_PREVIEW=1 ALKION_BODY_PREVIEW_OFFLINE=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target-platform android-arm64 --target lib/character_body_preview.dart
+	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
 	cp -- build/app/outputs/flutter-apk/app-dev-debug.apk build/app/outputs/flutter-apk/alkion-body-preview-isolated-debug.apk
 
 # Rebuild approved brand PNGs, then the existing Android resource set.

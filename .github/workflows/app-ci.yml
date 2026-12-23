@@ -34,6 +34,11 @@ jobs:
       - name: Test catalog bundle guards
         run: make -C app test-catalog-import verify-catalog-bundle test-catalog-apk
 
+      - name: Check the bundled body figure
+        run: |
+          make -C app test-body-models verify-body-models
+          node app/tool/check_character_body.mjs
+
       # Every test file under app/test runs in exactly one bundle or is on the
       # isolation list (app/tool/test_bundles_isolated.txt).
       - name: Check test bundles

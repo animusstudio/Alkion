@@ -1,0 +1,60 @@
+{
+ "version": 1,
+ "binary": "body.mesh.bin",
+ "sha256": "71633dc50607d35912e049de1c4e2c0162242d1f978b5ff88d629caea937eeba",
+ "attributes": {
+  "positions": {
+   "byteOffset": 0,
+   "count": 276759,
+   "type": "<f4"
+  },
+  "normals": {
+   "byteOffset": 1107036,
+   "count": 276759,
+   "type": "<f4"
+  },
+  "uv": {
+   "byteOffset": 2214072,
+   "count": 184506,
+   "type": "<f4"
+  },
+  "groups": {
+   "byteOffset": 2952096,
+   "count": 369012,
+   "type": "|u1"
+  },
+  "shares": {
+   "byteOffset": 3321108,
+   "count": 369012,
+   "type": "|u1"
+  },
+  "indices": {
+   "byteOffset": 3690120,
+   "count": 540000,
+   "type": "<u4"
+  },
+  "regions": {
+   "byteOffset": 5850120,
+   "count": 180000,
+   "type": "|u1"
+  }
+ },
+ "vertices": 92253,
+ "triangles": 180000,
+ "regions": [
+  null,
+  "chest",
+  "back",
+  "shoulders",
+  "quads",
+  "hamstrings",
+  "calves",
+  "biceps",
+  "triceps",
+  "glutes",
+  "core",
+  "forearms",
+  "adductors",
+  "abductors"
+ ]
+}

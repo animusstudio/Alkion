@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
+import {inflateSync} from 'node:zlib';
 import {runInNewContext} from 'node:vm';
 import {validateDisplay,validatePick,regions,protocolVersion,maxPitch} from '../assets/character_body/protocol.js';
 import {loadMesh,pickSurfaceRegion,VolumeRenderer,orbitFrame} from '../assets/character_body/renderer.js';
-import {fullerMesh} from '../assets/character_body/geometry.js';
-import {posedMesh} from '../assets/character_body/pose-geometry.js';
-import {surfaceRegions,surfaceProjectionRevision,regionProjectionGLSL} from '../assets/character_body/regions.js';
+import {regionHeat} from '../assets/character_body/material.js';
+import {sourceMesh} from '../assets/character_body/source-geometry.js';
+import {surfaceRegions,surfaceProjectionRevision} from '../assets/character_body/regions.js';
 import {MotionLoop,INTRO_MS,introYaw} from '../assets/character_body/motion.js';
 
 assert.equal(protocolVersion,5);assert.equal(maxPitch,Math.PI/4);
@@ -14,17 +15,44 @@ const display={version:5,style:'male',scores:Object.fromEntries(regions.map(k=>[
 assert.equal(validateDisplay(display),display);
 assert.deepEqual(surfaceRegions.filter(Boolean),regions);
 assert.equal(regions.length,13);assert.equal(surfaceRegions[12],'adductors');assert.equal(surfaceRegions[13],'abductors');
-assert.equal(surfaceProjectionRevision,'alkion-surface-5');
-// Painted ids are read through the island-guarded soft mask, never raw.
-assert.ok(regionProjectionGLSL.includes('float softMask(sampler2D masks,sampler2D islands'));
-{const source=readFileSync(new URL('../assets/character_body/renderer.js',import.meta.url),'utf8');
- assert.ok(source.includes('projectRegion(sourcePosition,softMask(sourceMasks,sourceIslands,sourceUV,sourcePosition,mask.r))'),'The geometry pass reads ids through softMask');
- assert.ok(source.includes("gl.uniform1i(gl.getUniformLocation(program,'sourceIslands'),1)"),'Islands sample from unit 1');
- assert.ok(source.includes('gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.islands);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);'),'The GPU geometry pass rebinds the islands on unit 1 after the composer');}
-// Each code-defined field writes its own atlas row; hip fields yield to painted masks.
-for(const id of [9,10,11,12,13])assert.ok(regionProjectionGLSL.includes(`return ${id}.0/255.0`),`projected row ${id}`);
-assert.ok(regionProjectionGLSL.indexOf('return 11.0/255.0')<regionProjectionGLSL.indexOf('if(original>.5/255.0)return original;'));
-assert.ok(regionProjectionGLSL.indexOf('if(original>.5/255.0)return original;')<regionProjectionGLSL.indexOf('return 13.0/255.0'));
+assert.equal(surfaceProjectionRevision,'alkion-surface-7');
+// The bundled figure: one group per triangle, both sides alike, every group
+// present, hands, feet and head neutral, and the palette column read by the shader.
+{const root=new URL('../android/app/src/main/assets/body_models/figure/',import.meta.url),figure=JSON.parse(readFileSync(new URL('body.mesh.json',root),'utf8')),file=readFileSync(new URL('body.mesh.bin',root)),buffer=file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength);
+ const read=(name,Type)=>new Type(buffer,figure.attributes[name].byteOffset,figure.attributes[name].count);
+ const p=read('positions',Float32Array),uv=read('uv',Float32Array),groups=read('groups',Uint8Array),shares=read('shares',Uint8Array),index=read('indices',Uint32Array),group=read('regions',Uint8Array);
+ assert.deepEqual(figure.regions,surfaceRegions);assert.ok(buffer.byteLength<8e6);assert.equal(sourceMesh({positions:p,normals:read('normals',Float32Array)}).halfHeight,1);
+ // regions.png, decoded: the column of each group holds that group.
+ {const png=readFileSync(new URL('regions.png',root)),parts=[];let width,height;
+  for(let at=8;at<png.length;){const size=png.readUInt32BE(at),type=png.toString('latin1',at+4,at+8),data=png.subarray(at+8,at+8+size);if(type==='IHDR'){width=data.readUInt32BE(0);height=data.readUInt32BE(4);assert.deepEqual([...data.subarray(8)],[8,6,0,0,0],'8-bit RGBA');}if(type==='IDAT')parts.push(data);at+=size+12;}
+  const raw=inflateSync(Buffer.concat(parts)),stride=width*4;let above=new Uint8Array(stride);
+  for(let y=0;y<height;y++){const filter=raw[y*(stride+1)],row=new Uint8Array(stride);
+   for(let i=0;i<stride;i++){const a=i>3?row[i-4]:0,b=above[i],c=i>3?above[i-4]:0,e=a+b-c,pa=Math.abs(e-a),pb=Math.abs(e-b),pc=Math.abs(e-c);row[i]=raw[y*(stride+1)+1+i]+[0,a,b,(a+b)>>1,pa<=pb&&pa<=pc?a:pb<=pc?b:c][filter];}
+   for(let id=0;id<14;id++)assert.equal(row[Math.floor((id+.5)/16*width)*4],id,`palette ${id}, row ${y}`);above=row;}}
+ const mixes=new Map(),most=Array(14).fill(0);let shared=0;
+ // Every point's shares add up to one. Points at one place agree on them, also
+ // across a border between groups, so a color has no step anywhere.
+ for(let i=0;i<figure.vertices;i++){
+  const mix=[...groups.slice(i*4,i*4+4)].map((g,k)=>[g,shares[i*4+k]]).filter(([,share])=>share);
+  assert.equal(mix.reduce((sum,[,share])=>sum+share,0),255);assert.ok(mix.every(([g])=>g<14)&&new Set(mix.map(([g])=>g)).size===mix.length);
+  for(const [g,share] of mix)most[g]=Math.max(most[g],share);
+  const place=`${p[i*3]},${p[i*3+1]},${p[i*3+2]}`,text=JSON.stringify(mix),seen=mixes.get(place);
+  if(seen===undefined)mixes.set(place,text);else{assert.equal(text,seen,`one mix at ${place}`);shared++;}
+ }
+ const left=Array(14).fill(0),right=Array(14).fill(0);
+ for(let t=0;t<group.length;t++){
+  const v=[0,1,2].map(k=>index[t*3+k]),q=v.map(i=>[...p.slice(i*3,i*3+3)]);
+  for(const i of v)assert.equal(Math.floor(uv[i*2]*16),group[t],`triangle ${t} reads its own group`);
+  const u=[0,1,2].map(k=>q[1][k]-q[0][k]),w=[0,1,2].map(k=>q[2][k]-q[0][k]),area=Math.hypot(u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0])/2,x=(q[0][0]+q[1][0]+q[2][0])/3,y=(q[0][1]+q[1][1]+q[2][1])/3;
+  (x<0?left:right)[group[t]]+=area;
+  if(y>.75||y<-.85||(Math.abs(x)>.27&&y<-.06))assert.equal(group[t],0,`head, feet and hands stay neutral: ${surfaceRegions[group[t]]} at ${x},${y}`);
+ }
+ assert.ok(shared>1000,'borders share points');
+ for(let id=0;id<14;id++)assert.ok(most[id]>=.89*255,`${surfaceRegions[id]} keeps its color inside: ${most[id]}`);
+ for(let id=1;id<14;id++)assert.ok(left[id]>.015&&Math.abs(left[id]/right[id]-1)<.06,`${surfaceRegions[id]} covers both sides alike: ${left[id]} ${right[id]}`);
+ const source=readFileSync(new URL('../assets/character_body/renderer.js',import.meta.url),'utf8');
+ assert.ok(source.includes('gl_FragColor=vec4(shade,mask.r,sourceDepth,(1.0+254.0*clamp(sourceHeat,0.0,1.0))/255.0)'));}
+assert.equal(regionHeat(null,{}),0);assert.equal(regionHeat('chest',{}),0);assert.equal(regionHeat('chest',{chest:{score:.6}}),.6);assert.equal(regionHeat('chest',{chest:{score:.2}},'chest'),1);assert.equal(regionHeat('back',{back:{score:.2}},'chest'),.2);assert.equal(regionHeat(null,{},null),0);
 // Static cross-language contract parity complements (but does not execute) the
 // Android guard. Native queue behavior is exercised by its separate JVM check.
 const native=readFileSync(new URL('../android/app/src/main/kotlin/dev/animusstudio/alkion/CharacterBodyView.kt',import.meta.url),'utf8');
@@ -53,17 +81,17 @@ for(const patch of [{version:1},{version:2},{version:3},{version:4},{version:6},
 // Production loader: exact style dispatch, same-origin paths, hash failure.
 const positions=new Float32Array([-.5,-1,-.2,.5,.6,.1,-.2,1,.3]);
 const normals=new Float32Array([0,1,0,0,1,0,0,1,0]);
-const uv=new Float32Array([0,0,1,0,0,1]),indices=new Uint32Array([0,1,2]);
-const bytes=new Uint8Array(positions.byteLength+normals.byteLength+uv.byteLength+indices.byteLength);
+const uv=new Float32Array([0,0,1,0,0,1]),groups=new Uint8Array(12),shares=new Uint8Array(12).fill(255),indices=new Uint32Array([0,1,2]);
+const bytes=new Uint8Array(positions.byteLength+normals.byteLength+uv.byteLength+groups.byteLength+shares.byteLength+indices.byteLength);
 let offset=0;const attributes={};
-for(const [key,value,type] of [['positions',positions,'<f4'],['normals',normals,'<f4'],['uv',uv,'<f4'],['indices',indices,'<u4']]){bytes.set(new Uint8Array(value.buffer),offset);attributes[key]={type,count:value.length,byteOffset:offset};offset+=value.byteLength;}
+for(const [key,value,type] of [['positions',positions,'<f4'],['normals',normals,'<f4'],['uv',uv,'<f4'],['groups',groups,'|u1'],['shares',shares,'|u1'],['indices',indices,'<u4']]){bytes.set(new Uint8Array(value.buffer),offset);attributes[key]={type,count:value.length,byteOffset:offset};offset+=value.byteLength;}
 const sha256=Buffer.from(await webcrypto.subtle.digest('SHA-256',bytes)).toString('hex');
 const manifest={version:1,binary:'body.mesh.bin',sha256,vertices:3,triangles:1,attributes};
 let corrupt=false;const urls=[];
 globalThis.Image=class{decode(){return Promise.resolve();}};
 globalThis.fetch=async url=>{urls.push(url);return {ok:true,json:async()=>manifest,arrayBuffer:async()=>{const result=bytes.slice();if(corrupt)result[0]^=1;return result.buffer;}};};
 for(const style of ['male','female']){
- const actual=await loadMesh(style),expected=(style==='male'?fullerMesh:posedMesh)({positions,normals,uv,indices,manifest});
+ const actual=await loadMesh(style),expected=sourceMesh({positions,normals,uv,groups,shares,indices,manifest});
  assert.deepEqual(actual.positions,expected.positions);assert.deepEqual(actual.normals,expected.normals);
  assert.equal(actual.masks.src,`models/${style}/regions.png`);
 }
@@ -71,21 +99,19 @@ assert.deepEqual(urls,['models/male/body.mesh.json','models/male/body.mesh.bin',
 corrupt=true;await assert.rejects(loadMesh('male'),/integrity/);await assert.rejects(loadMesh('invalid'),/style/);
 globalThis.fetch=async()=>({ok:false,status:404});await assert.rejects(loadMesh('male'),/art_unavailable/);
 
-// Exercise the actual atlas builder with the production converter's null row.
-// Capture ink per row rather than testing a stand-in selection predicate.
+// Exercise the actual atlas builder: one neutral and one accent row of glyphs,
+// rebuilt for a new theme only. Scores and selection reach the figure as heat.
 const inkRows=[];
 const ink={scale(){},fillText(){inkRows.push(this.fillStyle);}};
 const atlasContext={measureText:()=>({actualBoundingBoxLeft:0,actualBoundingBoxRight:70,actualBoundingBoxAscent:70,actualBoundingBoxDescent:0}),drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(4)}),putImageData(){}};
 globalThis.document={createElement:()=>({getContext:()=>ink})};
 const atlas={mesh:{manifest:{regions:[null,...regions]}},canvas:{width:100},cols:10,rows:20,atlas:{getContext:()=>atlasContext},compact:false};
-for(const selected of [null,...regions]){
- inkRows.length=0;atlas.atlasKey='';
- VolumeRenderer.prototype.buildAtlas.call(atlas,Object.fromEntries(regions.map(key=>[key,{score:0}])),'dark',selected);
- const rowSize=inkRows.length/(regions.length+1);
- const accent='rgb(255,104,53)';
- for(let row=0;row<=regions.length;row++)assert.equal(inkRows[row*rowSize]===accent,row>0&&regions[row-1]===selected,`atlas row ${row}, selection ${selected}`);
+for(const [theme,neutral,accent] of [['dark','rgb(240,240,245)','rgb(255,104,53)'],['light','rgb(17,18,23)','rgb(168,45,0)']]){
+ inkRows.length=0;VolumeRenderer.prototype.buildAtlas.call(atlas,theme);const half=inkRows.length/2;
+ assert.ok(half>0&&inkRows.slice(0,half).every(v=>v===neutral)&&inkRows.slice(half).every(v=>v===accent),theme);
+ inkRows.length=0;VolumeRenderer.prototype.buildAtlas.call(atlas,theme);assert.equal(inkRows.length,0,'An unchanged theme keeps the atlas');
 }
-console.log('PASS: actual null-neutral atlas remains neutral; each mapped selection accents only its own row');
+console.log('PASS: the atlas holds neutral and accent glyphs; heat follows the score, and a selection accents only its own group');
 
 // Exercise the production runtime with fake graphics and a controlled RAF clock.
 // Counts cover all renderer draws, not just outstanding animation callbacks.
@@ -311,7 +337,7 @@ for(const pitch of [-Math.PI/4,-.3,0,.3,Math.PI/4])assert.equal(validateDisplay(
 // Camera orbit: pitch 0 keeps the accepted depth scale exactly; any tilt keeps
 // every vertex inside the depth range (no clipping) and the body's vertical
 // centre fixed on screen. This mirrors the vertex shader's arithmetic.
-const orbitMesh=fullerMesh({positions:new Float32Array([-.3,-1,-.25,.32,1,.2,0,.1,.3,.1,.62,-.28,-.2,-.6,.27]),normals:new Float32Array(15).fill(1/Math.sqrt(3)),uv:new Float32Array(10),indices:new Uint32Array([0,1,2,2,3,4]),manifest});
+const orbitMesh=sourceMesh({positions:new Float32Array([-.3,-1,-.25,.32,1,.2,0,.1,.3,.1,.62,-.28,-.2,-.6,.27]),normals:new Float32Array(15).fill(1/Math.sqrt(3)),uv:new Float32Array(10),indices:new Uint32Array([0,1,2,2,3,4]),manifest});
 assert.equal(orbitFrame(orbitMesh,0).depthRange,orbitMesh.radius);assert.equal(orbitFrame(orbitMesh,0).extent,orbitMesh.halfHeight);
 for(const pitch of [-maxPitch,-.1,.35,maxPitch]){const o=orbitFrame(orbitMesh,pitch);assert.ok(o.extent>=orbitMesh.halfHeight&&o.depthRange>=orbitMesh.radius,'A tilt never narrows the level frame');}assert.equal(orbitFrame(orbitMesh,0).cos,1);assert.equal(orbitFrame(orbitMesh,0).sin,0);
 assert.deepEqual(orbitFrame(orbitMesh,9),orbitFrame(orbitMesh,maxPitch),'Renderer clamps a tilt it is given');
@@ -359,7 +385,7 @@ console.log('PASS: protocol 5 view pitch bounds, v4 rejection, tilt invalidation
   contexts.length=0;failures.length=0;const surfaces=[];
   globalThis.document={createElement:()=>{const e=element(options);surfaces.push(e);return e;}};globalThis.devicePixelRatio=1;
   const canvas={clientWidth:120,clientHeight:200,width:0,height:0,dataset:{},getContext:()=>fake2d(),dispatchEvent:event=>failures.push(event.type)};
-  const mesh={...orbitMesh,regionPositions:orbitMesh.positions,masks:{}};
+  const mesh={...orbitMesh,masks:{}};
   return {renderer:new VolumeRenderer(canvas,mesh,false,{compose}),surfaces};
  };
  const muscles=Object.fromEntries(regions.map(key=>[key,{score:0}]));

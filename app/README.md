@@ -112,9 +112,8 @@ The local release test route needs that explicit Flutter-pinned NDK
 (`ANDROID_NDK_DIR`) for the APK verifier, which checks its native libraries too;
 the profile route's verifier checks the catalog only. Adding
 `ALKION_NOTIFICATION_TRACE=1` to either local test route turns on the
-`alkion-notif` logcat markers used for the notification-action device check,
-`ALKION_TIMING=1` the timing log below, and `ALKION_PRIVATE_BODY_ASSETS=1` adds
-the verified staged body models; no other route sets any of them.
+`alkion-notif` logcat markers used for the notification-action device check, and
+`ALKION_TIMING=1` the timing log below; no other route sets either of them.
 
 ### Timing build
 

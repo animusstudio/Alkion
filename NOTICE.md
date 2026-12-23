@@ -34,6 +34,10 @@ rights in every file in this repository:
   [provenance](app/assets/catalog/PROVENANCE.md) and
   [licence text](app/assets/catalog/LICENSE.txt). Much of it is unreviewed
   editorial content, as the provenance file labels.
+- The 3D body figure in `app/android/app/src/main/assets/body_models/` is licensed
+  under CC BY-SA 4.0. It contains muscles from BodyParts3D, © The Database Center
+  for Life Science licensed under CC Attribution 4.0 International. See the
+  [body figure notice](app/android/app/src/main/assets/body_models/NOTICE.md).
 - Workout Guide frames, masters and notices in `app/assets/workout_guide/` retain
   their own licenses and attribution, including Everkinetic/Bryl Lim credits.
   They are kept in source only and are not bundled in the app
@@ -43,9 +47,9 @@ rights in every file in this repository:
   grant does not replace those permissions.
 - Bundled fonts retain their accompanying OFL notices. Other third-party
   software, study material and assets retain their own terms and notices.
-- Brand/launcher artwork, names and trademarks, distinct non-software artwork,
-  private body models and external source content beyond the licensed
-  illustrations are outside this new software/artwork grant; their existing
+- Brand/launcher artwork, names and trademarks, distinct non-software artwork
+  and external source content beyond the licensed illustrations and body figure
+  are outside this new software/artwork grant; their existing
   rights and permissions are unchanged. The bundled catalog data has its own
   grant, above. Rights in the licensed illustrations
   continue across copies, media, formats and permitted adaptations. Private

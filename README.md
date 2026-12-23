@@ -45,7 +45,7 @@ selected disposable `ANDROID_USER_HOME` for debug signing. They do not install o
 launch an app. See [app development](app/README.md) and the
 [development guide](docs/alkion/development.md) for boundaries and qualification.
 
-For a fresh checkout and optional private body artwork, see
+For a fresh checkout, see
 [continuing development](docs/alkion/continuing-development.md).
 
 ## Source layout
@@ -78,7 +78,8 @@ migration, READY, deployment or a release.
 New owner-controlled software is licensed under [AGPL-3.0-only](LICENSE), with
 prior public MIT permissions preserved in [the legacy notice](LICENSES/MIT-legacy.txt).
 The 760 owner exercise illustrations are separately licensed
-[CC BY-SA 4.0](app/assets/exercise_artwork/NOTICE.md). Workout Guide assets
+[CC BY-SA 4.0](app/assets/exercise_artwork/NOTICE.md). The 3D body figure is
+also [CC BY-SA 4.0](app/android/app/src/main/assets/body_models/NOTICE.md). Workout Guide assets
 (kept in source, not bundled in the app), bundled fonts and other third-party
 material retain their own terms and notices.
 
