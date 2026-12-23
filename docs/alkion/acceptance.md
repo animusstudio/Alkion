@@ -6,6 +6,21 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Start after a large save: host checks, 2026-12-23
+
+[Plan](../plans/2026-12-23-start-after-large-save.md), branch `fix/wal-start-refusal-20261223`
+(baseline `51489ba8`, code `ad565b15`).
+
+- The start check no longer refuses a log that SQLite cut to its size limit, one whose last frame is
+  incomplete, or one that holds an unfinished save. Damage to a committed save still refuses, also
+  when a lost disk block hides the frames behind it.
+- `test/alkion/store/wal_leftovers_test.dart`: 17 passed, on logs written by SQLite. The tests for
+  A1, A2, A5, A6 and A7 fail with the published check, the lost-block test with the first version.
+- Reviewer's comparison over 9,378 copies of synthetic logs: the published check refused 3,551, the
+  new one none, with no wrong read.
+- `test/alkion/store` and `test/alkion/recovery`: passed. `alkion-store-recovery`: 36 cases PASS.
+- Not checked on a phone.
+
 ## One new body figure in every build: host checks, 2026-12-23
 
 [Plan](../plans/2026-12-23-body-figure-replacement.md) T1 to T4, branch

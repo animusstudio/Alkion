@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-23 · [Start after a large save](../plans/2026-12-23-start-after-large-save.md) · Done.
 2026-12-23 · [One new body figure, bundled in every build](../plans/2026-12-23-body-figure-replacement.md) · Done.
 2026-12-23 · [The day editor without cards](../plans/2026-12-23-day-editor-lines.md) · Done.
 2026-12-23 · [Use my values after a sync clash](../plans/2026-12-23-use-my-values.md) · Done.

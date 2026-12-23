@@ -63,15 +63,38 @@ inspection. SQLite can create disposable sidecars on the copy, including its own
 SHM; original paths are untouched. The inspection directory is removed after
 inspection, also after a refusal.
 
-WAL header/frame lengths, current-cycle salts and checksums are checked on the
-copied WAL, after the capture and before the first checkpoint, so a failure to
-copy comes before `corrupt_wal_preserved`. A salt mismatch ends the current
-cycle: normal checkpoint/restart
-can leave unchanged older-cycle physical tail frames when SQLite reuses the
-file without truncation. A rolled-back current cycle may contain no commit;
-native inspection then reads the checkpointed state. Current-salt malformed
-frames still fail validation. Native copied-WAL inspection selects committed
-content; the original main/WAL/SHM inventory remains checked and preserved.
+The WAL header and the frames of the current cycle are checked on the copied WAL,
+after the capture and before the first checkpoint, so a failure to copy comes
+before `corrupt_wal_preserved`. The check separates damage to a committed save,
+which is refused, from what SQLite leaves in the file without ever committing it:
+
+- A header that is short, unknown or has a wrong checksum is refused.
+- Only whole frames are read. Bytes after the last whole frame are not damage:
+  SQLite's size limit (`journal_size_limit`, 6 MiB) cuts the file inside a frame,
+  and an app stopped while appending leaves an incomplete one.
+- A frame with other salts ends the current cycle: normal checkpoint/restart can
+  leave unchanged older-cycle frames when SQLite reuses the file without
+  truncation. A rolled-back current cycle may contain no commit; native inspection
+  then reads the checkpointed state.
+- A page number 0 before the first wrong checksum, or in that frame, is refused.
+- At the first current-cycle frame with a wrong checksum, that frame and all whole
+  frames behind it are searched for a commit mark of the current cycle. Frames with
+  other salts are skipped there and do not end the search: one lost 4,096-byte disk
+  block damages the end of a frame and wipes the salts of the next. With a commit
+  mark, a committed save is damaged and the store is refused; SQLite alone would
+  silently drop that save and the ones after it. Without one, the frames belong to
+  a save that was rolled back or never finished, and the log ends there.
+
+A stop of the app or the power at the very end of a save can still leave a log
+that is refused, because it looks like damage to a committed save: a commit frame
+that is only half written, or a commit mark behind a frame that is half written or
+whose checksum SQLite had not yet renewed. So can a header that is half written.
+Some damage reads as a normal end of the log, and the store then opens without the
+saves from there on: a wiped commit mark or header of the last commit
+frame, and wiped salts of any frame while the frame before it is intact.
+The check repairs and writes nothing. Native copied-WAL inspection
+selects committed content; the original main/WAL/SHM inventory remains checked and
+preserved.
 See [SQLite WAL reset and reader rules](https://www.sqlite.org/fileformat.html#walreset).
 Unsupported/newer/malformed schema, foreign profile/installation, altered SQL
 shape, unknown migration history, malformed WAL and orphan WAL/SHM/journal bytes
