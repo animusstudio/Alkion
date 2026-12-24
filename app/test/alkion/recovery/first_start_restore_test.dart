@@ -27,6 +27,7 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 import '../../support/backup_proof.dart' as proof;
 import '../files/fake_documents.dart';
 import '../../support/app_fonts.dart';
+import '../../support/link_free_temp.dart';
 import '../acceptance/acceptance_support.dart' show mountReal, realSettle, act;
 import 'backup_restore_test.dart' show storeCategory, selectionCategory;
 import '../domains/local_screen_harness.dart'
@@ -105,9 +106,7 @@ void main() {
         final presented = <Widget>[];
         final pending = Completer<CatalogInput>();
         await tester.runAsync(() async {
-          temp = await Directory.systemTemp.createTemp(
-            'alkion-start-load-failure-',
-          );
+          temp = await linkFreeTemp('alkion-start-load-failure-');
           root = Directory('${temp.path}/${AlkionIdentity.applicationId}');
           await launchAlkion(
             root,
@@ -195,7 +194,7 @@ void main() {
       final presented = <Widget>[];
       AlkionRuntime? runtime;
       await tester.runAsync(() async {
-        temp = await Directory.systemTemp.createTemp('alkion-first-start-');
+        temp = await linkFreeTemp('alkion-first-start-');
         root = Directory('${temp.path}/${AlkionIdentity.applicationId}');
         await launchAlkion(
           root,
@@ -291,7 +290,7 @@ void main() {
       late RestoreService service;
       var localCalls = 0;
       await tester.runAsync(() async {
-        temp = await Directory.systemTemp.createTemp('alkion-first-phone-');
+        temp = await linkFreeTemp('alkion-first-phone-');
         backup = await fixtureBackup(temp);
         final target = await Directory('${temp.path}/target').create();
         root = Directory('${target.path}/${AlkionIdentity.applicationId}');
@@ -391,7 +390,7 @@ void main() {
       late BackupReceipt backup;
       final presented = <Widget>[];
       await tester.runAsync(() async {
-        temp = await Directory.systemTemp.createTemp('alkion-first-confirmed-');
+        temp = await linkFreeTemp('alkion-first-confirmed-');
         final source = await Directory('${temp.path}/source').create();
         final store = await proof.openStore(source);
         try {
@@ -491,9 +490,7 @@ void main() {
         AlkionRuntime? runtime;
         final presented = <Widget>[];
         await tester.runAsync(() async {
-          temp = await Directory.systemTemp.createTemp(
-            'alkion-existing-onboarding-',
-          );
+          temp = await linkFreeTemp('alkion-existing-onboarding-');
           root = proof.supportRootOf(temp);
           final store = await proof.openStore(temp);
           try {
@@ -555,9 +552,7 @@ void main() {
     test(
       'fresh restore at $boundary resumes same profile and immutable preparation; old attempts and exact covered work survive',
       () async {
-        final temp = await Directory.systemTemp.createTemp(
-          'alkion-first-boundary-',
-        );
+        final temp = await linkFreeTemp('alkion-first-boundary-');
         try {
           final backup = await fixtureBackup(temp);
           final target = await Directory('${temp.path}/target').create();
@@ -636,9 +631,7 @@ void main() {
   test(
     'own interrupted identity temporary is completed from exact staging',
     () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'alkion-first-identity-',
-      );
+      final temp = await linkFreeTemp('alkion-first-identity-');
       try {
         final backup = await fixtureBackup(temp);
         final target = await Directory('${temp.path}/target').create();
@@ -682,9 +675,7 @@ void main() {
   test(
     'changed backup, changed staging and foreign identity temporary never publish an identity',
     () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'alkion-first-changed-',
-      );
+      final temp = await linkFreeTemp('alkion-first-changed-');
       try {
         final backup = await fixtureBackup(temp);
         for (final kind in ['backup', 'staging', 'staging-link', 'identity']) {
@@ -774,9 +765,7 @@ void main() {
     test(
       'restore(File) refuses already-selected ${linked ? 'linked' : 'changed'} fresh staging without writes',
       () async {
-        final temp = await Directory.systemTemp.createTemp(
-          'alkion-first-selected-',
-        );
+        final temp = await linkFreeTemp('alkion-first-selected-');
         try {
           final backup = await fixtureBackup(temp);
           final backupBytes = File(backup.path).readAsBytesSync();
@@ -849,7 +838,7 @@ void main() {
   test(
     'fresh preparation owner refuses competing restore and leaves the immutable receipt unchanged',
     () async {
-      final temp = await Directory.systemTemp.createTemp('alkion-first-owner-');
+      final temp = await linkFreeTemp('alkion-first-owner-');
       try {
         final backup = await fixtureBackup(temp);
         final target = await Directory('${temp.path}/target').create();
@@ -891,9 +880,7 @@ void main() {
   test(
     'corrupt and newer-schema backups fail before fresh preparation or target writes',
     () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'alkion-first-schema-',
-      );
+      final temp = await linkFreeTemp('alkion-first-schema-');
       try {
         final backup = await fixtureBackup(temp);
         final raw = await File(
@@ -982,9 +969,7 @@ void main() {
   test(
     'foreign variant remains readable but cannot restore; nonempty and corrupt/linked preparation preserve targets',
     () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'alkion-first-refused-',
-      );
+      final temp = await linkFreeTemp('alkion-first-refused-');
       try {
         final backup = await fixtureBackup(temp);
         final manifest =
