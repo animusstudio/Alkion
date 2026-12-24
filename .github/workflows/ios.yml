@@ -54,7 +54,12 @@ jobs:
           ALKION_TEST_FLUTTER: flutter
         run: >
           make -C app test FLUTTER=flutter DART=dart
-          TEST="test/alkion/files test/alkion/identity test/alkion/store/store_test.dart"
+          TEST="test/alkion/files test/alkion/identity test/alkion/store/store_test.dart
+          test/alkion/recovery/backup_restore_test.dart
+          test/alkion/recovery/first_start_restore_test.dart
+          test/alkion/recovery/profile_move_aside_test.dart
+          test/alkion/recovery/kept_generation_adoption_test.dart
+          test/alkion/recovery/stored_copies_test.dart"
 
       - name: Start a simulator
         id: simulator
