@@ -13,6 +13,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/link_free_temp.dart';
+
 class NetworkTrap extends HttpOverrides {
   int requests = 0;
   @override
@@ -26,7 +28,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temporary;
   setUp(() async {
-    temporary = await Directory.systemTemp.createTemp('alkion-identity-test-');
+    temporary = await linkFreeTemp('alkion-identity-test-');
   });
   tearDown(() => temporary.delete(recursive: true));
 
