@@ -68,7 +68,7 @@ test-bundles-check:
 IOS_SIMULATOR_APP := build/ios/iphonesimulator/Runner.app
 define IOS_SIMULATOR_CHECK
 @test -n "$${SIMULATOR}" || (echo 'Set SIMULATOR to the id of a booted iOS simulator (xcrun simctl list devices booted).' >&2; exit 2)
-@test -n "$${ALKION_OUTPUT}" || (echo 'Set ALKION_OUTPUT to a folder for the result and the pictures.' >&2; exit 2)
+@case "$${ALKION_OUTPUT}" in /*) ;; *) echo 'Set ALKION_OUTPUT to the full path of a folder for the result and the pictures.' >&2; exit 2 ;; esac
 endef
 test-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_CHECK)

@@ -445,8 +445,9 @@ A development app ("Alkion Dev", `dev.animusstudio.alkion.dev`, iPhone, iOS 15 o
 in `app/ios/`. `.github/workflows/ios.yml` builds it on a GitHub Mac and uses it on a simulator for
 every pull request that touches `app/`: the native file functions on the Mac itself, then first
 start, a workout, History, close and open again, the five tabs, and the plain app for 30 seconds.
-On a Mac, `make -C app test-ios-simulator` and `start-ios-simulator` do the last two; they take the id
-of a booted simulator and **remove the app and its data from it**. Never run `app_flow.dart` on a phone.
+On a Mac, `make -C app test-ios-simulator` and `start-ios-simulator` do the last two. They take
+`SIMULATOR`, the id of a booted simulator, and `ALKION_OUTPUT`, the full path of an empty folder, and
+**remove the app and its data from that simulator**. Never run `app_flow.dart` on a phone.
 
 - Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
   functions (`open`, `fcntl`) must be declared with `VarArgs` there.
