@@ -4,6 +4,7 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../support/link_free_temp.dart';
 import '../../../tool/alkion_store_recovery.dart'
     show syntheticStore, proofAction, executeAction, expectFailure;
 
@@ -11,7 +12,7 @@ void main() {
   test(
     'real adapter action, immutable evidence and reopen preserve complete state',
     () async {
-      final root = await Directory.systemTemp.createTemp('alkion-store-unit-');
+      final root = await linkFreeTemp('alkion-store-unit-');
       var store = await syntheticStore(root);
       try {
         final action = proofAction(store);
@@ -45,7 +46,7 @@ void main() {
   test(
     'true deferred COMMIT error recovers pool before queued writer',
     () async {
-      final root = await Directory.systemTemp.createTemp('alkion-commit-unit-');
+      final root = await linkFreeTemp('alkion-commit-unit-');
       final store = await syntheticStore(root);
       try {
         final action = proofAction(
@@ -98,10 +99,26 @@ void main() {
       }
     },
   );
+  test('only Apple systems ask SQLite for the full flush', () async {
+    final root = await linkFreeTemp('alkion-flush-unit-');
+    final store = await syntheticStore(root);
+    try {
+      final expected = Platform.isMacOS ? 1 : 0;
+      for (final pragma in ['fullfsync', 'checkpoint_fullfsync']) {
+        Future<Object?> value(LocalRead tx) async =>
+            (await tx.get('PRAGMA $pragma')).values.single;
+        expect(await store.readTransaction(value), expected, reason: pragma);
+        expect(await store.writeTransaction(value), expected, reason: pragma);
+      }
+    } finally {
+      await store.close();
+      await root.delete(recursive: true);
+    }
+  });
   test(
     'profile and generation are refused before callback disclosure',
     () async {
-      final root = await Directory.systemTemp.createTemp('alkion-scope-unit-');
+      final root = await linkFreeTemp('alkion-scope-unit-');
       final store = await syntheticStore(root);
       try {
         var entered = false;

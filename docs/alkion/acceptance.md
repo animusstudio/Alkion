@@ -6,6 +6,28 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## The iOS simulator: first start, 2026-12-24
+
+[Plan](../plans/2026-12-24-ios-first-start.md) T1 to T4, branch `feat/ios-first-start-20261224`
+(baseline `ee2dcd77`, code `31564a03`). What is missing on iOS: [development](development.md#ios).
+
+- `ios.yml` run 51669842871 (macOS 26 on Apple silicon, Xcode 26.6, iPhone 17 with iOS 26.5, debug): pass.
+  On the Mac itself, the file, identity and store tests: 44 passed, 4 skipped as Linux-only.
+- On the simulator, with synthetic data: first start, a bench press workout with one set, the workout
+  in History, the runtime closed and opened again with the workout still there, the five tabs. No
+  exception, no error state, no refused write. The six pictures were looked at; the body figure's
+  fallback shows on Today.
+- The plain app, freshly installed: running after 30 seconds, on its first screen, no exception logged.
+- `app-ci` run 51669842878: `analyze` and the full suite pass.
+- Android: `pubspec.yaml`, its lock and `app/android` equal the baseline. The Android branches of the
+  file functions were compared by reading. No APK was built or tried on a phone.
+- Review found that a first version with Flutter's `integration_test` package should break the Android
+  release build; the package is gone.
+- Two runs failed on the test program, not the app: it could not tell the simulator from an iPhone, and
+  it counted accessibility, which Flutter turns on by itself on every simulator, as its own.
+- Not checked: a real iPhone, a release build, speed, power loss. The `/var` link of a real iPhone is
+  tested only through a stand-in link on Linux and the Mac.
+
 ## Four small features before launch: host and emulator checks, 2026-12-23
 
 [Plan](../plans/2026-12-23-small-features.md) T1 to T4, branch `feat/small-features-20261223`

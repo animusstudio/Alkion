@@ -1,0 +1,183 @@
+name: ios
+
+# Whether the app still builds for iOS and works on the simulator
+# (docs/plans/2026-12-24-ios-first-start.md). Debug builds with synthetic data:
+# it says nothing about speed, power loss or a real iPhone.
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  simulator:
+    # A standard label: free for public repositories. The -large and -xlarge
+    # ones cost money.
+    runs-on: macos-26
+    # More than the limits of its steps together: a step that hangs ends alone,
+    # and the logs and pictures are still kept.
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+
+      - name: Install dependencies
+        id: dependencies
+        timeout-minutes: 10
+        run: make -C app get-online FLUTTER=flutter DART=dart
+
+      # macOS and iOS share these calls, so most of a mistake shows here,
+      # minutes before a simulator runs. The later steps still run after a
+      # failure: one run then shows everything that is wrong.
+      - name: Test the file functions on the Mac itself
+        timeout-minutes: 10
+        env:
+          ALKION_TEST_DART: dart
+          ALKION_TEST_FLUTTER: flutter
+        run: >
+          make -C app test FLUTTER=flutter DART=dart
+          TEST="test/alkion/files test/alkion/identity test/alkion/store/store_test.dart"
+
+      - name: Start a simulator
+        id: simulator
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          # An iPhone of the newest iOS; a numbered one ("iPhone 17") first.
+          cat > "$RUNNER_TEMP/pick.py" <<'PICK'
+          import json, re, sys
+          found = []
+          for runtime, devices in json.load(open(sys.argv[1]))['devices'].items():
+              version = re.search(r'\.iOS-([\d-]+)$', runtime)
+              if not version:
+                  continue
+              ios = [int(part) for part in version[1].split('-')]
+              for device in devices:
+                  if device['name'].startswith('iPhone'):
+                      plain = re.fullmatch(r'iPhone \d+', device['name']) is not None
+                      found.append((ios, plain, device['name'], device['udid']))
+          if not found:
+              sys.exit('no iPhone simulator is available')
+          ios, _, name, udid = max(found)
+          print(f'{name}, iOS {".".join(map(str, ios))}', file=sys.stderr)
+          print(udid)
+          PICK
+          id=$(python3 "$RUNNER_TEMP/pick.py" "$RUNNER_TEMP/devices.json")
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          xcrun simctl bootstatus "$id" -b
+
+      # Passes only on the PASS the flow program writes, with all its pictures.
+      # This step alone proves that the app works: storage, a workout, History
+      # after opening again, every tab.
+      - name: Use the app on the simulator
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 30
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.id }}
+        run: >
+          make -C app test-ios-simulator FLUTTER=flutter DART=dart
+          SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/flow"
+
+      # The app itself, with no test code inside and freshly installed: after 30
+      # seconds it still runs, shows the first start screen (read from the
+      # widget tree, so a launch failure screen fails) and has thrown nothing.
+      # It proves nothing beyond that first screen.
+      - name: Start the app and watch it for 30 seconds
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 25
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.id }}
+        run: >
+          make -C app start-ios-simulator FLUTTER=flutter DART=dart
+          SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/start"
+
+      # A tool that rewrites the project here would do so on every machine.
+      - name: Check that the builds changed no file
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        run: |
+          new=$(git ls-files --others --exclude-standard)
+          if [ -n "$new" ]; then echo "::warning::New files after the build:" $new; fi
+          git diff --exit-code
+
+      - name: Collect the logs of a failed run
+        if: ${{ failure() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/logs/at-the-end.png" || true
+          xcrun simctl spawn "$SIMULATOR" log show --last 60m --style compact \
+            --predicate 'process == "Runner"' > "$RUNNER_TEMP/logs/simulator.log" || true
+          cp ~/Library/Logs/DiagnosticReports/Runner* "$RUNNER_TEMP/logs/" || true
+
+      - name: Keep the pictures
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-pictures
+          path: |
+            ${{ runner.temp }}/flow/*.png
+            ${{ runner.temp }}/start/*.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the logs of a failed run
+        if: ${{ failure() && steps.simulator.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-logs
+          path: |
+            ${{ runner.temp }}/logs
+            ${{ runner.temp }}/flow/*.txt
+            ${{ runner.temp }}/flow/*.log
+            ${{ runner.temp }}/start/*.txt
+            ${{ runner.temp }}/start/*.log
+          retention-days: 7
+
+  # Decision D5: whether this Flutter builds with Xcode 27. It runs only for a
+  # push to a pull request that has the label `xcode-27`; take the label off
+  # after the run. A failure is a finding and leaves the workflow green.
+  xcode-27:
+    if: ${{ contains(github.event.pull_request.labels.*.name, 'xcode-27') }}
+    runs-on: xcode-27
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+
+      - name: Install dependencies
+        run: make -C app get-online FLUTTER=flutter DART=dart
+
+      - name: Build the app
+        working-directory: app
+        run: |
+          xcodebuild -version
+          flutter build ios --simulator --debug --no-pub

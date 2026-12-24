@@ -1,4 +1,4 @@
-# Approved character arm. Android is the only scaffolded product platform.
+# Approved character arm, for Android. `make brand-icons` copies it for iOS.
 # Reproduce from the retained SVG with: make -C app brand-icons
 flutter_launcher_icons:
   image_path: "assets/icon/alkion-icon-1024.png"

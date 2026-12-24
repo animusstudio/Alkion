@@ -1,7 +1,8 @@
 # Alkion app guidance
 
 This is the standalone pre-1.0 Alkion app (see root AGENTS.md). Android is the
-product target; Linux supports development and synthetic qualification. Normal
+product target; Linux supports development and synthetic qualification; iOS runs
+on a simulator only ([state](../docs/alkion/development.md#ios)). Normal
 startup opens existing selected profiles/store generations directly. Fresh
 startup offers Start on this phone, Sign in or Restore a backup; entering the
 backup or start choices alone creates no profile. Local use stays account-free

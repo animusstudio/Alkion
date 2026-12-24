@@ -2,18 +2,19 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import '../files/native_libc.dart';
+
 /// Atomically publishes the closed owned temporary [from] under [to] without
 /// replacing any existing name. Returns false on collision; other errors throw.
-/// Android consumes [from] with renameat2(RENAME_NOREPLACE); Linux retains it
-/// with link(2). Callers may remove only their own temporary if it still exists.
+/// Android consumes [from] with renameat2(RENAME_NOREPLACE), Apple systems with
+/// renamex_np(RENAME_EXCL); Linux retains it with link(2). Callers may remove
+/// only their own temporary if it still exists.
 /// Directory flush and final-byte verification remain the caller's obligation.
 bool publishExclusive(String from, String to) {
-  if (!Platform.isLinux && !Platform.isAndroid) {
+  if (!hasNativeFileCalls) {
     throw UnsupportedError('Exclusive publish is unsupported on this platform');
   }
-  final libc = DynamicLibrary.open(
-    Platform.isAndroid ? 'libc.so' : 'libc.so.6',
-  );
+  final libc = openLibc();
   final malloc = libc
       .lookupFunction<
         Pointer<Void> Function(IntPtr),
@@ -24,12 +25,24 @@ bool publishExclusive(String from, String to) {
         Void Function(Pointer<Void>),
         void Function(Pointer<Void>)
       >('free');
-  final publish =
-      (Platform.isAndroid ? DynamicLibrary.open('libalkion_fileops.so') : libc)
-          .lookupFunction<
-            Int32 Function(Pointer<Uint8>, Pointer<Uint8>),
-            int Function(Pointer<Uint8>, Pointer<Uint8>)
-          >(Platform.isAndroid ? 'alkion_publish_noreplace' : 'link');
+  final int Function(Pointer<Uint8>, Pointer<Uint8>) publish;
+  if (isApple) {
+    final rename = libc
+        .lookupFunction<
+          Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Uint32),
+          int Function(Pointer<Uint8>, Pointer<Uint8>, int)
+        >('renamex_np');
+    publish = (source, target) => rename(source, target, 4); // RENAME_EXCL.
+  } else {
+    publish =
+        (Platform.isAndroid
+                ? DynamicLibrary.open('libalkion_fileops.so')
+                : libc)
+            .lookupFunction<
+              Int32 Function(Pointer<Uint8>, Pointer<Uint8>),
+              int Function(Pointer<Uint8>, Pointer<Uint8>)
+            >(Platform.isAndroid ? 'alkion_publish_noreplace' : 'link');
+  }
   Pointer<Uint8> cString(String value) {
     final bytes = utf8.encode(value);
     final pointer = malloc(bytes.length + 1).cast<Uint8>();

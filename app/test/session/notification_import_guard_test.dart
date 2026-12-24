@@ -34,6 +34,8 @@ const allowedDartImports = <String, Set<String>>{
   // Spec D1: the journal flushes its directory through the libc fsync
   // binding, which needs dart:ffi. It imports no store code.
   'identity/directory_durability.dart': {'dart:convert', 'dart:ffi', 'dart:io'},
+  // Which C library that binding opens; nothing else is in it.
+  'files/native_libc.dart': {'dart:ffi', 'dart:io'},
 };
 
 /// Paths under `lib/` that must never be reachable.

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'document_access.dart';
+import 'native_libc.dart';
 
 /// Inspect literal components. Selected paths are never canonicalized/adopted.
 void refuseDirectoryLinks(String path) {
@@ -22,9 +23,10 @@ void refuseDirectoryLinks(String path) {
 /// mkdir(2) fails on every existing final component, including links and a
 /// directory created by a competing inspection. Nothing inside is opened
 /// until this exclusive claim succeeds. Linux receiving route; Android uses
-/// the same POSIX primitive only after native storage attestation.
+/// the same POSIX primitive only after native storage attestation, and Apple
+/// systems use it as Linux does.
 Directory claimPrivateDirectory(String path) {
-  if ((!Platform.isLinux && !Platform.isAndroid) ||
+  if (!hasNativeFileCalls ||
       !p.isAbsolute(path) ||
       p.normalize(path) != path ||
       path.contains('\u0000')) {
@@ -35,9 +37,7 @@ Directory claimPrivateDirectory(String path) {
       FileSystemEntityType.directory) {
     throw const DocumentException('document_output_requires_fresh_directory');
   }
-  final libc = DynamicLibrary.open(
-    Platform.isAndroid ? 'libc.so' : 'libc.so.6',
-  );
+  final libc = openLibc();
   final malloc = libc
       .lookupFunction<
         Pointer<Void> Function(IntPtr),
@@ -48,11 +48,16 @@ Directory claimPrivateDirectory(String path) {
         Void Function(Pointer<Void>),
         void Function(Pointer<Void>)
       >('free');
-  final mkdir = libc
-      .lookupFunction<
-        Int32 Function(Pointer<Uint8>, Uint32),
-        int Function(Pointer<Uint8>, int)
-      >('mkdir');
+  // mode_t has 16 bits on Apple systems and 32 on Linux and Android.
+  final mkdir = isApple
+      ? libc.lookupFunction<
+          Int32 Function(Pointer<Uint8>, Uint16),
+          int Function(Pointer<Uint8>, int)
+        >('mkdir')
+      : libc.lookupFunction<
+          Int32 Function(Pointer<Uint8>, Uint32),
+          int Function(Pointer<Uint8>, int)
+        >('mkdir');
   final bytes = utf8.encode(path);
   final pointer = malloc(bytes.length + 1).cast<Uint8>();
   if (pointer.address == 0) {

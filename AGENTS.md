@@ -2,7 +2,9 @@
 
 Alkion, by Animus, is a pre-1.0, account-free workout app. The active runtime is
 Flutter over a standalone profile-scoped SQLite store. Android is the product
-target; Linux supports development and synthetic qualification. Read
+target; Linux supports development and synthetic qualification. iOS is a start:
+`ios.yml` builds a development app and uses it on a simulator, with
+[gaps](docs/alkion/development.md#ios). Read
 [development](docs/alkion/development.md), [acceptance](docs/alkion/acceptance.md)
 and the relevant approved plan before changing behavior; app rules are in
 [app/AGENTS.md](app/AGENTS.md). `CLAUDE.md` files delegate to these instructions.
@@ -70,7 +72,7 @@ test route documented in `app/README.md`, using that disposable debug certificat
 Other release tasks and implicit run/device/scaffold/clean routes fail closed.
 No backend is required for local use or ordinary tests; the sync tests use the
 in-repo reference server and loopback fixtures only. `app-ci.yml`
-keeps app analysis and tests; no
+keeps app analysis and tests, `ios.yml` the iOS simulator check; no
 legacy signing/image publication workflow remains.
 
 ## Workflow

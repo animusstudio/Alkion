@@ -6,6 +6,8 @@ import 'package:alkion/files/document_access.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/link_free_temp.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('alkion-synthetic-documents');
@@ -14,7 +16,7 @@ void main() {
   late Directory root;
   late AndroidDocuments documents;
   setUp(() async {
-    root = await Directory.systemTemp.createTemp('alkion-documents-test-');
+    root = await linkFreeTemp('alkion-documents-test-');
     documents = AndroidDocuments(channel: channel);
   });
   tearDown(() async {

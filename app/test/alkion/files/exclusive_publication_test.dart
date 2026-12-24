@@ -62,7 +62,10 @@ void main() {
   late Directory native;
   late String library;
   late Directory root;
+  // The Android library calls a Linux system call, so it builds only there.
+  final hasLibrary = Platform.isLinux;
   setUpAll(() async {
+    if (!hasLibrary) return;
     native = await Directory.systemTemp.createTemp('alkion-fileops-host-');
     library = '${native.path}/libalkion_fileops.so';
     final result = await Process.run('cc', [
@@ -77,7 +80,9 @@ void main() {
     ]);
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
   });
-  tearDownAll(() => native.delete(recursive: true));
+  tearDownAll(() async {
+    if (hasLibrary) await native.delete(recursive: true);
+  });
   setUp(
     () async =>
         root = await Directory.systemTemp.createTemp('alkion-exclusive-'),
@@ -85,22 +90,26 @@ void main() {
   tearDown(() => root.delete(recursive: true));
 
   test(
-    'Linux publication retains its temporary and exact final bytes',
+    'publication gives exact final bytes; only Linux retains its temporary',
     () async {
       final source = await File(
         '${root.path}/partial',
       ).writeAsBytes([0, 10, 255], flush: true);
       final target = File('${root.path}/final');
       expect(publishExclusive(source.path, target.path), isTrue);
-      expect(await source.readAsBytes(), [0, 10, 255]);
       expect(await target.readAsBytes(), [0, 10, 255]);
+      if (Platform.isLinux) {
+        expect(await source.readAsBytes(), [0, 10, 255]);
+      } else {
+        expect(await source.exists(), isFalse);
+      }
     },
   );
 
   test(
-    'both native rename and Linux link refuse existing file/directory/symlink',
+    'both native rename and publishExclusive refuse existing file/directory/symlink',
     () async {
-      for (final nativeMode in [false, true]) {
+      for (final nativeMode in [false, if (hasLibrary) true]) {
         for (final kind in ['file', 'directory', 'link']) {
           final caseRoot = await root.createTemp('collision-');
           final source = await File(
@@ -153,12 +162,20 @@ void main() {
         2,
       );
       expect(await source.readAsString(), 'loser');
-      expect(
-        () => publishExclusive(source.path, '${root.path}/missing/final'),
-        throwsA(isA<FileSystemException>()),
-      );
     },
+    skip: !hasLibrary,
   );
+
+  test('a missing target folder throws and keeps the temporary', () async {
+    final source = await File(
+      '${root.path}/partial',
+    ).writeAsString('keep', flush: true);
+    expect(
+      () => publishExclusive(source.path, '${root.path}/missing/final'),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await source.readAsString(), 'keep');
+  });
 
   test(
     'concurrent native publishers have one winner and preserve the loser',
@@ -219,5 +236,6 @@ void main() {
         replies.close();
       }
     },
+    skip: !hasLibrary,
   );
 }

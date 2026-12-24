@@ -9,6 +9,8 @@ import 'package:alkion/session/workout_notification.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/link_free_temp.dart';
+
 Map<String, dynamic> nativeIdentity(
   AlkionVariant variant, {
   String? dataDirectory,
@@ -112,9 +114,7 @@ void main() {
   test(
     'native disagreement and unavailable identity fail before directory access',
     () async {
-      final temporary = await Directory.systemTemp.createTemp(
-        'alkion-variant-guard-',
-      );
+      final temporary = await linkFreeTemp('alkion-variant-guard-');
       addTearDown(() => temporary.delete(recursive: true));
       var supportCalls = 0;
       Future<Directory> support() async {
@@ -160,9 +160,7 @@ void main() {
   test(
     'checked startup validates native identity before selecting an isolated root',
     () async {
-      final temporary = await Directory.systemTemp.createTemp(
-        'alkion-variant-start-',
-      );
+      final temporary = await linkFreeTemp('alkion-variant-start-');
       addTearDown(() => temporary.delete(recursive: true));
       final events = <String>[];
       final data = '${temporary.path}/${AlkionIdentity.applicationId}';
@@ -200,9 +198,7 @@ void main() {
   test(
     'attested OS alias is normalized; explicit roots and descendants still reject links',
     () async {
-      final temporary = await Directory.systemTemp.createTemp(
-        'alkion-os-alias-',
-      );
+      final temporary = await linkFreeTemp('alkion-os-alias-');
       addTearDown(() => temporary.delete(recursive: true));
       final parent = await Directory('${temporary.path}/system-data').create();
       final alias = Link('${temporary.path}/system-user-zero');
@@ -252,11 +248,53 @@ void main() {
   );
 
   test(
+    'iOS resolves the folder the system hands out; a link below it is refused',
+    () async {
+      final temporary = await linkFreeTemp('alkion-ios-support-');
+      addTearDown(() => temporary.delete(recursive: true));
+      // As /var on an iPhone, a link of the system's own to /private/var.
+      final system = await Directory('${temporary.path}/private-var').create();
+      await Link('${temporary.path}/var').create(system.path);
+      final real = await Directory('${system.path}/support').create();
+      final supplied = Directory('${temporary.path}/var/support');
+      Future<Directory> selectRoot({bool? isIOS}) => checkedAlkionSupportRoot(
+        verifyIdentity: () async => null,
+        supportDirectory: () async => supplied,
+        isIOS: isIOS,
+      );
+
+      final elsewhere = await selectRoot();
+      expect(
+        elsewhere.path,
+        '${supplied.path}/${AlkionIdentity.applicationId}',
+      );
+      await expectLater(
+        AlkionProfile.open(supportRoot: elsewhere),
+        throwsFormatException,
+      );
+
+      final root = await selectRoot(isIOS: true);
+      expect(root.path, '${real.path}/${AlkionIdentity.applicationId}');
+      expect(await root.exists(), isFalse);
+      final outside = await Directory('${temporary.path}/outside').create();
+      await Link(root.path).create(outside.path);
+      final linked = await selectRoot(isIOS: true);
+      expect(linked.path, root.path);
+      await expectLater(
+        AlkionProfile.open(supportRoot: linked),
+        throwsFormatException,
+      );
+      expect(await outside.list().isEmpty, isTrue);
+      await Link(root.path).delete();
+      await AlkionProfile.open(supportRoot: root);
+      expect(await File('${root.path}/local-profile.json').exists(), isTrue);
+    },
+  );
+
+  test(
     'native normalization does not resolve app-owned data, files or profile links',
     () async {
-      final temporary = await Directory.systemTemp.createTemp(
-        'alkion-owned-links-',
-      );
+      final temporary = await linkFreeTemp('alkion-owned-links-');
       addTearDown(() => temporary.delete(recursive: true));
       for (final linkedPart in ['data', 'files', 'profile']) {
         final fixture = await Directory(
@@ -368,9 +406,7 @@ void main() {
   test(
     'path-provider mismatch is refused without canonicalizing a selected path',
     () async {
-      final temporary = await Directory.systemTemp.createTemp(
-        'alkion-selected-alias-',
-      );
+      final temporary = await linkFreeTemp('alkion-selected-alias-');
       addTearDown(() => temporary.delete(recursive: true));
       final outside = await Directory('${temporary.path}/outside').create();
       final selected = Link('${temporary.path}/selected');
@@ -405,9 +441,7 @@ void main() {
   test(
     'foreign variant roots, ancestors and copied identities remain unadopted',
     () async {
-      final temporary = await Directory.systemTemp.createTemp(
-        'alkion-variant-isolation-',
-      );
+      final temporary = await linkFreeTemp('alkion-variant-isolation-');
       addTearDown(() => temporary.delete(recursive: true));
       final foreign = await Directory(
         '${temporary.path}/${AlkionVariant.supported.applicationId}',

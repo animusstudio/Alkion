@@ -627,13 +627,22 @@ Future<void> _launchStarted(Directory root, StartedCatalogLoad? catalog) =>
     launchAlkion(root, startedCatalog: catalog);
 
 /// Identity is checked before even asking the platform for a storage directory.
+///
+/// An iPhone hands out a folder under `/var`, a link of the system's own to
+/// `/private/var`. On iOS that folder alone is resolved, before anything is
+/// added to it; a link below it is still refused when the profile opens.
+/// [isIOS] lets host tests exercise that.
 Future<Directory> checkedAlkionSupportRoot({
   Future<AlkionAndroidStorage?> Function()? verifyIdentity,
   Future<Directory> Function()? supportDirectory,
+  bool? isIOS,
 }) async {
   final storage =
       await (verifyIdentity ?? AlkionFlutterIdentity.verifyPlatformIdentity)();
-  final supplied = await (supportDirectory ?? getApplicationSupportDirectory)();
+  var supplied = await (supportDirectory ?? getApplicationSupportDirectory)();
+  if (isIOS ?? Platform.isIOS) {
+    supplied = Directory(await supplied.resolveSymbolicLinks());
+  }
   final support = storage?.checkedSupportDirectory(supplied) ?? supplied;
   return paths.basename(support.path) == AlkionIdentity.applicationId
       ? support

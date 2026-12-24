@@ -10,15 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import '../../support/backup_proof.dart' as proof;
+import '../../support/link_free_temp.dart';
 import '../../../tool/alkion_verify_backup.dart';
 
 void main() {
   test(
     'receiving Make CLI is pure Dart, inspects either variant and retains failed received bytes without profile startup',
     () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'alkion-receiving-cli-',
-      );
+      final temp = await linkFreeTemp('alkion-receiving-cli-');
       try {
         final root = await Directory(
           p.join(temp.path, 'synthetic-source'),
@@ -154,9 +153,7 @@ void main() {
   test(
     'directory created after precheck cannot be adopted or truncate preplanted marker/source/report links',
     () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'alkion-receiving-collision-',
-      );
+      final temp = await linkFreeTemp('alkion-receiving-collision-');
       try {
         final source = await File(
           '${temp.path}/input',
@@ -217,9 +214,7 @@ void main() {
   test(
     'receiving verifier rejects linked source/output before creating inspection',
     () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'alkion-receiving-links-',
-      );
+      final temp = await linkFreeTemp('alkion-receiving-links-');
       try {
         final input = await File(
           p.join(temp.path, 'input'),
