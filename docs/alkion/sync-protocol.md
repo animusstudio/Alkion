@@ -209,8 +209,14 @@ to the sync server; with `oidc_code` (section 4.6) it holds the server's.
   characters; the app refuses a discovery document that breaks this. The app reads
   `<issuer>/.well-known/openid-configuration` and signs in with the
   authorization code flow and PKCE (`S256`) in the system browser.
-- The endpoints that metadata names may be on another origin than the issuer.
-  The app requires HTTPS for them unless the issuer itself is plain HTTP.
+- The issuer's sign-in page MUST be on the issuer's own origin: the
+  `authorization_endpoint` in its metadata has the same scheme, host and port as
+  `issuer`. Otherwise the app refuses the sign-in before it opens anything. A
+  dishonest server could else name an issuer of its own that leads to the sign-in
+  page of another one, and get what the user signs in to there. The app checks
+  this at each new sign-in; one that exists goes on without it.
+- The `token_endpoint` may be on another origin. The app requires HTTPS for both
+  unless the issuer itself is plain HTTP.
 - The app does not use the ID token. The account comes from the session
   (section 5).
 - The app's redirect addresses are fixed. The server's operator registers Alkion
@@ -341,7 +347,7 @@ address, so for this method:
 | Discovery or the issuer's metadata names | The app |
 | --- | --- |
 | `scopes` | Ignores them and asks for `openid`. |
-| An `authorization_endpoint` on another origin than `issuer`, or with a query | Refuses the sign-in. Otherwise an issuer of the server's own could lead to the sign-in page of another one, with fields added to the request. |
+| An `authorization_endpoint` on another origin than `issuer`, or with a query | Refuses the sign-in. The origin rule is that of section 4.3; a query could add fields to the request. |
 | The issuer's `token_endpoint` | Never reads it. |
 | `token_endpoint`, `revocation_endpoint` | Accepts only paths under the server address, and follows no redirect. |
 | `server.id`, `server.name` | Leaves them out of the nonce. Only the address counts. |

@@ -49,11 +49,6 @@ final class OidcSyncSignIn implements SyncOidcPort {
   final _transports = <SyncTransport>{};
   int _epoch = 0;
 
-  /// The methods whose sign-in page must be on the issuer's own origin, at an
-  /// address with no query. Otherwise a server could name a login of its own
-  /// that points to another login's sign-in page and adds fields to it.
-  static const _ownSignInPage = {SyncSignInMethod.oidc_code};
-
   /// Sync protocol section 4.3: the release and development Android builds
   /// have their own scheme; Linux uses an RFC 8252 loopback port.
   static Future<Uri> publishedRedirectUri() async {
@@ -193,8 +188,12 @@ final class OidcSyncSignIn implements SyncOidcPort {
   }
 
   /// `<issuer>/.well-known/openid-configuration`, whose `issuer` must be the
-  /// one discovery named, with PKCE S256 and endpoints no weaker than it. The
-  /// issuer's token endpoint is read for `oidc` only.
+  /// one discovery named, with PKCE S256 and endpoints no weaker than it.
+  ///
+  /// The sign-in page must be on the issuer's own origin. Otherwise a server
+  /// could name a login of its own that points to another login's sign-in page.
+  /// For `oidc_code` its address has no query either, so nothing is added to
+  /// the request, and the issuer's token endpoint is not read.
   Future<({Uri authorization, Uri? token})> _metadata(OidcSignIn oidc) async {
     final issuer = oidc.issuer;
     final uri = OidcUtils.getOpenIdConfigWellKnownUri(issuer);
@@ -228,11 +227,10 @@ final class OidcSyncSignIn implements SyncOidcPort {
       if (json['issuer'] != issuer.toString() ||
           authorization == null ||
           !_endpoint(authorization, issuer) ||
-          (_ownSignInPage.contains(oidc.method) &&
-              (authorization.origin != issuer.origin ||
-                  authorization.hasQuery)) ||
-          (readsToken &&
-              (token == null || !_endpoint(token, issuer) || token.hasQuery)) ||
+          authorization.origin != issuer.origin ||
+          (readsToken
+              ? token == null || !_endpoint(token, issuer) || token.hasQuery
+              : authorization.hasQuery) ||
           (methods != null && !methods.contains('S256'))) {
         throw const FormatException('Invalid issuer metadata');
       }

@@ -364,6 +364,32 @@ void main() {
       expect(server.requests, isEmpty);
     });
 
+    test('a stored oidc sign-in whose login has its page elsewhere keeps '
+        'syncing and renewing; only a new sign-in is refused', () async {
+      issuer.metadataOverride = {
+        'authorization_endpoint': 'https://login.example.org/authorize',
+      };
+      await publishedConnection();
+      await target('chest', 10);
+      final c = controller();
+      await c.restore();
+      final h = host(c);
+      await settled(h);
+      issuer.access.clear();
+      await target('legs', 6);
+      expect(await syncNow(h), SyncCycleOutcome.completed);
+      expect(onServer(), {'chest': 10, 'legs': 6});
+      expect(issuer.received.map((r) => r.path), ['/token']);
+
+      await c.connect(server.address);
+      c.acceptHttpWarning();
+      await c.chooseMethod(SyncSignInMethod.oidc);
+      expect(c.error, SyncConnectionError.invalidResponse);
+      await c.cancel();
+      expect(c.phase, SyncConnectionPhase.connected);
+      expect(await syncNow(h), SyncCycleOutcome.completed);
+    });
+
     test('on and back keeps every record; what was changed while signed out '
         'arrives once', () async {
       await publishedConnection();

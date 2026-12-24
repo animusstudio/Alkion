@@ -354,7 +354,7 @@ void main() {
     });
   });
 
-  group('oidc stays as it is', () {
+  group('oidc keeps its own way', () {
     test('no nonce, prompt or max_age, its own scopes, and the exchange at '
         'the issuer', () async {
       server.methods = ['oidc'];
@@ -369,6 +369,33 @@ void main() {
       expect(tokens.tokenEndpoint, issuer.tokenEndpoint);
       expect(tokens.revocationEndpoint, isNull);
       expect(server.requests, isEmpty);
+    });
+
+    test('a sign-in page on another origin is refused before any browser or '
+        'screen opens; its token address may be on one', () async {
+      server.methods = ['oidc'];
+      final other = await FakeIssuer.start();
+      closers.add(other.close);
+      for (final page in [
+        '${other.issuer}/authorize',
+        'https://127.0.0.1:${Uri.parse(issuer.issuer).port}/authorize',
+        'http://localhost:${Uri.parse(issuer.issuer).port}/authorize',
+      ]) {
+        issuer.metadataOverride = {'authorization_endpoint': page};
+        final browser = signingIn();
+        final c = controller(browser);
+        await signInAt(c, server.address);
+        expect(c.error, SyncConnectionError.invalidResponse, reason: page);
+        expect(browser.calls, isEmpty, reason: page);
+      }
+      expect(other.received, isEmpty);
+      expectNothingStored();
+
+      issuer.metadataOverride = {'token_endpoint': '${other.issuer}/token'};
+      final tokens = await port(
+        FakeBrowser((uri, _, _) async => other.authorize(uri)),
+      ).signIn(offered());
+      expect(tokens!.tokenEndpoint, other.tokenEndpoint);
     });
 
     test('its sign-in page may have a query', () async {
