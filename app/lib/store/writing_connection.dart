@@ -12,6 +12,11 @@ final List<String> fullFlushPragmas = [
 /// Opens [path] for writing outside the store's own pool. The caller closes it.
 sqlite.Database openSideWriter(String path) {
   final db = sqlite.sqlite3.open(path);
-  fullFlushPragmas.forEach(db.execute);
-  return db;
+  try {
+    fullFlushPragmas.forEach(db.execute);
+    return db;
+  } catch (_) {
+    db.close();
+    rethrow;
+  }
 }

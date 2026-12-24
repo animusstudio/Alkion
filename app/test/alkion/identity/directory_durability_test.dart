@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:alkion/export/exclusive_publish.dart';
 import 'package:alkion/identity/directory_durability.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -175,6 +176,29 @@ void main() {
           flushFile(missing); // Not even opened.
         }
         expect(await temporary.list().isEmpty, isTrue);
+      });
+
+      test('publishing flushes the new file before it gets its name', () async {
+        final missing = '${temporary.path}/missing';
+        final target = '${temporary.path}/target';
+        // The flush meets the missing file first; without it the rename would,
+        // and that names the target.
+        expect(
+          () => publishExclusive(missing, target),
+          throwsA(
+            isA<FileSystemException>().having(
+              (e) => e.path,
+              'path',
+              Platform.isMacOS ? missing : target,
+            ),
+          ),
+        );
+        final source = File(
+          'lib/export/exclusive_publish.dart',
+        ).readAsStringSync();
+        final flush = source.indexOf('  flushFile(from);');
+        expect(flush, isNonNegative);
+        expect(flush, lessThan(source.indexOf('publish(source, target);')));
       });
 
       test('every new file is fully flushed before its rename', () {

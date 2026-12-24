@@ -137,9 +137,13 @@ void main() {
       for (final file in Directory('lib').listSync(recursive: true))
         if (file is File && file.path.endsWith('.dart'))
           for (final call in RegExp(
-            r'sqlite3\.open\([^;]*;',
+            r'sqlite3\.open\b[^;]*;|\bSqliteDatabase[.(][^;]*;',
           ).allMatches(file.readAsStringSync()))
-            if (!call[0]!.contains('OpenMode.readOnly')) file.path,
+            if (!call[0]!.contains('mode: sqlite.OpenMode.readOnly') &&
+                !call[0]!.startsWith(
+                  'SqliteDatabase.withFactory(_StoreOpenFactory(',
+                ))
+              file.path,
     ];
     expect(opened, ['lib/store/writing_connection.dart']);
   });
