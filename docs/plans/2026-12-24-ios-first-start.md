@@ -49,7 +49,8 @@ an iOS version needs before anyone buys a Mac or an Apple developer account.
   and `-xlarge` ones cost money. The token is read-only and no secrets are used.
 - **D5 Xcode 27 once.** The App Store is reported to require the iOS 27 SDK from April 2027. One
   trial run on the `xcode-27` label records whether Flutter 3.44.0 builds with it. A failure is a
-  finding for the next plan, not a blocker.
+  finding for the next plan, not a blocker. Done 2026-12-24: it does not build; see
+  [iOS](../alkion/development.md#ios).
 - **D6 No new package.** The walk through the app is its own program, `integration_test/app_flow.dart`,
   on `flutter_test` alone; `ios_simulator.py` installs it, starts it and judges its result. First built
   with Flutter's `integration_test` package. The review showed that this package would break the Android

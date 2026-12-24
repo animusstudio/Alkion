@@ -451,7 +451,13 @@ of a booted simulator and **remove the app and its data from it**. Never run `ap
 - Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
   functions (`open`, `fcntl`) must be declared with `VarArgs` there.
 - Add no Flutter plugin as a dev dependency, `integration_test` included: `pub get` writes it into
-  Android's plugin list, and the `--no-pub` release build then does not compile. `app-ci` builds no APK.
+  Android's plugin list, while the `--no-pub` release build leaves the plugin itself out, so it should
+  fail to compile (found by reading, not by a build). `app-ci` builds no APK.
+- Dart gives an app on iOS an empty `Platform.environment`; pass values in with a Dart define.
+- Flutter 3.44.0 does not build with Xcode 27.1 (trial 2026-12-24, run 51660095593: `Exited with
+  status code 255`, no cause given). The App Store is reported to need the iOS 27 SDK from April 2027,
+  so a Flutter upgrade comes before a release; 3.50 is reported as the first stable one after Xcode 27.
+  The label `xcode-27` on a pull request repeats the trial at its next push.
 - GitHub's Macs can be short: a run "not acquired by Runner" says nothing about the code; start it again.
 
 Missing, in likely order:
