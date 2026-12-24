@@ -72,7 +72,7 @@ define IOS_SIMULATOR_CHECK
 endef
 test-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_CHECK)
-	$(FLUTTER) build ios --simulator --debug --no-pub --target integration_test/app_flow.dart
+	$(FLUTTER) build ios --simulator --debug --no-pub --target integration_test/app_flow.dart --dart-define=ALKION_OUTPUT="$${ALKION_OUTPUT}"
 	python3 integration_test/ios_simulator.py flow --simulator "$${SIMULATOR}" --app $(IOS_SIMULATOR_APP) --output "$${ALKION_OUTPUT}"
 start-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_CHECK)

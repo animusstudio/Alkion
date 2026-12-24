@@ -30,12 +30,14 @@ import 'package:alkion/widgets/stat_band.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../test/support/pump_until.dart';
 
 /// Where the result and the pictures go: a folder of the machine that runs the
-/// simulator, whose apps can write there.
-final _output = Platform.environment['ALKION_OUTPUT'];
+/// simulator, whose apps can write there. Built in, because Dart gives an app
+/// on iOS an empty `Platform.environment`.
+const _output = String.fromEnvironment('ALKION_OUTPUT');
 
 /// A debug build on a small shared machine is slow; only a step that does not
 /// happen at all takes this long.
@@ -77,11 +79,10 @@ void _writeResult(List<String> failures, {required bool finished}) {
       ? 'PASS'
       : 'FAIL\n${failures.isEmpty ? 'no failure was reported' : failures.join('\n')}';
   debugPrint('app flow: $result');
-  if (_output case final output?) {
-    File('$output/result.part')
-      ..writeAsStringSync('$result\n', flush: true)
-      ..renameSync('$output/result.txt');
-  }
+  if (_output.isEmpty) return;
+  File('$_output/result.part')
+    ..writeAsStringSync('$result\n', flush: true)
+    ..renameSync('$_output/result.txt');
 }
 
 /// The test binding with the device's own screen, keyboard and network in
@@ -194,17 +195,19 @@ final class _Flow {
 
   /// Only a disposable install on a simulator, or on Linux, may be driven.
   Future<void> _requireDisposableApp() async {
-    final environment = Platform.environment;
     if (Platform.isIOS) {
-      if (!environment.containsKey('SIMULATOR_UDID')) {
-        fail('This program never runs on a real iPhone.');
+      // A simulator keeps its apps' folders in the Mac's own CoreSimulator
+      // folder. An iPhone has no such folder.
+      final support = await getApplicationSupportDirectory();
+      if (!support.path.contains('/CoreSimulator/Devices/')) {
+        fail('This program never runs on a real iPhone: ${support.path}');
       }
     } else if (!Platform.isLinux) {
       fail('This program runs on an iOS simulator, or on Linux.');
-    } else if (!environment.containsKey('XDG_DATA_HOME')) {
+    } else if (!Platform.environment.containsKey('XDG_DATA_HOME')) {
       fail('Set XDG_DATA_HOME to a fresh disposable folder.');
     }
-    if (_output == null) fail('Set ALKION_OUTPUT to a fresh folder.');
+    if (_output.isEmpty) fail('Build with ALKION_OUTPUT, a fresh folder.');
     final root = await app.checkedAlkionSupportRoot();
     if (root.existsSync() && root.listSync().isNotEmpty) {
       fail('The app already has data here; use a fresh install.');
@@ -344,7 +347,7 @@ final class _Flow {
 
   /// A failed step's screen, for a machine nobody can look at.
   Future<void> describeScreen() async {
-    if (_output == null) return;
+    if (_output.isEmpty) return;
     final texts = [
       for (final element in find.byType(RichText).evaluate())
         (element.widget as RichText).text.toPlainText(),

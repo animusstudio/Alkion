@@ -45,15 +45,12 @@ class Simulator:
             sys.exit(f'{identifier!r} is not the id of a booted iOS simulator.')
         self.id = identifier
 
-    def start(self, app, *arguments, environment=None):
+    def start(self, app, *arguments):
         """Install [app] with empty storage, start it, return its process id."""
         simctl('uninstall', self.id, BUNDLE, check=False)
         simctl('install', self.id, str(app))
         self.since = time.strftime('%Y-%m-%d %H:%M:%S')
-        child = {f'SIMCTL_CHILD_{key}': value
-                 for key, value in (environment or {}).items()}
-        started = simctl('launch', self.id, BUNDLE, *arguments,
-                         env={**os.environ, **child})
+        started = simctl('launch', self.id, BUNDLE, *arguments)
         self.pid = int(started.rsplit(':', 1)[1])
 
     def alive(self):
@@ -80,7 +77,7 @@ def flow(simulator, app, output):
     if any(output.iterdir()):
         sys.exit(f'{output} is not empty.')
     result = output / 'result.txt'
-    simulator.start(app, environment={'ALKION_OUTPUT': str(output)})
+    simulator.start(app)
     try:
         end = time.monotonic() + FLOW_SECONDS
         while not result.exists():
@@ -102,7 +99,12 @@ def flow(simulator, app, output):
         print('Steps begun:', steps.read_text().split('\n')[:-1]
               if steps.exists() else 'none')
         simulator.picture(output / 'at-the-failure.png')
-        (output / 'flow.log').write_text(simulator.log())
+        log = simulator.log()
+        (output / 'flow.log').write_text(log)
+        # What the program itself said, for a run that could not write.
+        said = [line.split('flutter: ', 1)[1] for line in log.splitlines()
+                if 'flutter: ' in line]
+        print('\n'.join(said[:60]))
         raise
     finally:
         simulator.remove()
