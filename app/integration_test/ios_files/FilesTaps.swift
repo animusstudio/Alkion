@@ -39,17 +39,21 @@ final class FilesTaps: XCTestCase {
     try tap(entry, "Backup & restore in Profile") { isReady(create) }
 
     // Cancelled once: a plain notice, and the dialog opens again.
-    try tap(create, "Back up now", patience: 60) { cancel.exists }
+    let refused = text("Couldn't complete")
+    try tap(create, "Back up now", patience: 60) { dialog.exists }
+    try settleDialog()
     keep("1-save-dialog")
+    XCTAssertFalse(refused.exists, "an error behind the open dialog")
+    // Only its first page, the list of places, has the button.
+    if !cancel.exists { try tap(back, "back to the list of places") { cancel.exists } }
     try tap(cancel, "Cancel in the save dialog") { text("Save cancelled").exists }
-    XCTAssertFalse(text("Couldn't complete").exists, "cancelling shows an error")
+    XCTAssertFalse(refused.exists, "cancelling shows an error")
     try tap(button("OK"), "OK after cancelling") { !text("Save cancelled").exists }
 
-    try tap(create, "Back up now, again", patience: 60) { cancel.exists }
+    try tap(create, "Back up now, again", patience: 60) { dialog.exists }
     try openOnMyIPhone()
     keep("2-save-on-my-iphone")
     let saved = text("Copy saved and checked")
-    let refused = text("Couldn't complete")
     try tap(button("Save"), "Save in the save dialog") { saved.exists || refused.exists }
     XCTAssertFalse(refused.exists, "the backup was not saved")
     keep("3-saved")
@@ -70,15 +74,21 @@ final class FilesTaps: XCTestCase {
     launch()
     let restore = button("Restore a backup")
 
-    // Cancelled once: the same screen, and the dialog opens again.
-    try tap(restore, "Restore a backup") { cancel.exists }
+    // Swiped away once: the same screen, and the dialog opens again.
+    try tap(restore, "Restore a backup") { dialog.exists }
+    try settleDialog()
     keep("4-open-dialog")
-    try tap(cancel, "Cancel in the open dialog") { !cancel.exists && isReady(restore) }
+    dialog.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).press(
+      forDuration: 0.1,
+      thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+    try wait("the first screen after swiping the dialog away") {
+      !dialog.exists && isReady(restore)
+    }
     XCTAssertTrue(button("Start on this phone").exists, "cancelling left the first screen")
     XCTAssertFalse(
       text("Your data and the backup are kept").exists, "cancelling shows an error")
 
-    try tap(restore, "Restore a backup, again") { cancel.exists }
+    try tap(restore, "Restore a backup, again") { dialog.exists }
     try openOnMyIPhone()
     keep("5-open-on-my-iphone")
     let question = text("Restore this backup on this device?")
@@ -110,6 +120,26 @@ final class FilesTaps: XCTestCase {
 
   // MARK: The system's dialogs
 
+  /// The dialog's own bar; Flutter draws no such element.
+  @MainActor private var dialog: XCUIElement { app.navigationBars.firstMatch }
+
+  @MainActor private var back: XCUIElement { app.buttons["BackButton"].firstMatch }
+
+  /// It opens on the list of places and goes on to one by itself, seconds
+  /// later: wait until its pages have stayed the same for a while.
+  @MainActor private func settleDialog() throws {
+    var seen: [Bool] = []
+    var since = Date()
+    try wait("the dialog to settle") {
+      let now = [dialog.exists, back.exists, cancel.exists]
+      if now != seen {
+        seen = now
+        since = Date()
+      }
+      return now[0] && (now[1] || now[2]) && Date().timeIntervalSince(since) > 4
+    }
+  }
+
   @MainActor private var cancel: XCUIElement {
     app.buttons.matching(
       NSPredicate(format: "label ==[c] 'Cancel' OR label ==[c] 'Close'")
@@ -118,6 +148,7 @@ final class FilesTaps: XCTestCase {
 
   /// A dialog opens where the last one was, on Recents or in the list of places.
   @MainActor private func openOnMyIPhone() throws {
+    try settleDialog()
     let place = "On My iPhone"
     let named = NSPredicate(format: "label == %@", place)
     let title = app.navigationBars.descendants(matching: .any).matching(named).firstMatch
