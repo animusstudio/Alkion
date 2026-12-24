@@ -96,6 +96,13 @@ final class _AppFlowBinding extends LiveTestWidgetsFlutterBinding {
   @override
   bool get registerTestTextInput => false;
 
+  /// Flutter turns accessibility on by itself on every iOS simulator, a moment
+  /// after the start. The end of a test would count that as the test's own.
+  @override
+  int get debugOutstandingSemanticsHandles =>
+      super.debugOutstandingSemanticsHandles -
+      (platformDispatcher.semanticsEnabled ? 1 : 0);
+
   /// The description would be painted over the app, and into the pictures.
   @override
   void setLabel(String value) {}
