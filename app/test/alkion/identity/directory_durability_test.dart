@@ -150,6 +150,56 @@ void main() {
         skip: !Platform.isLinux,
       );
       test(
+        'a file and a folder accept F_FULLFSYNC itself, without the fallback',
+        () async {
+          final file = await File(
+            '${temporary.path}/dati-è',
+          ).writeAsBytes([0, 255, 3], flush: true);
+          flushFile(file.path, fallback: false);
+          flushDirectory(temporary.path, fallback: false);
+          expect(await file.readAsBytes(), [0, 255, 3]);
+        },
+        skip: !Platform.isMacOS,
+      );
+
+      test('only Apple systems flush a file again', () async {
+        final missing = '${temporary.path}/missing';
+        if (Platform.isMacOS) {
+          expect(
+            () => flushFile(missing),
+            throwsA(
+              isA<FileSystemException>().having((e) => e.path, 'path', missing),
+            ),
+          );
+        } else {
+          flushFile(missing); // Not even opened.
+        }
+        expect(await temporary.list().isEmpty, isTrue);
+      });
+
+      test('every new file is fully flushed before its rename', () {
+        final bare = [
+          for (final file in Directory('lib').listSync(recursive: true))
+            if (file is File && file.path.endsWith('.dart'))
+              for (final call in RegExp(
+                r'(flushFile\((\w+)\.path\);\s+await \2)?\.rename(Sync)?\(',
+              ).allMatches(file.readAsStringSync()))
+                if (call[1] == null) file.path,
+        ];
+        expect(
+          bare,
+          unorderedEquals([
+            // These move whole folders and write nothing.
+            'lib/identity/entry_journal.dart',
+            'lib/recovery/profile_move_aside.dart',
+            'lib/recovery/profile_move_aside.dart',
+            // One tap on a workout notification, which only Android has.
+            'lib/session/notification_journal.dart',
+          ]),
+        );
+      });
+
+      test(
         'a second owner is refused until the first closes; the lock file is private',
         () async {
           final path = '${temporary.path}/owner.lock';

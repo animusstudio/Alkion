@@ -124,6 +124,7 @@ class AlkionProfile {
       }),
       flush: true,
     );
+    flushFile(temporary.path);
     await temporary.rename(identity.path);
     flushDirectory(root.path);
     flushDirectory(root.parent.path);
@@ -200,6 +201,7 @@ class AlkionProfile {
       } else {
         await temporary.writeAsString(expected, flush: true);
       }
+      flushFile(temporary.path);
       await temporary.rename(identity.path);
       flushDirectory(root.path);
       flushDirectory(root.parent.path);
@@ -262,6 +264,7 @@ class AlkionProfile {
           await temporary.exists() &&
           await temporary.readAsString() == expected) {
         // This restore's own interrupted publication: finish the same bytes.
+        flushFile(temporary.path);
         await temporary.rename(identity.path);
         flushDirectory(root.path);
       }
@@ -290,6 +293,7 @@ class AlkionProfile {
         }
       }
       await temporary.writeAsString(expected, flush: true);
+      flushFile(temporary.path);
       await temporary.rename(identity.path);
       flushDirectory(root.path);
       flushDirectory(root.parent.path);

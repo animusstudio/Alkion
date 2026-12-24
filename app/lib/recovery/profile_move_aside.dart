@@ -141,6 +141,7 @@ final class ProfileMoveAside {
       final temporary = File('$intentPath.tmp');
       await temporary.writeAsString(jsonEncode(intent), flush: true);
       await checkpoint?.call('move-aside-intent-written');
+      flushFile(temporary.path);
       await temporary.rename(intentPath);
       flushDirectory(p.dirname(root));
       await checkpoint?.call('move-aside-intent');

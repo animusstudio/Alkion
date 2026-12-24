@@ -634,6 +634,7 @@ final class RestoreService {
     final database = p.join(directory.path, generationDatabaseName);
     final partial = File('$database.partial');
     await partial.writeAsBytes(verified.databaseBytes, flush: true);
+    flushFile(partial.path);
     await partial.rename(database);
     flushDirectory(directory.path);
     flushDirectory(generations.path);
@@ -1724,6 +1725,7 @@ String _newRestoreId() =>
 Future<void> _writeDurable(File file, Uint8List bytes) async {
   final temporary = File('${file.path}.tmp');
   await temporary.writeAsBytes(bytes, flush: true);
+  flushFile(temporary.path);
   await temporary.rename(file.path);
   flushDirectory(file.parent.path);
 }
