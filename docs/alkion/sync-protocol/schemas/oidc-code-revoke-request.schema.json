@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oidc-code-revoke-request.schema.json",
+  "title": "Alkion sync protocol: `oidc_code` revoke request",
+  "description": "The decoded form fields of POST <server address>/<revocation_endpoint>, which ends one sign-in.",
+  "type": "object",
+  "required": ["token", "client_id"],
+  "properties": {
+    "token": {
+      "description": "Any refresh token of the sign-in, also an older one.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
+    },
+    "client_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+  }
+}

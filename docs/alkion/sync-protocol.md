@@ -39,9 +39,10 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 817
 ## 1. Transport and paths
 
 - All calls use HTTP with JSON bodies (`application/json`, UTF-8), except the
-  sign-in step request, which is a form (section 4.2).
+  sign-in requests, which are forms (sections 4.2 and 4.6).
 - Plain HTTP is allowed. The app warns the user once that anyone on the network
-  can then read and change the traffic. HTTPS is strongly recommended.
+  can then read and change the traffic. HTTPS is strongly recommended. The
+  sign-in method `oidc_code` needs it (section 4.6).
 - **Discovery:** `GET <server address>/.well-known/alkion-sync`. The app appends
   the path to the address exactly as typed, after removing a trailing slash. For
   an address with no path this is the RFC 8615 location.
@@ -77,7 +78,8 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 817
   (While version 1 is the only one, that can only mean the server needs a newer
   Alkion.)
 - Additions that old apps can ignore (a new optional member, a new rejection
-  reason, a new step kind) do not change the version. Anything else does.
+  reason, a new step kind, a new sign-in method) do not change the version.
+  Anything else does.
 - Bodies carry their own format name and version (section 7). A new body version
   does not change the protocol version.
 
@@ -110,9 +112,11 @@ Schema: [`discovery.schema.json`](sync-protocol/schemas/discovery.schema.json).
 
 - `server.id` is a stable ID the server picks once. `server.name` is shown to
   the user.
-- `sign_in.methods` lists `none`, `steps`, `oidc`, or methods a later version
-  adds. `none` MUST be the only method when present. Each listed `steps` or
-  `oidc` method MUST have its object.
+- `sign_in.methods` lists `none`, `steps`, `oidc`, `oidc_code`, or methods added
+  later. `none` MUST be the only method when present. Each listed `steps`,
+  `oidc` or `oidc_code` method MUST have its object.
+- The app leaves out methods it does not know. When it knows none of them, it
+  says that this server needs a newer version of Alkion, and stores nothing.
 - Discovery MUST NOT carry the epoch or any account data.
 - **Server identity** is the normalized address (lowercase scheme and host,
   default port removed, no trailing slash) together with `server.id`. The app
@@ -159,7 +163,7 @@ describes the decoded fields):
 | --- | --- | --- |
 | 200 | `{"authorization_code": "…"}` | Exchanges the code for tokens (below). |
 | 403 | `{"error": "insufficient_authorization", "auth_session": "…", "step": {…}}` | Shows the step and sends the answer. |
-| 403 | `{"error": "redirect_to_web", "request_uri": "…"}` | Starts a fresh `oidc` sign-in if discovery lists it; otherwise says it cannot sign in here. Version 1 does not use `request_uri`. |
+| 403 | `{"error": "redirect_to_web", "request_uri": "…"}` | Starts a fresh `oidc_code` or `oidc` sign-in if discovery lists one; otherwise says it cannot sign in here. Version 1 does not use `request_uri`. |
 | 403 | `{"error": "access_denied", "step": {"kind": "refused", "message": "…"}}` | Shows the message. Final: the exchange ends. |
 | 400 | `{"error": "invalid_session"}` | Starts again from the first request, once. A second `invalid_session` before any step was answered ends the sign-in with a message. |
 
@@ -176,8 +180,8 @@ above the step) and `label`.
 
 A wrong password or code is not `refused`: the server sends the same step again
 with a `message`. **Unknown step kind:** the app offers the browser when
-discovery lists `oidc`; otherwise it says the server needs a newer Alkion. It
-never guesses.
+discovery lists `oidc_code` or `oidc`; otherwise it says the server needs a newer
+Alkion. It never guesses.
 
 **Token.** `POST <server address>/<token_endpoint>` as a form with
 `grant_type=authorization_code`, `code`, `client_id` and `code_verifier`, and no
@@ -197,7 +201,8 @@ No token is stored before this answer arrives.
 ### 4.3 `oidc`: browser sign-in
 
 For two-factor sign-in, social sign-in, email codes or anything else a web page
-can do, with no app change.
+can do, with no app change. The app holds the issuer's own tokens and sends them
+to the sync server; with `oidc_code` (section 4.6) it holds the server's.
 
 - Discovery names the `issuer`, the `client_id` and the `scopes`. A scope is
   one OAuth scope token (RFC 6749 section 3.3): no spaces and no control
@@ -226,8 +231,8 @@ can do, with no app change.
 
 - The app refreshes on its own during sync: before `expires_in` runs out, and
   once after a 401. It refreshes with `grant_type=refresh_token` at the
-  `steps.token_endpoint`, or at the token endpoint the issuer's metadata named
-  when the user signed in.
+  token endpoint of `steps` or `oidc_code`, or for `oidc` at the token endpoint
+  the issuer's metadata named when the user signed in.
 - A failed refresh (for example `invalid_grant`) or a second 401 pauses sync
   with "Sign in again". Local data and waiting changes are kept.
 
@@ -236,11 +241,141 @@ can do, with no app change.
 - A password, code or access token goes only to the origin of the server address
   it was entered or obtained for. The step and token paths of `steps` are under
   the server address, so they share its origin.
-- An OIDC refresh token goes only to the token endpoint of the issuer the server
+- With `oidc_code` the code, the PKCE verifier and every token go only to the
+  origin of the server address. The app checks this at the exchange, at every
+  renewal and at the end of the sign-in.
+- An `oidc` refresh token goes only to the token endpoint of the issuer the server
   named when the user signed in.
 - The app follows no redirect to another origin with credentials.
 - The app keeps secrets in the operating system's secret store, under the
   server identity and the account.
+
+### 4.6 `oidc_code`: browser sign-in with the server's own tokens
+
+The user signs in at an OpenID Connect issuer, as with `oidc`. The app then hands
+the code to the sync server, not to the issuer. The server exchanges it, checks
+who signed in, and answers with tokens of its own. The issuer is asked once, at
+the sign-in, and its tokens never reach the app.
+
+```json
+"sign_in": {
+  "methods": ["oidc_code"],
+  "oidc_code": {
+    "issuer": "https://id.example.org",
+    "client_id": "alkion",
+    "token_endpoint": "alkion-sync/sign-in/token",
+    "revocation_endpoint": "alkion-sync/sign-in/revoke"
+  }
+}
+```
+
+- `issuer` and `client_id` are as in `oidc`. The two endpoints are paths under the
+  server address, as in `steps`. `revocation_endpoint` is optional.
+- There is no `scopes` member. The app always asks for exactly `openid`, and
+  ignores the member if it is there. So the issuer has no reason to give a
+  refresh token to anybody.
+- A server MAY list `oidc_code` next to `steps` and `oidc`. The app then never
+  offers `oidc`. An app version from before this method uses the others, and with
+  none of them says that the server needs a newer version of Alkion.
+- **HTTPS only.** At a plain HTTP address the app treats `oidc_code` as a method it
+  does not know, except on its own device (`localhost` or a loopback IP address).
+
+**At the issuer.** The app reads the issuer's metadata, uses its own screens or the
+system browser, and sends the authorization request with PKCE as in section 4.3,
+with the same redirect addresses. Besides, it sends:
+
+| Field | Value |
+| --- | --- |
+| `scope` | `openid` |
+| `nonce` | Binds the sign-in to this server (below). |
+| `prompt`, `max_age` | `login` and `60`: the user signs in now, and no older browser session is used again. A server can therefore ask for a recent `auth_time`. |
+
+The app never reads the token endpoint that the issuer's metadata names.
+
+**The nonce.** Whoever holds a code and its PKCE verifier can ask for tokens. A
+dishonest server could name somebody else's issuer, wait for a user to sign in
+there, and pass the code and the verifier on to the server that trusts this issuer.
+So the app writes the address of the server it talks to into the sign-in:
+
+```text
+nonce = BASE64URL(SHA-256("alkion-sync-oidc-code/1" LF server address LF code_verifier))
+```
+
+`LF` is one line feed (byte 0x0A), with none at the end. The server address is the
+normalized one of section 3, without a trailing slash and with its path if it has
+one. `code_verifier` is the PKCE verifier. All of it is ASCII, and BASE64URL has no
+padding, so the nonce has 43 characters. With the code verifier
+`dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk`, the example of RFC 7636:
+
+| Server address | Nonce |
+| --- | --- |
+| `https://sync.example.org` | `Sh0AG6FH0BPp-2GkLVwhD42vTAcBAgXn6QsjnGS733k` |
+| `https://sync.example.org:8443` | `UPGvZWxraSR3LrYx9UD4Z3IiJynw5y6SCeOKBsRjbxw` |
+| `https://example.org/alkion` | `E0g4FDv3eFcA2fzKSovF7wdUGyfVXMX3aApyhiGQM94` |
+
+To check one:
+
+```sh
+printf 'alkion-sync-oidc-code/1\n%s\n%s' https://sync.example.org \
+  dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk |
+  openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '='
+```
+
+The issuer returns the nonce, signed, in the **ID token** of its answer to the
+exchange (OpenID Connect Core section 2).
+
+**What the server must do with a code:**
+
+- Compute the nonce from **its own** public address, never from a header or a field
+  of the request, and from the `code_verifier` it received. It MUST refuse the
+  exchange when the ID token is missing, holds no nonce or holds another one.
+- Check the ID token as OpenID Connect asks: signature, issuer, audience and
+  times. The person is the one the ID token names.
+- Accept only its configured `client_id`, and only the redirect addresses of
+  section 4.3.
+- Keep the issuer's tokens to itself. It SHOULD NOT accept them for the sync calls.
+
+**What the app does not believe.** Discovery is written by whoever runs the typed
+address, so for this method:
+
+| Discovery or the issuer's metadata names | The app |
+| --- | --- |
+| `scopes` | Ignores them and asks for `openid`. |
+| An `authorization_endpoint` on another origin than `issuer`, or with a query | Refuses the sign-in. Otherwise an issuer of the server's own could lead to the sign-in page of another one, with fields added to the request. |
+| The issuer's `token_endpoint` | Never reads it. |
+| `token_endpoint`, `revocation_endpoint` | Accepts only paths under the server address, and follows no redirect. |
+| `server.id`, `server.name` | Leaves them out of the nonce. Only the address counts. |
+
+**Requests.** All are `POST` with a form (`application/x-www-form-urlencoded`), at
+most 8 KiB, with no field twice and no `Authorization` header. Answers are JSON,
+and SHOULD carry `Cache-Control: no-store`. The decoded fields are described by
+[`oidc-code-token-request.schema.json`](sync-protocol/schemas/oidc-code-token-request.schema.json) and
+[`oidc-code-revoke-request.schema.json`](sync-protocol/schemas/oidc-code-revoke-request.schema.json).
+
+| Request | Fields | Success |
+| --- | --- | --- |
+| **Exchange,** `token_endpoint` | `grant_type=authorization_code`, `code`, `code_verifier`, `client_id`, `redirect_uri` | 200 with a [token response](sync-protocol/schemas/token-response.schema.json): `access_token`, `token_type` = `Bearer`, `expires_in` (at most 3600), `refresh_token` |
+| **Renewal,** `token_endpoint` | `grant_type=refresh_token`, `refresh_token`, `client_id` | 200 with the same four. `refresh_token` is always there, also when it is the same one again |
+| **End,** `revocation_endpoint` | `token`: any refresh token of this sign-in, also an older one. `client_id` | 200 with `{}`, also for a token the server does not know |
+
+| Status | `error` | When | The app |
+| --- | --- | --- | --- |
+| 400 | `invalid_request`, `unsupported_grant_type` | A field is missing, doubled, too large or malformed. | Exchange: says the sign-in was refused; the user can try again. Renewal: pauses with "Sign in again". |
+| 401 | `invalid_client` | Another `client_id`. | The same. |
+| 400 | `invalid_grant` | Exchange: the code, the verifier, the nonce or the redirect address does not fit, or the sign-in is too old or too weak for this server. Renewal: the refresh token is unknown, ended or expired. | The same. |
+| 403 | `account_unavailable` | Exchange only: the server cannot find exactly one data set for this person. | Says so, as for the session (section 12). |
+| 403 | `forbidden` | Exchange only: this account is not allowed to sync on this server. | Says so, as for the session. |
+| 503 | `temporarily_unavailable`, with `Retry-After` | The server or the issuer cannot answer now. | Exchange: says the server cannot be reached; the user can try again. Renewal: keeps its tokens and tries later. |
+
+- An answer can get lost. The app then sends the same refresh token again, maybe
+  hours later, because it does nothing while it is closed. A server that gives a new
+  refresh token at each renewal SHOULD accept the one before it for as long as the
+  new pair was never used.
+- **Disconnect** ends the sign-in on the phone at once. The app then tells the
+  `revocation_endpoint`, once, and does not wait for the answer. Without a network
+  the server is not told.
+- Signing in again at the same address, server ID and account goes on where the
+  sync stopped: waiting changes keep their change IDs (section 8.2).
 
 ## 5. Session
 
@@ -884,7 +1019,7 @@ Every API call that fails answers one shape
 
 `message` is optional text for the user; `retry_after` (seconds) is optional. The
 `error` code decides; the status gives the class. Sign-in calls use the OAuth
-error shape (section 4.2).
+error shape (sections 4.2 and 4.6).
 
 | Status | `error` | Meaning | The app |
 | --- | --- | --- | --- |
