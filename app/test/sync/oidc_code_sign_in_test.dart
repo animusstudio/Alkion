@@ -1,0 +1,832 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/sync/connection.dart';
+import 'package:alkion/sync/connection_record.dart';
+import 'package:alkion/sync/core/discovery.dart';
+import 'package:alkion/sync/core/server_address.dart';
+import 'package:alkion/sync/core/tokens.dart';
+import 'package:alkion/sync/engine/sync_api.dart';
+import 'package:alkion/sync/oidc_sign_in.dart';
+import 'package:alkion/sync/signin/browser_port.dart';
+import 'package:alkion/sync/signin/native_sign_in.dart';
+import 'package:alkion/ui/sync/sync_copy.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'oidc_code_support.dart';
+import 'sign_in_support.dart';
+import 'signin/native_sign_in_support.dart' as native;
+import 'support.dart';
+
+// Sync protocol section 4.6, `oidc_code`, against a stand-in server that
+// answers its tables. Test names carry the lines of those tables.
+
+/// The connection record as it is stored: only its JSON is kept.
+final class _Records implements SyncConnectionRecords {
+  String? json;
+
+  @override
+  Future<SyncConnectionRecord?> load() async => json == null
+      ? null
+      : SyncConnectionRecord.fromJson(
+          jsonDecode(json!) as Map<String, Object?>,
+        );
+
+  @override
+  Future<void> save(SyncConnectionRecord record) async =>
+      json = jsonEncode(record.toJson());
+}
+
+/// Every host name leads to one loopback port.
+final class _ToLoopback extends HttpOverrides {
+  _ToLoopback(this.port);
+  final int port;
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..connectionFactory = (_, _, _) =>
+            Socket.startConnect(InternetAddress.loopbackIPv4, port);
+}
+
+void main() {
+  late FakeIssuer issuer;
+  late OidcCodeServer server;
+  late MemorySecretStore secrets;
+  late _Records records;
+  final closers = <Future<void> Function()>[];
+  final loopback = Loopback();
+
+  setUp(() async {
+    issuer = await FakeIssuer.start();
+    server = await OidcCodeServer.start(issuer);
+    closers.addAll([issuer.close, server.close]);
+    secrets = MemorySecretStore();
+    records = _Records();
+  });
+  tearDown(() async {
+    for (final close in closers.reversed) {
+      await close();
+    }
+    closers.clear();
+    await loopback.close();
+  });
+
+  final redirect = Uri.parse('http://127.0.0.1:43219/callback');
+  FakeBrowser signingIn() =>
+      FakeBrowser((uri, _, _) async => issuer.authorize(uri));
+  OidcSyncSignIn port(FakeBrowser browser) => OidcSyncSignIn(
+    browserFor: (_) => browser,
+    redirectUri: () async => redirect,
+  );
+
+  /// What the app reads from [server]'s discovery document.
+  OidcSignIn offered([OidcCodeServer? from]) => Discovery.parse(
+    ServerAddress.parse((from ?? server).address),
+    utf8.encode(jsonEncode((from ?? server).discovery())),
+  ).oidc!;
+
+  SyncConnectionController controller([FakeBrowser? browser]) {
+    final c = SyncConnectionController(
+      secrets: secrets,
+      records: records,
+      oidc: port(browser ?? signingIn()),
+    );
+    closers.add(c.close);
+    return c;
+  }
+
+  /// Connects and signs in with the server's one method.
+  Future<void> signInAt(SyncConnectionController c, String address) async {
+    await c.connect(address);
+    expect(c.phase, SyncConnectionPhase.choosingMethod, reason: '${c.error}');
+    c.acceptHttpWarning();
+    await c.chooseMethod(c.server!.methods.single);
+  }
+
+  Future<SyncConnectionController> signedIn() async {
+    final c = controller();
+    await signInAt(c, server.address);
+    expect(c.phase, SyncConnectionPhase.connected, reason: '${c.error}');
+    return c;
+  }
+
+  SyncTokens stored() => SyncTokens.fromSecret(secrets.values.values.single)!;
+
+  Future<void> until(bool Function() done) async {
+    for (var i = 0; i < 500 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(done(), isTrue);
+  }
+
+  void expectNothingStored() {
+    expect(secrets.writes, isEmpty);
+    expect(secrets.values, isEmpty);
+    expect(records.json, isNull);
+  }
+
+  Set<String> exampleFields(String name) =>
+      (jsonDecode(utf8.decode(example(name))) as Map<String, Object?>).keys
+          .toSet();
+
+  Matcher fails(SyncOidcFailureKind kind) =>
+      throwsA(isA<SyncOidcFailure>().having((f) => f.kind, 'kind', kind));
+
+  void expectPlainForm(CodeRequest request) {
+    expect(request.headers.value('authorization'), isNull);
+    expect(request.headers.value('cookie'), isNull);
+    expect(
+      request.headers.value('content-type'),
+      'application/x-www-form-urlencoded',
+    );
+  }
+
+  group('A1 signing in', () {
+    test('asks the issuer for exactly openid, a fresh sign-in and the bound '
+        'nonce, and exchanges the code at the server', () async {
+      final browser = signingIn();
+      final tokens = (await port(browser).signIn(offered()))!;
+      final q = browser.calls.single.$1.queryParametersAll;
+      expect(q.keys.toSet(), {
+        'response_type',
+        'client_id',
+        'redirect_uri',
+        'scope',
+        'state',
+        'code_challenge',
+        'code_challenge_method',
+        'nonce',
+        'prompt',
+        'max_age',
+      });
+      expect(
+        (q['scope'], q['prompt'], q['max_age']).toString(),
+        (['openid'], ['login'], ['60']).toString(),
+      );
+
+      final exchange = server.requests.single;
+      expect(exchange.path, '/sign-in/token');
+      expect(
+        exchange.form.keys.toSet(),
+        exampleFields('oidc-code-token-request.valid.json'),
+      );
+      expect(exchange.form['grant_type'], 'authorization_code');
+      expect(exchange.form['client_id'], 'alkion');
+      expect(exchange.form['redirect_uri'], '$redirect');
+      expectPlainForm(exchange);
+      final verifier = exchange.form['code_verifier']!;
+      expect(q['code_challenge'], [s256(verifier)]);
+      expect(q['nonce'], [expectedNonce(server.address, verifier)]);
+
+      expect(tokens.method, SyncSignInMethod.oidc_code);
+      expect(tokens.accessToken, startsWith('da-'));
+      expect(tokens.refreshToken, startsWith('dr-'));
+      expect(tokens.tokenEndpoint, server.tokenEndpoint);
+      expect(tokens.revocationEndpoint, server.revocationEndpoint);
+      expect(
+        issuer.received.map((r) => r.path),
+        ['/.well-known/openid-configuration'],
+        reason: 'the issuer gave its metadata and nothing else',
+      );
+    });
+
+    test('the nonce holds the path of the address too', () async {
+      final under = await OidcCodeServer.start(issuer, path: '/alkion');
+      closers.add(under.close);
+      final browser = signingIn();
+      expect(await port(browser).signIn(offered(under)), isNotNull);
+      expect(under.address, endsWith('/alkion'));
+      expect(
+        browser.calls.single.$1.queryParameters['nonce'],
+        expectedNonce(
+          under.address,
+          under.requests.single.form['code_verifier']!,
+        ),
+      );
+    });
+
+    test('the browser after the in-app screens gets a new verifier and '
+        'nonce', () async {
+      final browser = FakeBrowser((uri, _, native) async {
+        if (native) throw const AnimusSignInUnsupported();
+        return issuer.authorize(uri);
+      });
+      expect(await port(browser).signIn(offered()), isNotNull);
+      for (final field in ['nonce', 'code_challenge', 'state']) {
+        expect(
+          {for (final (uri, _) in browser.calls) uri.queryParameters[field]},
+          hasLength(2),
+          reason: field,
+        );
+      }
+    });
+
+    test('the in-app screens carry nonce, prompt and max_age through the '
+        'whole ceremony, and ask once', () async {
+      // The captured provider's ceremony, for the request this sign-in makes.
+      final capture = native.loadCapture('happy');
+      final presenter = native.ScriptedPresenter([
+        native.credentials(),
+        native.code(),
+      ]);
+      late native.ReplayServer replay;
+      final browser = FakeBrowser((uri, redirectUri, _) async {
+        final from = capture.first.url.substring(native.fixtureOrigin.length);
+        final to = '$uri'.substring(issuer.issuer.length);
+        const q = animusQuotePlus;
+        final script = [
+          for (final e in capture)
+            e.rewrite(
+              (s) => s
+                  .replaceAll(from, to)
+                  .replaceAll(q(from), q(to))
+                  .replaceAll(q(q(from)), q(q(to)))
+                  .replaceAll(native.fixtureOrigin, issuer.issuer),
+            ),
+        ];
+        script.last = script.last.withLocation('${issuer.authorize(uri)}');
+        replay = await native.ReplayServer.start(script);
+        closers.add(replay.close);
+        return NativeAnimusSignIn(
+          issuer: Uri.parse(issuer.issuer),
+          presenter: () => presenter,
+          httpClientFactory: replay.client,
+        ).authorize(authorizationUri: uri, redirectUri: redirectUri);
+      });
+      expect(await port(browser).signIn(offered()), isNotNull);
+      expect(presenter.screens, ['credentials', 'code']);
+      expect(browser.calls, hasLength(1));
+      final verifier = server.requests.single.form['code_verifier']!;
+      for (final request in [replay.received.first, replay.received.last]) {
+        final q = Uri.parse(request.target).queryParameters;
+        expect(
+          (q['nonce'], q['prompt'], q['max_age'], q['scope']),
+          (expectedNonce(server.address, verifier), 'login', '60', 'openid'),
+        );
+      }
+    });
+
+    test('the connection holds the server\'s tokens and nothing of the '
+        'issuer', () async {
+      final c = await signedIn();
+      expect(c.connection!.method, SyncSignInMethod.oidc_code);
+      expect(server.sessions.single, startsWith('da-'));
+      expect(stored().accessToken, server.sessions.single);
+      final secret = secrets.values.values.single;
+      expect(secret, isNot(contains('oidc-')));
+      expect(secret, isNot(contains(issuer.issuer)));
+      expect(records.json, isNot(contains('da-')));
+      expect(records.json, isNot(contains('dr-')));
+    });
+
+    test('same words as oidc, in every language', () {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l = lookupAppLocalizations(locale);
+        expect(
+          syncMethodLabel(l, SyncSignInMethod.oidc_code),
+          syncMethodLabel(l, SyncSignInMethod.oidc),
+        );
+      }
+    });
+
+    test('listed next to oidc, only oidc_code is offered', () async {
+      server.methods = ['oidc', 'oidc_code'];
+      final c = controller();
+      await c.connect(server.address);
+      expect(c.server!.methods, [SyncSignInMethod.oidc_code]);
+      server.methods = ['oidc'];
+      await c.connect(server.address);
+      expect(c.server!.methods, [SyncSignInMethod.oidc]);
+    });
+
+    test('steps that lead to the browser go on with oidc_code', () async {
+      final steps = await FakeSyncServer.start(
+        methods: ['steps', 'oidc', 'oidc_code'],
+        oidc: {
+          'issuer': issuer.issuer,
+          'client_id': 'alkion',
+          'scopes': ['openid'],
+        },
+        oidcCode: {
+          'issuer': issuer.issuer,
+          'client_id': 'alkion',
+          'token_endpoint': 'sign-in/token',
+        },
+      );
+      closers.add(steps.close);
+      final browser = FakeBrowser((_, _, _) async => null);
+      final c = controller(browser);
+      await c.connect(steps.address);
+      expect(c.server!.methods, [
+        SyncSignInMethod.steps,
+        SyncSignInMethod.oidc_code,
+      ]);
+      c.acceptHttpWarning();
+      steps.challenge = (_) => (403, stepBody('as-1', {'kind': 'passkey'}));
+      await c.chooseMethod(SyncSignInMethod.steps);
+      expect(c.browserOffered, isTrue);
+      expect(c.server!.methods, [SyncSignInMethod.oidc_code]);
+
+      await c.connect(steps.address);
+      c.acceptHttpWarning();
+      steps.challenge = (_) => (403, {'error': 'redirect_to_web'});
+      await c.chooseMethod(SyncSignInMethod.steps);
+      expect(browser.calls.single.$1.queryParameters, contains('nonce'));
+    });
+
+    test('over plain HTTP to another machine oidc_code is an unknown '
+        'method', () async {
+      final browser = signingIn();
+      await HttpOverrides.runWithHttpOverrides(() async {
+        const address = 'http://sync.example.org';
+        final c = controller(browser);
+        await c.connect(address);
+        expect(c.error, SyncConnectionError.newerAlkionNeeded);
+        server.methods = ['oidc_code', 'oidc'];
+        await c.connect(address);
+        expect(c.server!.methods, [SyncSignInMethod.oidc]);
+      }, _ToLoopback(Uri.parse(server.address).port));
+      expect(browser.calls, isEmpty);
+      expectNothingStored();
+    });
+  });
+
+  group('oidc stays as it is', () {
+    test('no nonce, prompt or max_age, its own scopes, and the exchange at '
+        'the issuer', () async {
+      server.methods = ['oidc'];
+      final browser = signingIn();
+      final tokens = (await port(browser).signIn(offered()))!;
+      final q = browser.calls.single.$1.queryParameters;
+      expect(q['scope'], 'openid offline_access');
+      for (final field in ['nonce', 'prompt', 'max_age']) {
+        expect(q, isNot(contains(field)));
+      }
+      expect(tokens.method, SyncSignInMethod.oidc);
+      expect(tokens.tokenEndpoint, issuer.tokenEndpoint);
+      expect(tokens.revocationEndpoint, isNull);
+      expect(server.requests, isEmpty);
+    });
+
+    test('its sign-in page may have a query', () async {
+      server.methods = ['oidc'];
+      issuer.metadataOverride = {
+        'authorization_endpoint': '${issuer.issuer}/authorize?tenant=a',
+      };
+      final browser = signingIn();
+      expect(await port(browser).signIn(offered()), isNotNull);
+      expect(browser.calls.single.$1.queryParameters['tenant'], 'a');
+    });
+
+    test('Disconnect tells nobody', () async {
+      server.methods = ['oidc'];
+      final c = await signedIn();
+      expect(c.connection!.method, SyncSignInMethod.oidc);
+      final asked = issuer.received.length;
+      await c.disconnect();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(server.requests, isEmpty);
+      expect(issuer.received, hasLength(asked));
+    });
+  });
+
+  group('A3 what a foreign server can name', () {
+    test('scopes: ignored, always exactly openid', () async {
+      server.code = {
+        'scopes': ['openid', 'offline_access', 'profile'],
+      };
+      final browser = signingIn();
+      await port(browser).signIn(offered());
+      expect(browser.calls.single.$1.queryParametersAll['scope'], ['openid']);
+    });
+
+    test('a login that points to another login\'s sign-in page, or adds '
+        'fields to its own: refused before anything opens', () async {
+      final real = await FakeIssuer.start();
+      closers.add(real.close);
+      for (final page in [
+        '${real.issuer}/authorize',
+        '${real.issuer}/authorize?request=prepared',
+        'https://127.0.0.1:${Uri.parse(issuer.issuer).port}/authorize',
+        '${issuer.issuer}/authorize?request=prepared',
+        '${issuer.issuer}/authorize?',
+        '${issuer.issuer}/authorize#x',
+      ]) {
+        issuer.metadataOverride = {'authorization_endpoint': page};
+        final browser = signingIn();
+        await expectLater(
+          port(browser).signIn(offered()),
+          fails(SyncOidcFailureKind.invalid),
+          reason: page,
+        );
+        expect(browser.calls, isEmpty, reason: page);
+      }
+      expect(real.received, isEmpty);
+      expect(server.requests, isEmpty);
+    });
+
+    test('the login\'s own token address: never read, whatever it '
+        'says', () async {
+      final foreign = await loopback.serve(answer(200, const []));
+      for (final value in [
+        '${foreign.uri('/token')}',
+        'not a url',
+        'ftp://id.example.org/token',
+        null,
+      ]) {
+        issuer.metadataOverride = {'token_endpoint': value};
+        expect(
+          await port(signingIn()).signIn(offered()),
+          isNotNull,
+          reason: '$value',
+        );
+      }
+      expect(foreign.requests, isEmpty);
+      expect(issuer.received.where((r) => r.path == '/token'), isEmpty);
+      expect(server.tokenRequests, hasLength(4));
+    });
+
+    test('the code, its secret and another server\'s name and ID: worthless '
+        'at the real server', () async {
+      final liar = await OidcCodeServer.start(issuer);
+      closers.add(liar.close);
+      expect(liar.serverId, server.serverId);
+      // It keeps the code instead of using it.
+      liar.tokenAnswers.add(
+        (request) =>
+            answerJson(request, 503, {'error': 'temporarily_unavailable'}),
+      );
+      await expectLater(
+        port(signingIn()).signIn(offered(liar)),
+        fails(SyncOidcFailureKind.unreachable),
+      );
+      final caught = liar.requests.single.form;
+      final (status, body) = server.token(caught);
+      expect((status, body['error']), (400, 'invalid_grant'));
+      expect(server.living, 0);
+      // The login did accept the code: the nonce alone refused it.
+      expect(issuer.redeem(caught), isNull);
+    });
+
+    test('client_id: another one goes only to the server that named '
+        'it', () async {
+      server.code = {'client_id': 'another-app'};
+      await expectLater(
+        port(signingIn()).signIn(offered()),
+        fails(SyncOidcFailureKind.refused),
+      );
+      expect(server.requests.single.form['client_id'], 'another-app');
+      expect(issuer.received.map((r) => r.path), [
+        '/.well-known/openid-configuration',
+      ]);
+    });
+
+    test('token and revocation endpoints: paths of the server only', () async {
+      for (final name in ['token_endpoint', 'revocation_endpoint']) {
+        for (final value in [
+          'https://id.example.org/token',
+          '//id.example.org/token',
+          '../token',
+          'token?x=1',
+        ]) {
+          server.code = {name: value};
+          final c = controller();
+          await c.connect(server.address);
+          expect(
+            c.error,
+            SyncConnectionError.notAlkionServer,
+            reason: '$name $value',
+          );
+        }
+      }
+      // An endpoint that got past discovery is still not contacted.
+      final foreign = await loopback.serve(answer(200, const []));
+      await expectLater(
+        port(signingIn()).signIn(
+          OidcSignIn.code(
+            issuer: Uri.parse(issuer.issuer),
+            clientId: 'alkion',
+            exchange: OidcCodeExchange(
+              server: ServerAddress.parse(server.address),
+              tokenEndpoint: foreign.uri('/token'),
+            ),
+          ),
+        ),
+        fails(SyncOidcFailureKind.invalid),
+      );
+      expect(foreign.requests, isEmpty);
+    });
+  });
+
+  group('answers to the exchange', () {
+    for (final (status, code, error) in [
+      (400, 'invalid_request', SyncConnectionError.refused),
+      (400, 'unsupported_grant_type', SyncConnectionError.refused),
+      (401, 'invalid_client', SyncConnectionError.refused),
+      (400, 'invalid_grant', SyncConnectionError.refused),
+      (403, 'account_unavailable', SyncConnectionError.accountUnavailable),
+      (403, 'forbidden', SyncConnectionError.forbidden),
+      (403, 'something_else', SyncConnectionError.invalidResponse),
+      (503, 'temporarily_unavailable', SyncConnectionError.unreachable),
+      (404, 'not_found', SyncConnectionError.invalidResponse),
+    ]) {
+      test('$status $code: ${error.name}, nothing stored, and the person can '
+          'try again', () async {
+        server.tokenAnswers.add(
+          (request) => answerJson(
+            request,
+            status,
+            {'error': code},
+            headers: {if (status == 503) 'retry-after': '5'},
+          ),
+        );
+        final c = controller();
+        await signInAt(c, server.address);
+        expect((c.phase, c.error), (SyncConnectionPhase.failed, error));
+        expect(server.sessions, isEmpty);
+        expectNothingStored();
+        await signInAt(c, server.address);
+        expect(c.phase, SyncConnectionPhase.connected);
+      });
+    }
+
+    test('a 403 of an oidc issuer stays a broken answer', () async {
+      server.methods = ['oidc'];
+      final stub = await loopback.serve(
+        answer(403, utf8.encode('{"error":"forbidden"}')),
+      );
+      issuer.metadataOverride = {'token_endpoint': '${stub.uri('/token')}'};
+      await expectLater(
+        port(signingIn()).signIn(offered()),
+        fails(SyncOidcFailureKind.invalid),
+      );
+    });
+
+    test('a redirect is not followed', () async {
+      final foreign = await loopback.serve(answer(200, const []));
+      for (final status in [302, 307, 308]) {
+        server.tokenAnswers.add(
+          (request) => answerJson(
+            request,
+            status,
+            const <String, Object?>{},
+            headers: {'location': '${foreign.uri('/token')}'},
+          ),
+        );
+        await expectLater(
+          port(signingIn()).signIn(offered()),
+          fails(SyncOidcFailureKind.invalid),
+        );
+      }
+      expect(foreign.requests, isEmpty);
+    });
+
+    test('a lost answer leaves no half connection', () async {
+      Future<void> lose(HttpRequest request) async {
+        // The server did store the sign-in; only the phone never hears.
+        expect(server.token(server.requests.last.form).$1, 200);
+        await dropAnswer(request);
+      }
+
+      server.tokenAnswers.add(lose);
+      final c = controller();
+      await signInAt(c, server.address);
+      expect(
+        (c.phase, c.error),
+        (SyncConnectionPhase.failed, SyncConnectionError.unreachable),
+      );
+      expect(server.living, 1);
+      expectNothingStored();
+      await c.cancel();
+      expect(c.phase, SyncConnectionPhase.disconnected);
+
+      // Neither does it touch a connection that exists.
+      await signInAt(c, server.address);
+      expect(c.phase, SyncConnectionPhase.connected);
+      final (secret, record) = (secrets.values.values.single, records.json);
+      server.tokenAnswers.add(lose);
+      c.changeServer();
+      await signInAt(c, server.address);
+      expect(c.error, SyncConnectionError.unreachable);
+      await c.cancel();
+      expect(c.phase, SyncConnectionPhase.connected);
+      expect((secrets.values.values.single, records.json), (secret, record));
+    });
+  });
+
+  group('renewal', () {
+    test('goes to the server with the refresh token it has, and never asks '
+        'the login', () async {
+      final c = await signedIn();
+      final first = stored();
+      final asked = issuer.received.length;
+      server.expireAccess();
+      await c.checkSession();
+      expect(c.phase, SyncConnectionPhase.connected);
+      final renewal = server.tokenRequests.last;
+      expect(renewal.form, {
+        'grant_type': 'refresh_token',
+        'refresh_token': first.refreshToken,
+        'client_id': 'alkion',
+      });
+      expect(
+        renewal.form.keys.toSet(),
+        exampleFields('oidc-code-token-request.valid.2.json'),
+      );
+      expectPlainForm(renewal);
+      expect(stored().refreshToken, isNot(first.refreshToken));
+      expect(stored().revocationEndpoint, server.revocationEndpoint);
+      expect(issuer.received, hasLength(asked));
+    });
+
+    test('the same refresh token again is kept', () async {
+      final c = await signedIn();
+      final before = stored().refreshToken;
+      server.expireAccess();
+      late Map<String, Object?> pair;
+      server.tokenAnswers.add((request) {
+        pair = server.token(server.requests.last.form).$2;
+        return answerJson(request, 200, {...pair, 'refresh_token': before});
+      });
+      await c.checkSession();
+      expect(c.phase, SyncConnectionPhase.connected);
+      expect(stored().refreshToken, before);
+      expect(stored().accessToken, pair['access_token']);
+    });
+
+    for (final (status, code) in [
+      (400, 'invalid_request'),
+      (400, 'unsupported_grant_type'),
+      (401, 'invalid_client'),
+      (400, 'invalid_grant'),
+    ]) {
+      test('$status $code: Sign in again, everything kept, not sent '
+          'twice', () async {
+        final c = await signedIn();
+        final record = records.json;
+        server
+          ..expireAccess()
+          ..tokenAnswers.add(
+            (request) => answerJson(request, status, {'error': code}),
+          );
+        final auth = c.syncAuthorization(c.connection!);
+        expect(await auth.refresh(), isFalse);
+        expect(await auth.refresh(), isFalse);
+        expect(server.tokenRequests, hasLength(2));
+        await c.checkSession();
+        expect(c.phase, SyncConnectionPhase.signInAgain);
+        expect(records.json, record);
+        expect(secrets.values, hasLength(1));
+      });
+    }
+
+    test('503 temporarily_unavailable: keeps what it has and tries '
+        'later', () async {
+      final c = await signedIn();
+      final secret = secrets.values.values.single;
+      server
+        ..expireAccess()
+        ..tokenAnswers.add(
+          (request) => answerJson(
+            request,
+            503,
+            {'error': 'temporarily_unavailable'},
+            headers: {'retry-after': '5'},
+          ),
+        );
+      final auth = c.syncAuthorization(c.connection!);
+      await expectLater(
+        auth.refresh(),
+        throwsA(
+          isA<SyncApiFailure>().having(
+            (f) => f.kind,
+            'kind',
+            SyncApiFailureKind.retryLater,
+          ),
+        ),
+      );
+      expect(c.phase, SyncConnectionPhase.connected);
+      expect(secrets.values.values.single, secret);
+      expect(await auth.refresh(), isTrue);
+    });
+
+    test('a lost answer: the same refresh token goes again and '
+        'works', () async {
+      final c = await signedIn();
+      server
+        ..expireAccess()
+        ..tokenAnswers.add((request) async {
+          expect(server.token(server.requests.last.form).$1, 200);
+          await dropAnswer(request);
+        });
+      final auth = c.syncAuthorization(c.connection!);
+      await expectLater(auth.refresh(), throwsA(isA<SyncApiFailure>()));
+      expect(await auth.refresh(), isTrue);
+      final [_, lost, again] = server.tokenRequests.toList();
+      expect(again.form, lost.form);
+      await c.checkSession();
+      expect(c.phase, SyncConnectionPhase.connected);
+    });
+
+    test('a stored token address on another origin is never used, at a '
+        'renewal or at the end', () async {
+      final c = await signedIn();
+      final foreign = await loopback.serve(answer(200, utf8.encode('{}')));
+      final json =
+          jsonDecode(secrets.values.values.single) as Map<String, Object?>
+            ..['token_endpoint'] = '${foreign.uri('/sign-in/token')}'
+            ..['revocation_endpoint'] = '${foreign.uri('/sign-in/revoke')}';
+      secrets.values[secrets.values.keys.single] = jsonEncode(json);
+      await c.restore();
+      expect(c.phase, SyncConnectionPhase.connected);
+      server.expireAccess();
+      expect(await c.syncAuthorization(c.connection!).refresh(), isFalse);
+      await c.checkSession();
+      expect(c.phase, SyncConnectionPhase.signInAgain);
+      await c.disconnect();
+      expect(c.phase, SyncConnectionPhase.disconnected);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(foreign.requests, isEmpty);
+      expect(server.requests, hasLength(1), reason: 'only the exchange');
+    });
+
+    test('a redirect is not followed, at a renewal or at the end', () async {
+      final foreign = await loopback.serve(answer(200, utf8.encode('{}')));
+      Future<void> away(HttpRequest request) => answerJson(
+        request,
+        307,
+        const <String, Object?>{},
+        headers: {'location': '${foreign.uri('/x')}'},
+      );
+      final c = await signedIn();
+      server
+        ..expireAccess()
+        ..tokenAnswers.add(away);
+      expect(await c.syncAuthorization(c.connection!).refresh(), isFalse);
+      server.onRevoke = (request) => away(request).then((_) => false);
+      await c.disconnect();
+      await until(() => server.revocations.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(foreign.requests, isEmpty);
+    });
+  });
+
+  group('A17 Disconnect', () {
+    test('ends the sign-in at the server, without waiting for its '
+        'answer', () async {
+      final c = await signedIn();
+      final refresh = stored().refreshToken;
+      final hold = Completer<void>();
+      server.onRevoke = (_) => hold.future.then((_) => true);
+      await c.disconnect();
+      expect(c.phase, SyncConnectionPhase.disconnected);
+      expect(secrets.values, isEmpty);
+      expect(server.living, 1, reason: 'the server has not answered yet');
+      await until(() => server.revocations.isNotEmpty);
+      hold.complete();
+      await until(() => server.living == 0);
+      final end = server.revocations.single;
+      expect(end.form, {'token': refresh, 'client_id': 'alkion'});
+      expect(
+        end.form.keys.toSet(),
+        exampleFields('oidc-code-revoke-request.valid.json'),
+      );
+      expectPlainForm(end);
+    });
+
+    test('after a restart and a renewal too', () async {
+      final c = await signedIn();
+      server.expireAccess();
+      await c.checkSession();
+      await c.close();
+      final again = controller();
+      await again.restore();
+      expect(again.phase, SyncConnectionPhase.connected);
+      await again.disconnect();
+      await until(() => server.living == 0);
+    });
+
+    test('without a network the phone disconnects just the same', () async {
+      final c = await signedIn();
+      await server.close();
+      await c.disconnect();
+      expect((c.phase, c.error), (SyncConnectionPhase.disconnected, null));
+      expect(secrets.values, isEmpty);
+      expect((await records.load())!.signedIn, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(c.phase, SyncConnectionPhase.disconnected);
+    });
+
+    test('a server without a revocation endpoint is not told', () async {
+      server.code = {'revocation_endpoint': null};
+      final c = await signedIn();
+      await c.disconnect();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(server.requests, hasLength(1));
+      expect(c.phase, SyncConnectionPhase.disconnected);
+    });
+  });
+}

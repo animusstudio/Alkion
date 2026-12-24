@@ -43,13 +43,15 @@ final class FakeSyncServer {
     String serverId = 'fake-server',
     List<String> methods = const ['steps'],
     Map<String, Object?>? oidc,
+    Map<String, Object?>? oidcCode,
     int? port,
   }) async {
     final http = await HttpServer.bind(InternetAddress.loopbackIPv4, port ?? 0);
     final server = FakeSyncServer._(http)
       ..serverId = serverId
       ..methods = methods
-      ..oidc = oidc;
+      ..oidc = oidc
+      ..oidcCode = oidcCode;
     http.listen(server._handle);
     return server;
   }
@@ -57,7 +59,7 @@ final class FakeSyncServer {
   final HttpServer _server;
   late String serverId;
   late List<String> methods;
-  Map<String, Object?>? oidc;
+  Map<String, Object?>? oidc, oidcCode;
   (int, Object?) Function(Map<String, String> form)? challenge;
 
   /// Replaces the session answer; null keeps the bearer check.
@@ -129,6 +131,7 @@ final class FakeSyncServer {
                   'client_id': 'alkion',
                 },
               'oidc': ?oidc,
+              'oidc_code': ?oidcCode,
             },
           });
         case '/sign-in/challenge':
@@ -225,11 +228,14 @@ final class FakeIssuer {
 
   final HttpServer _server;
   final received = <Received>[];
-  final _codes = <String, (String, String)>{};
+  final _codes = <String, (String, String, String?)>{};
   final access = <String>{};
   final refresh = <String>{};
   var _counter = 0;
   String? issuerOverride;
+
+  /// Replace members of the metadata; a null value removes one.
+  Map<String, Object?> metadataOverride = {};
 
   String get issuer => 'http://127.0.0.1:${_server.port}';
   Uri get tokenEndpoint => Uri.parse('$issuer/token');
@@ -240,10 +246,24 @@ final class FakeIssuer {
   Uri authorize(Uri request) {
     final q = request.queryParameters;
     final code = 'oidc-code-${++_counter}';
-    _codes[code] = (q['code_challenge']!, q['redirect_uri']!);
+    _codes[code] = (q['code_challenge']!, q['redirect_uri']!, q['nonce']);
     return Uri.parse(
       q['redirect_uri']!,
     ).replace(queryParameters: {'code': code, 'state': q['state']!});
+  }
+
+  /// Exchanges a code once, as its token endpoint does: null when it does not
+  /// fit, else what the ID token would carry.
+  ({String? nonce})? redeem(Map<String, String> form) {
+    final entry = _codes[form['code']];
+    if (entry == null ||
+        s256(form['code_verifier'] ?? '') != entry.$1 ||
+        form['redirect_uri'] != entry.$2 ||
+        form['client_id'] != 'alkion') {
+      return null;
+    }
+    _codes.remove(form['code']);
+    return (nonce: entry.$3);
   }
 
   Future<void> _handle(HttpRequest request) async {
@@ -261,23 +281,24 @@ final class FakeIssuer {
     );
     switch (request.uri.path) {
       case '/.well-known/openid-configuration':
-        return _send(request, 200, {
-          'issuer': issuerOverride ?? issuer,
-          'authorization_endpoint': '$issuer/authorize',
-          'token_endpoint': '$issuer/token',
-          'jwks_uri': '$issuer/jwks',
-          'response_types_supported': ['code'],
-          'subject_types_supported': ['public'],
-          'id_token_signing_alg_values_supported': ['RS256'],
-          'code_challenge_methods_supported': ['S256'],
-        });
+        return _send(
+          request,
+          200,
+          <String, Object?>{
+            'issuer': issuerOverride ?? issuer,
+            'authorization_endpoint': '$issuer/authorize',
+            'token_endpoint': '$issuer/token',
+            'jwks_uri': '$issuer/jwks',
+            'response_types_supported': ['code'],
+            'subject_types_supported': ['public'],
+            'id_token_signing_alg_values_supported': ['RS256'],
+            'code_challenge_methods_supported': ['S256'],
+            ...metadataOverride,
+          }..removeWhere((_, value) => value == null),
+        );
       case '/token':
         if (form['grant_type'] == 'authorization_code') {
-          final entry = _codes.remove(form['code']);
-          if (entry == null ||
-              s256(form['code_verifier'] ?? '') != entry.$1 ||
-              form['redirect_uri'] != entry.$2 ||
-              form['client_id'] != 'alkion') {
+          if (redeem(form) == null) {
             return _send(request, 400, {'error': 'invalid_grant'});
           }
         } else if (!refresh.remove(form['refresh_token'])) {
