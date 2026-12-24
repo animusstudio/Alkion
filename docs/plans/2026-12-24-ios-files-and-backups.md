@@ -1,6 +1,6 @@
 # Files and backups on iOS
 
-Date: 2026-12-24. Lane: **Standard**. Status: **Proposed**, waits for the owner's approval.
+Date: 2026-12-24. Lane: **Standard**. Status: **Approved** by the owner 2026-12-24, with O1; in progress.
 Parent: [development](../alkion/development.md#ios).
 Related: [first start on iOS](2026-12-24-ios-first-start.md), [backup](../alkion/backup.md),
 [recovery](../alkion/recovery.md), [exports](../alkion/exports.md).
@@ -99,7 +99,7 @@ review for each of T1, T2 and T3.
 
 ## Owner decision
 
-- **O1 Pushes while it is being built**, as in the first iOS plan. iOS code can only be tried on GitHub, so approving
+- **O1 Pushes while it is being built.** Given 2026-12-24, as in the first iOS plan. iOS code can only be tried on GitHub, so approving
   this plan also covers pushes to this one public branch (a draft pull request), never forced, each after the
   outgoing-range check and only within the files named above. Merging needs its own approval.
 
@@ -114,4 +114,4 @@ review for each of T1, T2 and T3.
 
 ## Next
 
-The owner's approval, then T1.
+T1, and beside it the first version of T3's test project, which answers D3's question.
