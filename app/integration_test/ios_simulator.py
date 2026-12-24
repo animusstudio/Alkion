@@ -132,8 +132,8 @@ def start(simulator, app, output):
         if not alive:
             raise Failed(f'The app stopped within {START_SECONDS} seconds.')
         # Every debug start prints this line, so a log without it would hold no
-        # exception either.
-        if 'The Dart VM service is listening on' not in log:
+        # exception either. The port ties the widget tree below to this app.
+        if f'The Dart VM service is listening on http://127.0.0.1:{VM_PORT}/' not in log:
             raise Failed('The log has no line of the app: it proves nothing.')
         for mark in ('Unhandled Exception', 'EXCEPTION CAUGHT BY'):
             if mark in log:
