@@ -80,12 +80,13 @@ final class DirectoryExportDelivery implements ExportDelivery {
   }
 }
 
-/// Linux saves into the documents directory; other platforms share a file.
+/// Android and iOS save through the system's file dialog and Linux into the
+/// documents directory; other platforms share a file.
 final class PlatformExportDelivery implements ExportDelivery {
   const PlatformExportDelivery();
   @override
   Future<ExportResult> deliver(Uint8List bytes, String filename) async {
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       return DocumentExportDelivery(
         PlatformDocuments.instance,
       ).deliver(bytes, filename);

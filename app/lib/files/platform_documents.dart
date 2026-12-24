@@ -6,11 +6,11 @@ import 'package:path/path.dart' as p;
 import 'document_access.dart';
 
 DocumentAccess? platformDocumentAccess() =>
-    Platform.isAndroid ? PlatformDocuments.instance : null;
+    Platform.isAndroid || Platform.isIOS ? PlatformDocuments.instance : null;
 
-/// The system's file dialogs (`AndroidDocuments.kt`), behind one channel. Both
-/// sides validate bounded private receipts; callers never turn a content URI
-/// into a filesystem path.
+/// The system's file dialogs on Android (`AndroidDocuments.kt`) and iOS
+/// (`IosDocuments.swift`), behind one channel. Both sides validate bounded
+/// private receipts; callers never turn a content URI into a filesystem path.
 final class PlatformDocuments implements DocumentAccess {
   PlatformDocuments({MethodChannel? channel})
     : _channel =
