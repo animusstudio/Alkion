@@ -18,7 +18,7 @@ an iOS version needs before anyone buys a Mac or an Apple developer account.
 
 ## What is there today
 
-- No iOS project, only icon files in `docs/flutter_icons/ios/`. Flutter 3.44.0 generates the
+- No iOS project. The icon files in `docs/flutter_icons/ios/` are the old Reps mark. Flutter 3.44.0 generates the
   project on Linux (tried 2026-12-24): Swift, Swift packages, scene lifecycle.
 - The plugins the shared code uses have an Apple implementation, and `sqlite3` 3.5.0 ships a simulator library.
 - **The store cannot open on iOS.** Four file functions refuse every system but Linux and Android:
@@ -83,7 +83,7 @@ runs debug builds only and proves nothing about speed, power loss or a real iPho
   `checkedAlkionSupportRoot` in `lib/main.dart`, their existing tests. Standard code. Checks here:
   those tests on Linux, analyze. Their Apple half only runs in T3.
 - [ ] **T2 The iOS project** (D3). Generate it in an empty folder and copy `app/ios/` in; set id,
-  name, iOS 15, iPhone, icons from `docs/flutter_icons/ios/`, rotation allowed as on Android.
+  name, iOS 15, iPhone, the Alkion icon from `app/assets/icon/`, rotation allowed as on Android.
   Drop the unused sample test target. Standard code. Checks here: `make -C app get analyze`, and
   the generated settings read back.
 - [ ] **T3 The simulator check** (D4 to D6; A1 to A4, A7). `.github/workflows/ios.yml`,
