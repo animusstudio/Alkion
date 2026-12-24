@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/writing_connection.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../support/link_free_temp.dart';
 import '../../../tool/alkion_store_recovery.dart'
@@ -114,6 +115,33 @@ void main() {
       await store.close();
       await root.delete(recursive: true);
     }
+  });
+  test('a side connection that writes asks for the same full flush', () async {
+    final root = await linkFreeTemp('alkion-side-writer-');
+    final db = openSideWriter('${root.path}/side.sqlite');
+    try {
+      for (final pragma in ['fullfsync', 'checkpoint_fullfsync']) {
+        expect(
+          db.select('PRAGMA $pragma').single.values.single,
+          Platform.isMacOS ? 1 : 0,
+          reason: pragma,
+        );
+      }
+    } finally {
+      db.close();
+      await root.delete(recursive: true);
+    }
+  });
+  test('every other connection opened in lib/ only reads', () {
+    final opened = [
+      for (final file in Directory('lib').listSync(recursive: true))
+        if (file is File && file.path.endsWith('.dart'))
+          for (final call in RegExp(
+            r'sqlite3\.open\([^;]*;',
+          ).allMatches(file.readAsStringSync()))
+            if (!call[0]!.contains('OpenMode.readOnly')) file.path,
+    ];
+    expect(opened, ['lib/store/writing_connection.dart']);
   });
   test(
     'profile and generation are refused before callback disclosure',
