@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -199,6 +200,26 @@ void main() {
     expect(server.tokenRequests, hasLength(2));
     expect(server.sessions, everyElement(startsWith('da-')));
     expect(issuer.received, hasLength(1), reason: 'the metadata, once');
+  });
+
+  test('a cycle during a Disconnect that fails does not pause sync', () async {
+    final c = controller();
+    final h = host(c);
+    await signIn(c);
+    await settled(h);
+    await target('chest', 10);
+    secrets
+      ..gateDelete = Completer()
+      ..failNextDelete = true;
+    final disconnecting = c.disconnect();
+    expect(await syncNow(h), SyncCycleOutcome.unreachable);
+    expect(h.current.value!.scheduler.state.pause, isNull);
+    secrets.gateDelete!.complete();
+    await disconnecting;
+    expect(c.error, SyncConnectionError.secureStorageUnavailable);
+    expect(server.revocations, isEmpty);
+    expect(await syncNow(h), SyncCycleOutcome.completed);
+    expect(onServer(), {'chest': 10});
   });
 
   test('waiting changes keep their IDs across Sign in again', () async {

@@ -174,7 +174,7 @@ void main() {
       now = now.add(const Duration(minutes: 2));
       server.gateToken = Completer();
       final disconnecting = c.disconnect();
-      final renewing = start(c).catchError((Object _) => null);
+      final renewing = start(c).then<void>((_) {}, onError: (Object _) {});
       await disconnecting;
       server.gateToken!.complete();
       await renewing;
@@ -193,8 +193,22 @@ void main() {
     final server = await fake();
     final c = await signedIn(server);
     final auth = c.syncAuthorization(c.connection!);
-    secrets.failNextDelete = true;
-    await c.disconnect();
+    secrets
+      ..gateDelete = Completer()
+      ..failNextDelete = true;
+    final disconnecting = c.disconnect();
+    // Asked meanwhile: "try later", never "the sign-in is gone".
+    final later = throwsA(
+      isA<SyncApiFailure>().having(
+        (f) => f.kind,
+        'kind',
+        SyncApiFailureKind.unreachable,
+      ),
+    );
+    await expectLater(auth.accessToken(), later);
+    await expectLater(auth.refresh(), later);
+    secrets.gateDelete!.complete();
+    await disconnecting;
     expect(c.error, SyncConnectionError.secureStorageUnavailable);
     expect(await auth.accessToken(), 'at-2');
     server.access.clear();

@@ -952,7 +952,16 @@ final class SyncConnectionController extends ChangeNotifier
         current.accountId == record.accountId;
   }
 
+  /// A Disconnect that runs may still fail, and then the sign-in goes on:
+  /// sync tries again later instead of taking the sign-in for gone.
+  void _notWhileDisconnecting() {
+    if (_disconnecting > 0) {
+      throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+    }
+  }
+
   Future<String?> _syncAccessToken(SyncConnectionRecord record) async {
+    _notWhileDisconnecting();
     if (!_syncServes(record)) return null;
     final tokens = _tokens;
     if (tokens == null) return null;
@@ -961,6 +970,7 @@ final class SyncConnectionController extends ChangeNotifier
         tokens.expired(_now().toUtc()) &&
         !identical(tokens, _refused)) {
       await _syncRefreshOnce(record);
+      _notWhileDisconnecting();
       return _syncServes(record) ? _tokens?.accessToken : null;
     }
     return tokens.accessToken;
@@ -975,6 +985,7 @@ final class SyncConnectionController extends ChangeNotifier
   /// endpoint, or that Disconnect, Change server, Cancel or another check
   /// cut off, throws [SyncApiFailure] so the cycle is tried again later.
   Future<bool> _syncRefreshNow(SyncConnectionRecord record) async {
+    _notWhileDisconnecting();
     if (!_syncServes(record)) return false;
     final tokens = _tokens;
     if (tokens == null ||

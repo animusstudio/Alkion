@@ -374,7 +374,10 @@ final class MemorySecretStore implements SyncSecretStore {
   /// Refuses the next write, once, as the OS store would.
   var failNextWrite = false;
 
-  /// The same for the next delete.
+  /// Holds the next deletes until completed.
+  Completer<void>? gateDelete;
+
+  /// Refuses the next delete, once.
   var failNextDelete = false;
 
   @override
@@ -398,6 +401,7 @@ final class MemorySecretStore implements SyncSecretStore {
 
   @override
   Future<void> delete(SyncSecretKey key) async {
+    await gateDelete?.future;
     if (failNextDelete) {
       failNextDelete = false;
       throw const SyncSecretStoreUnavailable();
