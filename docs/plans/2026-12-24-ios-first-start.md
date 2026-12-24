@@ -1,6 +1,6 @@
 # Alkion starts on the iOS simulator
 
-Date: 2026-12-24. Lane: **Standard**. Status: **Proposed**, waits for the owner's approval.
+Date: 2026-12-24. Lane: **Standard**. Status: **Approved** by the owner 2026-12-24, with O1.
 Parent: [development](../alkion/development.md).
 Related: [character body runtime](../alkion/character-body-runtime.md),
 [storage](../alkion/storage.md), [licensing](../alkion/licensing.md).
@@ -97,11 +97,10 @@ T1 and T2 are independent; T3 needs both. One review for each of T1, T2 and T3.
 
 ## Owner decision
 
-- **O1 Pushes while it is being built.** iOS code can only be tried on GitHub, so each attempt is a
-  public push, and the plan needs several. Proposed: the approval of this plan also covers pushes to
+- **O1 Pushes while it is being built.** Given 2026-12-24. iOS code can only be tried on GitHub, so
+  each attempt is a public push, and the plan needs several. The approval of this plan also covers pushes to
   this one branch (a draft pull request), never forced, each after the outgoing-range check and only
   for the files named above. Merging still needs its own approval.
-  Otherwise every attempt waits for a yes.
 
 ## Risks
 
@@ -118,4 +117,4 @@ silicon, an iPhone and the Apple developer account.
 
 ## Task state
 
-Nothing started. Next: the owner's approval, with an answer to O1.
+T1 and T2 started 2026-12-24. Next: their reviews, then T3.
