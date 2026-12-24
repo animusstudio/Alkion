@@ -11,7 +11,7 @@ override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
 .PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
-	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
+	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator SIMULATOR=<booted id> [ALKION_PICTURES=<folder>], format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
 	$(FLUTTER) pub get --offline --enforce-lockfile
 # Explicit connected bootstrap for a fresh dependency cache; never upgrades.
@@ -59,6 +59,16 @@ test-shard: $(L10N_OUTPUT)
 # Writes the bundles and fails when a test file runs in none or in two places.
 test-bundles-check:
 	$(TEST_BUNDLES_WRITE)
+# The whole app on one booted iOS simulator (macOS only), with synthetic data:
+# integration_test/app_flow_test.dart. It installs the app fresh and removes it
+# afterwards, so it takes an explicit simulator and never a phone.
+# ALKION_PICTURES names an existing folder for pictures of the screens.
+.PHONY: test-ios-simulator
+test-ios-simulator: $(L10N_OUTPUT)
+	@test -n "$${SIMULATOR}" || (echo 'Set SIMULATOR to the id of a booted iOS simulator (xcrun simctl list devices booted).' >&2; exit 2)
+	@case "$${SIMULATOR}" in *[!0-9A-Fa-f-]*) echo 'SIMULATOR takes the id of a simulator, not its name.' >&2; exit 2 ;; esac
+	@xcrun simctl list devices booted | grep -qF "($${SIMULATOR})" || (echo 'SIMULATOR is not a booted iOS simulator.' >&2; exit 2)
+	$(FLUTTER) test --no-pub integration_test/app_flow_test.dart -d "$${SIMULATOR}" --dart-define=ALKION_PICTURES="$${ALKION_PICTURES}"
 format:
 	$(DART) format --output=none --set-exit-if-changed .
 fmt:
