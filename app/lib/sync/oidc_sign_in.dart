@@ -17,14 +17,15 @@ import 'core/server_address.dart';
 import 'core/tokens.dart';
 import 'core/transport.dart';
 
-/// `oidc` sign-in (sync protocol section 4.3): the authorization code flow with
-/// PKCE S256 against the issuer, client and scopes from discovery, with the
-/// app's published redirect addresses. The existing in-app screens for one
-/// provider run first when the UI registered them; anything they cannot show
-/// falls back to the system browser.
+/// `oidc` and `oidc_code` sign-in (sync protocol sections 4.3 and 4.6): the
+/// authorization code flow with PKCE S256 against the issuer, client and scopes
+/// from discovery, with the app's published redirect addresses. An `oidc` code
+/// is exchanged at the issuer, an `oidc_code` one at the sync server itself. The
+/// existing in-app screens for one provider run first when the UI registered
+/// them; anything they cannot show falls back to the system browser.
 ///
 /// Every request goes through a [SyncTransport] bound to the origin it is for
-/// (the issuer's metadata, then its token endpoint), which follows no redirect.
+/// (the issuer's metadata, then the token endpoint), which follows no redirect.
 /// The account is the server's session, so the ID token is not used.
 final class OidcSyncSignIn implements SyncOidcPort {
   OidcSyncSignIn({
@@ -47,6 +48,11 @@ final class OidcSyncSignIn implements SyncOidcPort {
   AnimusBrowserPort? _browser;
   final _transports = <SyncTransport>{};
   int _epoch = 0;
+
+  /// The methods whose sign-in page must be on the issuer's own origin, at an
+  /// address with no query. Otherwise a server could name a login of its own
+  /// that points to another login's sign-in page and adds fields to it.
+  static const _ownSignInPage = {SyncSignInMethod.oidc_code};
 
   /// Sync protocol section 4.3: the release and development Android builds
   /// have their own scheme; Linux uses an RFC 8252 loopback port.
@@ -75,7 +81,8 @@ final class OidcSyncSignIn implements SyncOidcPort {
   }
 
   Future<SyncTokens?> _signIn(OidcSignIn oidc, bool Function() current) async {
-    final metadata = await _metadata(oidc.issuer);
+    final exchange = oidc.exchange;
+    final metadata = await _metadata(oidc);
     if (!current()) return null;
     final redirect = await _redirectUri();
     if (!current()) return null;
@@ -110,11 +117,12 @@ final class OidcSyncSignIn implements SyncOidcPort {
       }
       if (!current() || callback == null) return null;
       final code = attempt.code(callback, oidc.issuer);
+      final endpoint = exchange?.tokenEndpoint ?? metadata.token!;
       final tokens = await _withTransport(
-        metadata.token,
+        exchange?.server ?? ServerAddress.parse(endpoint.origin),
         (transport) => requestSyncTokens(
           transport,
-          endpoint: metadata.token,
+          endpoint: endpoint,
           form: {
             'grant_type': 'authorization_code',
             'code': code,
@@ -122,8 +130,9 @@ final class OidcSyncSignIn implements SyncOidcPort {
             'client_id': oidc.clientId,
             'code_verifier': attempt.pkce.codeVerifier,
           },
-          method: SyncSignInMethod.oidc,
+          method: oidc.method,
           clientId: oidc.clientId,
+          revocationEndpoint: exchange?.revocationEndpoint,
           now: _now,
         ),
       );
@@ -142,7 +151,12 @@ final class OidcSyncSignIn implements SyncOidcPort {
         SyncTokenFailureKind.unreachable ||
         SyncTokenFailureKind.retryLater => SyncOidcFailureKind.unreachable,
         SyncTokenFailureKind.rejected => SyncOidcFailureKind.refused,
-        SyncTokenFailureKind.invalid => SyncOidcFailureKind.invalid,
+        SyncTokenFailureKind.invalid => switch (failure.refusal) {
+          'forbidden' when exchange != null => SyncOidcFailureKind.forbidden,
+          'account_unavailable' when exchange != null =>
+            SyncOidcFailureKind.accountUnavailable,
+          _ => SyncOidcFailureKind.invalid,
+        },
       });
     } finally {
       if (identical(_browser, browser)) _browser = null;
@@ -179,13 +193,15 @@ final class OidcSyncSignIn implements SyncOidcPort {
   }
 
   /// `<issuer>/.well-known/openid-configuration`, whose `issuer` must be the
-  /// one discovery named, with PKCE S256 and endpoints no weaker than it.
-  Future<({Uri authorization, Uri token})> _metadata(Uri issuer) async {
+  /// one discovery named, with PKCE S256 and endpoints no weaker than it. The
+  /// issuer's token endpoint is read for `oidc` only.
+  Future<({Uri authorization, Uri? token})> _metadata(OidcSignIn oidc) async {
+    final issuer = oidc.issuer;
     final uri = OidcUtils.getOpenIdConfigWellKnownUri(issuer);
     final SyncHttpResponse response;
     try {
       response = await _withTransport(
-        uri,
+        ServerAddress.parse(uri.origin),
         (transport) => transport.get(
           uri,
           maxResponseBytes: 256 * 1024,
@@ -206,14 +222,17 @@ final class OidcSyncSignIn implements SyncOidcPort {
       final json = decodeSyncObject(response.body);
       final metadata = OidcProviderMetadata.fromJson(json);
       final authorization = metadata.authorizationEndpoint;
-      final token = metadata.tokenEndpoint;
+      final readsToken = oidc.method == SyncSignInMethod.oidc;
+      final token = readsToken ? metadata.tokenEndpoint : null;
       final methods = metadata.codeChallengeMethodsSupported;
       if (json['issuer'] != issuer.toString() ||
           authorization == null ||
-          token == null ||
           !_endpoint(authorization, issuer) ||
-          !_endpoint(token, issuer) ||
-          token.hasQuery ||
+          (_ownSignInPage.contains(oidc.method) &&
+              (authorization.origin != issuer.origin ||
+                  authorization.hasQuery)) ||
+          (readsToken &&
+              (token == null || !_endpoint(token, issuer) || token.hasQuery)) ||
           (methods != null && !methods.contains('S256'))) {
         throw const FormatException('Invalid issuer metadata');
       }
@@ -234,10 +253,10 @@ final class OidcSyncSignIn implements SyncOidcPort {
       !uri.hasFragment;
 
   Future<T> _withTransport<T>(
-    Uri uri,
+    ServerAddress server,
     Future<T> Function(SyncTransport) call,
   ) async {
-    final transport = _transportFor(ServerAddress.parse(uri.origin));
+    final transport = _transportFor(server);
     _transports.add(transport);
     try {
       return await call(transport);
@@ -266,6 +285,7 @@ final class _Attempt {
       state = base64Url
           .encode(List.generate(32, (_) => Random.secure().nextInt(256)))
           .replaceAll('=', '') {
+    final server = oidc.exchange?.server;
     uri = OidcAuthorizeRequest(
       responseType: const ['code'],
       clientId: oidc.clientId,
@@ -274,6 +294,10 @@ final class _Attempt {
       codeChallenge: pkce.codeChallenge,
       codeChallengeMethod: 'S256',
       state: state,
+      // `oidc_code`: bound to the one server, and always a fresh sign-in.
+      nonce: server == null ? null : oidcCodeNonce(server, pkce.codeVerifier),
+      prompt: server == null ? null : const ['login'],
+      maxAge: server == null ? null : const Duration(seconds: 60),
     ).generateUri(endpoint);
   }
 

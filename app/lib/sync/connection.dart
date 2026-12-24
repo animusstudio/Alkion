@@ -46,7 +46,7 @@ enum SyncConnectionError {
   /// No shared protocol version, no sign-in method or step this app knows.
   newerAlkionNeeded,
 
-  /// The server sends the user to the browser and lists no `oidc`.
+  /// The server sends the user to the browser and lists no browser sign-in.
   cannotSignInHere,
 
   /// The server or issuer refused; [SyncConnectionController.message] may
@@ -81,7 +81,8 @@ final class SyncServerInfo {
   final ServerIdentity identity;
   final String name;
 
-  /// The server's methods that this app knows, in the server's order.
+  /// The server's methods that this app knows, in the server's order. Of
+  /// `oidc_code` and `oidc` only the one this app uses here is named.
   final List<SyncSignInMethod> methods;
 
   ServerAddress get address => identity.address;
@@ -170,7 +171,7 @@ final class SyncConnectionController extends ChangeNotifier
       !_httpWarningAccepted;
 
   /// The server asked for a step this app does not know; [server] now lists
-  /// only `oidc`, the browser.
+  /// only the browser sign-in.
   bool get browserOffered => _browserOffered;
   SyncSignInMethod? get method => _method;
   SignInStep? get step => _step;
@@ -368,9 +369,13 @@ final class SyncConnectionController extends ChangeNotifier
       return;
     }
     if (!_current(epoch)) return;
+    // The browser sign-in this app does not use here counts as unknown.
+    final unused = discovery.oidc?.method == SyncSignInMethod.oidc_code
+        ? SyncSignInMethod.oidc
+        : SyncSignInMethod.oidc_code;
     final methods = [
       for (final name in discovery.methods)
-        ...SyncSignInMethod.values.where((m) => m.name == name),
+        ...SyncSignInMethod.values.where((m) => m.name == name && m != unused),
     ];
     if (methods.isEmpty) {
       _fail(SyncConnectionError.newerAlkionNeeded);
@@ -437,7 +442,7 @@ final class SyncConnectionController extends ChangeNotifier
           _publish(SyncConnectionPhase.choosingMethod);
           return;
         case StepsEnd.continueInBrowser:
-          _method = SyncSignInMethod.oidc;
+          _method = discovery.oidc!.method;
           _publish(SyncConnectionPhase.signingIn);
           tokens = await _signInOidc(epoch, discovery);
           if (tokens == null) return;
@@ -447,7 +452,7 @@ final class SyncConnectionController extends ChangeNotifier
           _server = SyncServerInfo(
             identity: server.identity,
             name: server.name,
-            methods: const [SyncSignInMethod.oidc],
+            methods: [discovery.oidc!.method],
           );
           _publish(SyncConnectionPhase.choosingMethod);
           return;
@@ -473,7 +478,7 @@ final class SyncConnectionController extends ChangeNotifier
           _fail(SyncConnectionError.invalidResponse);
           return;
       }
-    } else if (method == SyncSignInMethod.oidc) {
+    } else if (method != SyncSignInMethod.none) {
       tokens = await _signInOidc(epoch, discovery);
       if (tokens == null) return;
     }
@@ -503,6 +508,9 @@ final class SyncConnectionController extends ChangeNotifier
           SyncOidcFailureKind.refused => SyncConnectionError.refused,
           SyncOidcFailureKind.timedOut => SyncConnectionError.timedOut,
           SyncOidcFailureKind.unreachable => SyncConnectionError.unreachable,
+          SyncOidcFailureKind.forbidden => SyncConnectionError.forbidden,
+          SyncOidcFailureKind.accountUnavailable =>
+            SyncConnectionError.accountUnavailable,
           SyncOidcFailureKind.invalid => SyncConnectionError.invalidResponse,
         });
       }
@@ -659,7 +667,8 @@ final class SyncConnectionController extends ChangeNotifier
 
   /// Removes the tokens and keeps everything else, the record included, so
   /// signing in again to the same server and account finds the same identity
-  /// (C8).
+  /// (C8). An `oidc_code` server is told that the sign-in ended, without
+  /// waiting for it: with no network the phone disconnects just the same.
   Future<void> disconnect() async {
     if (_closed) return;
     if (_committing) return _disconnectAfterCommit();
@@ -680,7 +689,13 @@ final class SyncConnectionController extends ChangeNotifier
         }
         return;
       }
+      final ended = _tokens;
       _tokens = null;
+      if (ended != null) {
+        unawaited(
+          revokeSyncTokens(ended, record.address, transportFor: _transportFor),
+        );
+      }
       try {
         await _records.save(record.disconnected());
       } on Object {
@@ -799,8 +814,9 @@ final class SyncConnectionController extends ChangeNotifier
     }
   }
 
-  /// A `steps` refresh token goes only to the server's own origin; an `oidc`
-  /// one only to the issuer's token endpoint kept from sign-in (D4, C5).
+  /// A `steps` or `oidc_code` refresh token goes only to the server's own
+  /// origin; an `oidc` one only to the issuer's token endpoint kept from
+  /// sign-in (D4, C5).
   /// Null when Disconnect, Cancel, Change server or restore came first: the
   /// answer is dropped and nothing is written.
   Future<SyncTokens?> _refresh(
@@ -808,7 +824,7 @@ final class SyncConnectionController extends ChangeNotifier
     SyncConnectionRecord record,
     SyncTokens tokens,
   ) async {
-    if (tokens.method == SyncSignInMethod.steps &&
+    if (tokens.method.tokensFromServer &&
         !record.address.sameOrigin(tokens.tokenEndpoint)) {
       throw const SyncTokenFailure(SyncTokenFailureKind.rejected);
     }

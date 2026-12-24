@@ -71,7 +71,7 @@ class SyncSignInScreen extends StatefulWidget {
   State<SyncSignInScreen> createState() => _SyncSignInScreenState();
 }
 
-/// Registered in the app-wide registry the `oidc` sign-in reads. It hands the
+/// Registered in the app-wide registry the browser sign-in reads. It hands the
 /// in-app screens to the one host of this screen, and closes them quietly
 /// whenever a ceremony ends: this screen shows how it ended.
 final class _PresenterBridge implements AnimusSignInPresenter {
@@ -301,7 +301,8 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
         c.step == null
             ? _busy(
                 l,
-                c.method == SyncSignInMethod.oidc
+                c.method == SyncSignInMethod.oidc ||
+                        c.method == SyncSignInMethod.oidc_code
                     ? l.syncBrowserWaiting
                     : l.syncSigningIn,
               )

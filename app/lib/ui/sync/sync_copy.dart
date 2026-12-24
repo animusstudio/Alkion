@@ -38,7 +38,7 @@ String syncMethodLabel(AppLocalizations l, SyncSignInMethod method) =>
     switch (method) {
       SyncSignInMethod.none => l.syncMethodNone,
       SyncSignInMethod.steps => l.syncMethodSteps,
-      SyncSignInMethod.oidc => l.syncMethodOidc,
+      SyncSignInMethod.oidc || SyncSignInMethod.oidc_code => l.syncMethodOidc,
     };
 
 /// What the account line shows: the name, or the account ID of a server that

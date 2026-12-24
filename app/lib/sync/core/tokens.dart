@@ -1,14 +1,47 @@
-// Flutter-free: dart: libraries only.
+// Flutter-free: dart: libraries and package:crypto only.
 
 import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import 'discovery.dart';
 import 'json_fields.dart';
 import 'server_address.dart';
 import 'transport.dart';
 
-/// The sign-in methods this app knows (sync protocol section 4).
-enum SyncSignInMethod { none, steps, oidc }
+/// The sign-in methods this app knows (sync protocol section 4). The names are
+/// the protocol's own: discovery is matched against them, and the connection
+/// record and the secret store keep them.
+enum SyncSignInMethod {
+  none,
+  steps,
+  oidc,
+  // ignore: constant_identifier_names
+  oidc_code;
+
+  /// `oidc` tokens come from the issuer. Every other method's are the server's
+  /// own, and its codes and tokens go only to the server's own origin.
+  bool get tokensFromServer => this != oidc;
+}
+
+extension OidcSignInMethod on OidcSignIn {
+  SyncSignInMethod get method =>
+      exchange == null ? SyncSignInMethod.oidc : SyncSignInMethod.oidc_code;
+}
+
+/// Binds an `oidc_code` sign-in to the one server it is for (sync protocol
+/// section 4.6). The issuer returns it signed, in the ID token, and the server
+/// computes it again from its own address: a code made for one server is
+/// worthless at every other.
+String oidcCodeNonce(ServerAddress server, String codeVerifier) => base64Url
+    .encode(
+      sha256
+          .convert(
+            utf8.encode('alkion-sync-oidc-code/1\n$server\n$codeVerifier'),
+          )
+          .bytes,
+    )
+    .replaceAll('=', '');
 
 enum SyncTokenFailureKind {
   /// The endpoint refused the code or the refresh token (an OAuth error such
@@ -26,14 +59,18 @@ enum SyncTokenFailureKind {
 }
 
 final class SyncTokenFailure implements Exception {
-  const SyncTokenFailure(this.kind);
+  const SyncTokenFailure(this.kind, {this.refusal});
   final SyncTokenFailureKind kind;
+
+  /// The `error` code of a 403 answer. At an `oidc_code` exchange it can say
+  /// that the account may not be used here (sync protocol section 4.6).
+  final String? refusal;
 
   @override
   String toString() => 'Sync token failure: ${kind.name}';
 }
 
-/// What a `steps` or `oidc` sign-in ends with (sync protocol section 4.4).
+/// What a `steps`, `oidc` or `oidc_code` sign-in ends with (sync protocol section 4.4).
 /// Held in memory until sign-in succeeds, then only in the secret store
 /// (plan D4, D6). [toString] never shows a token.
 final class SyncTokens {
@@ -44,16 +81,15 @@ final class SyncTokens {
     required this.clientId,
     this.refreshToken,
     this.expiresAt,
+    this.revocationEndpoint,
   }) {
     if (method == SyncSignInMethod.none ||
         !_isToken(accessToken) ||
         (refreshToken != null && !_isToken(refreshToken!)) ||
         clientId.isEmpty ||
         clientId.length > 256 ||
-        !(tokenEndpoint.isScheme('http') || tokenEndpoint.isScheme('https')) ||
-        tokenEndpoint.host.isEmpty ||
-        tokenEndpoint.userInfo.isNotEmpty ||
-        tokenEndpoint.hasFragment) {
+        !_isEndpoint(tokenEndpoint) ||
+        (revocationEndpoint != null && !_isEndpoint(revocationEndpoint!))) {
       throw ArgumentError('Invalid sync tokens');
     }
   }
@@ -65,13 +101,22 @@ final class SyncTokens {
   final String? refreshToken;
   final DateTime? expiresAt;
 
-  /// Where [refreshToken] may go, and nowhere else: the server's own
-  /// `steps.token_endpoint`, or the token endpoint the issuer's metadata named
-  /// at sign-in (sync protocol section 4.5).
+  /// Where [refreshToken] may go to be renewed: the server's own token endpoint
+  /// (`steps`, `oidc_code`), or the one the issuer's metadata named at sign-in
+  /// (`oidc`; sync protocol section 4.5).
   final Uri tokenEndpoint;
+
+  /// Where an `oidc_code` server is told that this sign-in ended.
+  final Uri? revocationEndpoint;
   final String clientId;
 
   bool expired(DateTime now) => expiresAt != null && !expiresAt!.isAfter(now);
+
+  static bool _isEndpoint(Uri uri) =>
+      (uri.isScheme('http') || uri.isScheme('https')) &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty &&
+      !uri.hasFragment;
 
   /// Sendable as a bearer header value by [SyncTransport].
   static bool _isToken(String value) =>
@@ -87,6 +132,7 @@ final class SyncTokens {
     'refresh_token': ?refreshToken,
     'expires_at': ?expiresAt?.toUtc().toIso8601String(),
     'token_endpoint': tokenEndpoint.toString(),
+    'revocation_endpoint': ?revocationEndpoint?.toString(),
     'client_id': clientId,
   });
 
@@ -100,6 +146,7 @@ final class SyncTokens {
           .firstOrNull;
       final refresh = json['refresh_token'];
       final expires = json['expires_at'];
+      final revocation = json['revocation_endpoint'];
       return SyncTokens(
         method: method ?? SyncSignInMethod.none,
         accessToken: jsonString(json, 'access_token', maxLength: 8192),
@@ -112,6 +159,11 @@ final class SyncTokens {
         tokenEndpoint: Uri.parse(
           jsonString(json, 'token_endpoint', maxLength: 2048),
         ),
+        revocationEndpoint: revocation == null
+            ? null
+            : Uri.parse(
+                jsonString(json, 'revocation_endpoint', maxLength: 2048),
+              ),
         clientId: jsonString(json, 'client_id', maxLength: 256),
       );
     } on FormatException {
@@ -125,8 +177,8 @@ final class SyncTokens {
   String toString() => 'SyncTokens(${method.name}, redacted)';
 }
 
-/// The OAuth 2.0 token endpoint call of `steps` and `oidc` (sync protocol
-/// sections 4.2 and 4.4), checked against `token-response.schema.json`. The
+/// The OAuth 2.0 token endpoint call of `steps`, `oidc` and `oidc_code` (sync
+/// protocol sections 4.2, 4.4 and 4.6), checked against `token-response.schema.json`. The
 /// [transport] refuses any other origin and follows no redirect.
 Future<SyncTokens> requestSyncTokens(
   SyncTransport transport, {
@@ -134,6 +186,7 @@ Future<SyncTokens> requestSyncTokens(
   required Map<String, String> form,
   required SyncSignInMethod method,
   required String clientId,
+  Uri? revocationEndpoint,
   String? previousRefreshToken,
   DateTime Function() now = DateTime.now,
 }) async {
@@ -162,7 +215,10 @@ Future<SyncTokens> requestSyncTokens(
     throw const SyncTokenFailure(SyncTokenFailureKind.retryLater);
   }
   if (status != 200) {
-    throw const SyncTokenFailure(SyncTokenFailureKind.invalid);
+    throw SyncTokenFailure(
+      SyncTokenFailureKind.invalid,
+      refusal: status == 403 ? _errorCode(response.body) : null,
+    );
   }
   try {
     final json = decodeSyncObject(response.body);
@@ -191,12 +247,21 @@ Future<SyncTokens> requestSyncTokens(
           ? now().toUtc().add(Duration(seconds: expiresIn))
           : null,
       tokenEndpoint: endpoint,
+      revocationEndpoint: revocationEndpoint,
       clientId: clientId,
     );
   } on FormatException {
     throw const SyncTokenFailure(SyncTokenFailureKind.invalid);
   } on ArgumentError {
     throw const SyncTokenFailure(SyncTokenFailureKind.invalid);
+  }
+}
+
+String? _errorCode(List<int> body) {
+  try {
+    return jsonString(decodeSyncObject(body), 'error', maxLength: 64);
+  } on FormatException {
+    return null;
   }
 }
 
@@ -226,6 +291,7 @@ Future<SyncTokens> refreshSyncTokens(
       },
       method: tokens.method,
       clientId: tokens.clientId,
+      revocationEndpoint: tokens.revocationEndpoint,
       previousRefreshToken: refresh,
       now: now,
     );
@@ -234,7 +300,48 @@ Future<SyncTokens> refreshSyncTokens(
   }
 }
 
-enum SyncOidcFailureKind { refused, timedOut, unreachable, invalid }
+/// Tells an `oidc_code` [server] that the sign-in of [tokens] ended (sync
+/// protocol section 4.6). One try, through a transport bound to that server's
+/// origin; whether it arrived changes nothing here, so nothing is thrown.
+Future<void> revokeSyncTokens(
+  SyncTokens tokens,
+  ServerAddress server, {
+  SyncTransport Function(ServerAddress server)? transportFor,
+}) async {
+  final endpoint = tokens.revocationEndpoint, refresh = tokens.refreshToken;
+  if (tokens.method != SyncSignInMethod.oidc_code ||
+      endpoint == null ||
+      refresh == null) {
+    return;
+  }
+  final transport = (transportFor ?? SyncTransport.new)(server);
+  try {
+    await transport.post(
+      endpoint,
+      body: utf8.encode(
+        Uri(
+          queryParameters: {'token': refresh, 'client_id': tokens.clientId},
+        ).query,
+      ),
+      contentType: SyncContentType.form,
+      maxResponseBytes: 64 * 1024,
+      timeout: const Duration(seconds: 20),
+    );
+  } on SyncHttpFailure {
+    // The user is told nothing: the phone is disconnected either way.
+  } finally {
+    await transport.close();
+  }
+}
+
+enum SyncOidcFailureKind {
+  refused,
+  timedOut,
+  unreachable,
+  forbidden,
+  accountUnavailable,
+  invalid,
+}
 
 final class SyncOidcFailure implements Exception {
   const SyncOidcFailure(this.kind);
@@ -244,7 +351,8 @@ final class SyncOidcFailure implements Exception {
   String toString() => 'Sync OIDC failure: ${kind.name}';
 }
 
-/// Browser sign-in at the issuer a server names (sync protocol section 4.3).
+/// Browser sign-in at the issuer a server names (sync protocol sections 4.3 and
+/// 4.6).
 /// Implemented outside the core, where the browser and the `oidc` package
 /// live.
 abstract interface class SyncOidcPort {
