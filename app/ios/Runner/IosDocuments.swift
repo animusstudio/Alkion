@@ -135,9 +135,11 @@ final class IosDocuments: NSObject {
     for request: Request,
     receive: @escaping @Sendable (URL) throws -> DocumentReceipt
   ) {
-    let scene = UIApplication.shared.connectedScenes
-      .compactMap { $0 as? UIWindowScene }
-      .first { $0.activationState == .foregroundActive }
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    // Control Center or a call over the app makes its scene inactive.
+    let scene =
+      scenes.first { $0.activationState == .foregroundActive }
+      ?? scenes.first { $0.activationState == .foregroundInactive }
     guard var presenter = (scene?.keyWindow ?? scene?.windows.first)?.rootViewController else {
       fail(request, DocumentRefusal("document_picker_unavailable"))
       return
@@ -155,6 +157,11 @@ final class IosDocuments: NSObject {
     // this delegate with the dialog's own, which reports it as cancelled.
     picker.presentationController?.delegate = self
     presenter.present(picker, animated: true)
+    // UIKit only logs a refused presentation, and no answer would follow.
+    if picker.presentingViewController == nil {
+      request.picker = nil
+      fail(request, DocumentRefusal("document_picker_unavailable"))
+    }
   }
 
   /// The request that waits for this dialog, once; nil for a late answer.
@@ -167,14 +174,19 @@ final class IosDocuments: NSObject {
   /// Nil is a cancelled dialog.
   private func complete(_ request: Request, _ answer: [String: Any]?) {
     guard pending === request else { return }
+    finish(request)
+    request.result(answer)
+  }
+
+  /// The named export copy is a duplicate; the staged source stays.
+  private func finish(_ request: Request) {
     pending = nil
     if let copy = request.exportCopy { try? FileManager.default.removeItem(at: copy) }
-    request.result(answer)
   }
 
   private func fail(_ request: Request, _ error: Error) {
     guard pending === request else { return }
-    pending = nil
+    finish(request)
     let refusal = DocumentRefusal(error)
     let detail = refusal.detail ?? "no detail"
     documentLog.error("\(refusal.category, privacy: .public): \(detail, privacy: .public)")
@@ -279,7 +291,9 @@ private struct OutgoingDocument: Sendable {
       sha256.allSatisfy({ "0123456789abcdef".contains($0) })
     else { throw DocumentRefusal("document_source_changed") }
     let filename = arguments["filename"] as? String ?? ""
+    // The name becomes a real file's, which the file system limits to 255 bytes.
     guard !filename.allSatisfy({ $0.isWhitespace }), filename.utf16.count <= 240,
+      filename.utf8.count <= 255,
       !filename.unicodeScalars.contains(where: { $0.value < 32 || $0 == "/" || $0 == "\\" })
     else { throw DocumentRefusal("document_filename_invalid") }
     self.path = arguments["sourcePath"] as? String ?? ""
@@ -344,6 +358,10 @@ private struct StagingFolder: Sendable {
   }
 
   func readBack(_ url: URL, _ outgoing: OutgoingDocument) throws -> DocumentReceipt {
+    // Only bytes outside the private folders prove that the person has a copy.
+    if let saved = canonicalPath(url.path), saved.hasPrefix("\(root)/") {
+      throw DocumentRefusal("document_selection_invalid")
+    }
     let receipt = try take(url, as: "readback", limit: outgoing.limit)
     guard outgoing.matches(receipt.file) else {
       throw DocumentRefusal("document_readback_mismatch")

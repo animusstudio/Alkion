@@ -206,7 +206,7 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
       if (mounted) {
         setState(() {
           _lastDigest = receipt.verified.containerSha256.substring(0, 16);
-          // The private path is a desktop receipt only; never on Android.
+          // The private path is a desktop receipt only; never on a phone.
           _lastPath = documents == null ? receipt.path : null;
         });
       }

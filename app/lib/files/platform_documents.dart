@@ -128,6 +128,10 @@ final class PlatformDocuments implements DocumentAccess {
           });
       if (receipt == null) return null;
       final readback = await _receipt(receipt, maxBytes);
+      // The original proves nothing about the copy outside the app.
+      if (readback.path == original.path) {
+        throw const DocumentException('document_receipt_invalid');
+      }
       if (readback.length != original.length ||
           readback.sha256 != original.sha256) {
         throw const DocumentException('document_readback_mismatch');
