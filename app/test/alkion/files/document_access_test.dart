@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:alkion/files/android_documents.dart';
+import 'package:alkion/files/platform_documents.dart';
 import 'package:alkion/files/document_access.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,10 +14,10 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late Directory root;
-  late AndroidDocuments documents;
+  late PlatformDocuments documents;
   setUp(() async {
     root = await linkFreeTemp('alkion-documents-test-');
-    documents = AndroidDocuments(channel: channel);
+    documents = PlatformDocuments(channel: channel);
   });
   tearDown(() async {
     messenger.setMockMethodCallHandler(channel, null);

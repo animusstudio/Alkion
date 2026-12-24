@@ -6,15 +6,16 @@ import 'package:path/path.dart' as p;
 import 'document_access.dart';
 
 DocumentAccess? platformDocumentAccess() =>
-    Platform.isAndroid ? AndroidDocuments.instance : null;
+    Platform.isAndroid ? PlatformDocuments.instance : null;
 
-/// Native SAF streams only. Both sides validate bounded private receipts;
-/// callers never turn a content URI into a filesystem path.
-final class AndroidDocuments implements DocumentAccess {
-  AndroidDocuments({MethodChannel? channel})
+/// The system's file dialogs (`AndroidDocuments.kt`), behind one channel. Both
+/// sides validate bounded private receipts; callers never turn a content URI
+/// into a filesystem path.
+final class PlatformDocuments implements DocumentAccess {
+  PlatformDocuments({MethodChannel? channel})
     : _channel =
           channel ?? const MethodChannel('dev.animusstudio.alkion/documents');
-  static final instance = AndroidDocuments();
+  static final instance = PlatformDocuments();
   final MethodChannel _channel;
   bool _busy = false;
 

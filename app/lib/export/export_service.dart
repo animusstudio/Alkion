@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../domain/evidence.dart';
-import '../files/android_documents.dart';
+import '../files/platform_documents.dart';
 import '../files/document_access.dart';
 import '../files/publication_directory.dart';
 import '../identity/directory_durability.dart';
@@ -87,7 +87,7 @@ final class PlatformExportDelivery implements ExportDelivery {
   Future<ExportResult> deliver(Uint8List bytes, String filename) async {
     if (Platform.isAndroid) {
       return DocumentExportDelivery(
-        AndroidDocuments.instance,
+        PlatformDocuments.instance,
       ).deliver(bytes, filename);
     }
     if (Platform.isLinux) {

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import '../../files/android_documents.dart';
+import '../../files/platform_documents.dart';
 import '../../files/document_access.dart';
 import '../../identity/alkion_identity.dart';
 import '../../l10n/app_localizations.dart';
