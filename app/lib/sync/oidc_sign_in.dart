@@ -191,7 +191,9 @@ final class OidcSyncSignIn implements SyncOidcPort {
   /// one discovery named, with PKCE S256 and endpoints no weaker than it.
   ///
   /// The sign-in page must be on the issuer's own origin. Otherwise a server
-  /// could name a login of its own that points to another login's sign-in page.
+  /// could name another login's sign-in page as its own login's. This does not
+  /// notice a page that redirects there; only `iss` in the callback does (sync
+  /// protocol section 4.7).
   /// For `oidc_code` its address has no query either, so nothing is added to
   /// the request, and the issuer's token endpoint is not read.
   Future<({Uri authorization, Uri? token})> _metadata(OidcSignIn oidc) async {

@@ -31,8 +31,9 @@ extension OidcSignInMethod on OidcSignIn {
 
 /// Binds an `oidc_code` sign-in to the one server it is for (sync protocol
 /// section 4.6). The issuer returns it signed, in the ID token, and the server
-/// computes it again from its own address: a code made for one server is
-/// worthless at every other.
+/// computes it again from its own address: a code the app asked for at one
+/// server is refused at every other. It says nothing about a code that a
+/// dishonest login asked for with a nonce of its own (section 4.7).
 String oidcCodeNonce(ServerAddress server, String codeVerifier) => base64Url
     .encode(
       sha256

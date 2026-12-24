@@ -211,10 +211,12 @@ to the sync server; with `oidc_code` (section 4.6) it holds the server's.
   authorization code flow and PKCE (`S256`) in the system browser.
 - The issuer's sign-in page MUST be on the issuer's own origin: the
   `authorization_endpoint` in its metadata has the same scheme, host and port as
-  `issuer`. Otherwise the app refuses the sign-in before it opens anything. A
-  dishonest server could else name an issuer of its own that leads to the sign-in
-  page of another one, and receive the code meant for it. The app checks this at
+  `issuer`. Otherwise the app refuses the sign-in before it opens anything. So a
+  server cannot name another login's page as the page of its own issuer. The rule
+  does not stop a page that redirects there (section 4.7). The app checks this at
   each new sign-in; a sign-in that exists goes on without it.
+- The issuer SHOULD send `iss` in its answer to the redirect address (RFC 9207).
+  Section 4.7 says why.
 - The `token_endpoint` may be on another origin. The app requires HTTPS for both
   unless the issuer itself is plain HTTP.
 - The app does not use the ID token. The account comes from the session
@@ -301,7 +303,9 @@ The app never reads the token endpoint that the issuer's metadata names.
 **The nonce.** Whoever holds a code and its PKCE verifier can ask for tokens. A
 dishonest server could name somebody else's issuer, wait for a user to sign in
 there, and pass the code and the verifier on to the server that trusts this issuer.
-So the app writes the address of the server it talks to into the sign-in:
+So the app writes the address of the server it talks to into the sign-in. This
+covers a code that the app itself asked for, not every code that reaches the app
+(section 4.7):
 
 ```text
 nonce = BASE64URL(SHA-256("alkion-sync-oidc-code/1" LF server address LF code_verifier))
@@ -347,7 +351,7 @@ address, so for this method:
 | Discovery or the issuer's metadata names | The app |
 | --- | --- |
 | `scopes` | Ignores them and asks for `openid`. |
-| An `authorization_endpoint` on another origin than `issuer`, or with a query | Refuses the sign-in. The origin rule is that of section 4.3; a query could add fields to the request. |
+| An `authorization_endpoint` on another origin than `issuer`, or with a query | Refuses the sign-in. The origin rule is that of section 4.3; a query could add fields to the request. A page that redirects to another login is not noticed here (section 4.7). |
 | The issuer's `token_endpoint` | Never reads it. |
 | `token_endpoint`, `revocation_endpoint` | Accepts only paths under the server address, and follows no redirect. |
 | `server.id`, `server.name` | Leaves them out of the nonce. Only the address counts. |
@@ -371,6 +375,7 @@ and SHOULD carry `Cache-Control: no-store`. The decoded fields are described by
 | 400 | `invalid_grant` | Exchange: the code, the verifier, the nonce or the redirect address does not fit, or the sign-in is too old or too weak for this server. Renewal: the refresh token is unknown, ended or expired. | The same. |
 | 403 | `account_unavailable` | Exchange only: the server cannot find exactly one data set for this person. | Says so, as for the session (section 12). |
 | 403 | `forbidden` | Exchange only: this account is not allowed to sync on this server. | Says so, as for the session. |
+| 404 | `not_found` | The server has switched this method off. | Exchange: says that it can't read the server's answer. Renewal: pauses with "Sign in again". |
 | 503 | `temporarily_unavailable`, with `Retry-After` | The server or the issuer cannot answer now. | Exchange: says the server cannot be reached; the user can try again. Renewal: keeps its tokens and tries later. |
 
 - An answer can get lost. The app then sends the same refresh token again, maybe
@@ -382,6 +387,44 @@ and SHOULD carry `Cache-Control: no-store`. The decoded fields are described by
   the server is not told.
 - Signing in again at the same address, server ID and account goes on where the
   sync stopped: waiting changes keep their change IDs (section 8.2).
+
+### 4.7 What the browser sign-in protects against, and what it does not
+
+This is about `oidc` and `oidc_code`, and about a dishonest server whose address
+somebody types into the app.
+
+**The rules stop:**
+
+- A server that names another login's sign-in page directly as the page of its own
+  issuer: the origin rule of section 4.3.
+- With `oidc_code`, a code and verifier that the app made for one server and that
+  are used at another one: the nonce holds the server's address.
+- With `oidc_code`, a code that was made for another purpose and is used for sync:
+  its nonce is another one, or it has none.
+
+**The rules do not stop:**
+
+- **A redirect to a real login.** The dishonest server names its own issuer. The
+  sign-in page of that issuer redirects to the real login of another server, with
+  the app's `state`, `client_id` and redirect address, but with a PKCE challenge
+  and a nonce of the dishonest server's own. The person signs in on the genuine
+  page. The app takes the code for an answer of the issuer it asked and hands it to
+  the dishonest server, which redeems it at the other server and gets that person's
+  tokens. PKCE, the nonce and the origin rule do not help: the challenge and the
+  nonce fit, and the page the app opened was on the right origin.
+- **A copied sign-in form.** A dishonest server can make the app show its own
+  sign-in form for the dishonest server's login, and collect what is typed there.
+  A web page of its own can do the same.
+- **The access token of `oidc`.** The app sends it to the server whose address was
+  typed. With `oidc_code` the issuer's tokens never reach the app.
+
+**For people:** only sign in at a server you trust.
+
+**For operators:** an issuer that can send `iss` in its answer to the redirect
+address (RFC 9207) SHOULD do so. The app compares it with `issuer` whenever it is
+there, and refuses the sign-in when they differ, before it hands the code to
+anybody. This closes the redirect to your login. It does nothing against a copied
+form. Without `iss` the app cannot notice the redirect.
 
 ## 5. Session
 
