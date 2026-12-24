@@ -77,7 +77,7 @@ runs debug builds only and proves nothing about speed, power loss or a real iPho
 
 ## Tasks
 
-- [ ] **T1 File functions on Apple systems** (D1, D2; A5, A6). Files:
+- [x] **T1 File functions on Apple systems** (D1, D2; A5, A6). Files:
   `lib/identity/directory_durability.dart`, `lib/files/private_directory.dart`,
   `lib/export/exclusive_publish.dart`, `lib/store/local_store.dart` (the two settings),
   `checkedAlkionSupportRoot` in `lib/main.dart`, their existing tests. Standard code. Checks here:
@@ -119,4 +119,12 @@ silicon, an iPhone and the Apple developer account.
 ## Task state
 
 T2 done and reviewed 2026-12-24 (`2cda6315`, `82d73b21`): pass, one low finding, moved to T4. No Mac
-has built it yet. T1 in progress. Next: its review, then T3.
+has built it yet. T1 done and reviewed (`5f09a3bb`, `fffee23c`): pass with findings, no blocker, 255
+focused tests pass on Linux; its Apple half has not run yet. T3 in progress.
+
+For the files and restore plan, from T1 and its review:
+
+- Creating a backup on a real iPhone is refused: `_privateBackupDirectory` in `lib/main.dart` hands out
+  the Documents folder with the `/var` link unresolved. It needs the D2 treatment.
+- The side connections of a restore, and the one that writes a backup, lack the two SQLite flush settings.
+- No test notices if `F_FULLFSYNC` stops working, because the fallback to `fsync` hides it.
