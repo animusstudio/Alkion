@@ -160,6 +160,62 @@ void main() {
     expect(await auth.refresh(), isFalse);
   });
 
+  test('fencing: a renewal that starts in the same turn as Disconnect leaves '
+      'no token', () async {
+    for (final start in <Future<Object?> Function(SyncConnectionController)>[
+      (c) => c.syncAuthorization(c.connection!).refresh(),
+      (c) => c.syncAuthorization(c.connection!).accessToken(),
+      (c) => c.checkSession(),
+    ]) {
+      final server = await fake()
+        ..expiresIn = 60;
+      final c = await signedIn(server);
+      server.access.clear();
+      now = now.add(const Duration(minutes: 2));
+      server.gateToken = Completer();
+      final disconnecting = c.disconnect();
+      final renewing = start(c).then<void>((_) {}, onError: (Object _) {});
+      await disconnecting;
+      server.gateToken!.complete();
+      await renewing;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(secrets.values, isEmpty);
+      expect(refreshes(server), isEmpty);
+      expect(c.phase, SyncConnectionPhase.disconnected);
+      expect(
+        (await LocalSyncConnectionRecords(store).load())!.signedIn,
+        isFalse,
+      );
+    }
+  });
+
+  test('a Disconnect the secret store refuses leaves sync working', () async {
+    final server = await fake();
+    final c = await signedIn(server);
+    final auth = c.syncAuthorization(c.connection!);
+    secrets
+      ..gateDelete = Completer()
+      ..failNextDelete = true;
+    final disconnecting = c.disconnect();
+    // Asked meanwhile: "try later", never "the sign-in is gone".
+    final later = throwsA(
+      isA<SyncApiFailure>().having(
+        (f) => f.kind,
+        'kind',
+        SyncApiFailureKind.unreachable,
+      ),
+    );
+    await expectLater(auth.accessToken(), later);
+    await expectLater(auth.refresh(), later);
+    secrets.gateDelete!.complete();
+    await disconnecting;
+    expect(c.error, SyncConnectionError.secureStorageUnavailable);
+    expect(await auth.accessToken(), 'at-2');
+    server.access.clear();
+    expect(await auth.refresh(), isTrue);
+    expect(await auth.accessToken(), 'at-3');
+  });
+
   test('an authorization bound to one connection gives no token after '
       'another sign-in replaced it', () async {
     final a = await fake()

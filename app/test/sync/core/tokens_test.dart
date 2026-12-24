@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/sync/core/server_address.dart';
 import 'package:alkion/sync/core/tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../oidc_code_support.dart' show expectedNonce;
 import '../sign_in_support.dart';
 import '../support.dart';
 
@@ -38,6 +41,58 @@ void main() {
     expect('$original $back', isNot(contains('rt-old')));
     expect(SyncTokens.fromSecret('{"format":"other"}'), isNull);
     expect(SyncTokens.fromSecret('not json'), isNull);
+  });
+
+  test('the revocation endpoint of an oidc_code sign-in is kept', () {
+    final original = SyncTokens(
+      method: SyncSignInMethod.oidc_code,
+      accessToken: 'at',
+      refreshToken: 'rt',
+      tokenEndpoint: Uri.parse('https://sync.example.org/t'),
+      revocationEndpoint: Uri.parse('https://sync.example.org/r'),
+      clientId: 'alkion',
+    );
+    final secret = original.toSecret();
+    expect((jsonDecode(secret) as Map)['method'], 'oidc_code');
+    final back = SyncTokens.fromSecret(secret)!;
+    expect(back.method, SyncSignInMethod.oidc_code);
+    expect(back.revocationEndpoint, original.revocationEndpoint);
+    for (final bad in ['ftp://sync.example.org/r', 'r', '', 7]) {
+      final json = jsonDecode(secret) as Map<String, Object?>
+        ..['revocation_endpoint'] = bad;
+      expect(SyncTokens.fromSecret(jsonEncode(json)), isNull, reason: '$bad');
+    }
+  });
+
+  test('the nonce of the published examples: an address, one with a port '
+      'and one with a path', () {
+    const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+    // Computed with openssl, by the command the protocol text shows.
+    const nonces = {
+      'https://sync.example.org': 'Sh0AG6FH0BPp-2GkLVwhD42vTAcBAgXn6QsjnGS733k',
+      'https://sync.example.org:8443':
+          'UPGvZWxraSR3LrYx9UD4Z3IiJynw5y6SCeOKBsRjbxw',
+      'https://example.org/alkion':
+          'E0g4FDv3eFcA2fzKSovF7wdUGyfVXMX3aApyhiGQM94',
+    };
+    final text = File('../docs/alkion/sync-protocol.md').readAsStringSync();
+    expect(text, contains('`$verifier`'));
+    for (final MapEntry(key: address, value: nonce) in nonces.entries) {
+      expect(text, contains('| `$address` | `$nonce` |'));
+      expect(oidcCodeNonce(ServerAddress.parse(address), verifier), nonce);
+      expect(expectedNonce(address, verifier), nonce);
+    }
+    // However it was typed, the normalized address counts.
+    for (final typed in [
+      'sync.example.org',
+      ' HTTPS://Sync.Example.ORG:443/ ',
+    ]) {
+      expect(
+        oidcCodeNonce(ServerAddress.parse(typed), verifier),
+        nonces.values.first,
+        reason: typed,
+      );
+    }
   });
 
   test('refresh goes to the token endpoint only, and rotates', () async {

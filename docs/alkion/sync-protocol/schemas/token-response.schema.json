@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "token-response.schema.json",
   "title": "Alkion sync protocol: token response",
-  "description": "The OAuth 2.0 token response (RFC 6749 section 5.1) of a `steps` or `oidc` token endpoint, for a code or a refresh.",
+  "description": "The OAuth 2.0 token response (RFC 6749 section 5.1) of a `steps`, `oidc` or `oidc_code` token endpoint, for a code or a refresh.",
   "type": "object",
   "required": ["access_token", "token_type"],
   "properties": {

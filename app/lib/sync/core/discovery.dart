@@ -1,5 +1,7 @@
 // Flutter-free: dart: libraries only.
 
+import 'dart:io' show InternetAddress;
+
 import 'json_fields.dart';
 import 'server_address.dart';
 import 'server_identity.dart';
@@ -47,16 +49,42 @@ final class StepsSignIn {
   final List<String> scopes;
 }
 
+/// A sign-in at an OpenID Connect issuer: `oidc` (sync protocol section 4.3),
+/// or `oidc_code` (section 4.6) when [exchange] is set.
 final class OidcSignIn {
   const OidcSignIn({
     required this.issuer,
     required this.clientId,
     required this.scopes,
-  });
+  }) : exchange = null;
+
+  /// `oidc_code` asks for exactly `openid`, whatever the server says.
+  const OidcSignIn.code({
+    required this.issuer,
+    required this.clientId,
+    required OidcCodeExchange this.exchange,
+  }) : scopes = const ['openid'];
 
   final Uri issuer;
   final String clientId;
   final List<String> scopes;
+
+  /// Where an `oidc_code` server takes the code; null for `oidc`.
+  final OidcCodeExchange? exchange;
+}
+
+/// The sync server's own endpoints for `oidc_code`, both under [server].
+final class OidcCodeExchange {
+  const OidcCodeExchange({
+    required this.server,
+    required this.tokenEndpoint,
+    this.revocationEndpoint,
+  });
+
+  /// The address the user typed: the sign-in is bound to it.
+  final ServerAddress server;
+  final Uri tokenEndpoint;
+  final Uri? revocationEndpoint;
 }
 
 /// A server's well-known document, checked against `discovery.schema.json`.
@@ -86,6 +114,9 @@ final class Discovery {
   /// As the server lists them, including methods a later version adds.
   final List<String> methods;
   final StepsSignIn? steps;
+
+  /// The one browser sign-in this app uses here: `oidc_code` when the server
+  /// lists it and it may be used at this address, else `oidc`.
   final OidcSignIn? oidc;
 
   ServerAddress get address => identity.address;
@@ -177,24 +208,34 @@ final class Discovery {
     OidcSignIn? oidc;
     if (signIn.containsKey('oidc')) {
       final object = jsonObject(signIn['oidc']);
-      final text = jsonString(object, 'issuer', maxLength: 2048);
-      final issuer = Uri.tryParse(text);
-      if (issuer == null ||
-          issuer.toString() != text ||
-          !(issuer.isScheme('http') || issuer.isScheme('https')) ||
-          issuer.host.isEmpty ||
-          issuer.userInfo.isNotEmpty ||
-          issuer.hasQuery ||
-          issuer.hasFragment ||
-          // No downgrade: an HTTPS server cannot name a plain-HTTP issuer.
-          (!address.plainHttp && issuer.isScheme('http'))) {
-        throw const FormatException('Invalid issuer');
-      }
       oidc = OidcSignIn(
-        issuer: issuer,
+        issuer: _issuer(address, object),
         clientId: jsonString(object, 'client_id', maxLength: 256),
         scopes: _scopes(object, minLength: 1),
       );
+    }
+    // Over plain HTTP to another machine `oidc_code` is a method this app
+    // does not know, so its object is not read either.
+    if (!address.plainHttp || _onThisDevice(address)) {
+      final listed = methods.contains('oidc_code');
+      if (listed && !signIn.containsKey('oidc_code')) {
+        throw const FormatException('Invalid sign-in methods');
+      }
+      if (signIn.containsKey('oidc_code')) {
+        final object = jsonObject(signIn['oidc_code']);
+        final code = OidcSignIn.code(
+          issuer: _issuer(address, object),
+          clientId: jsonString(object, 'client_id', maxLength: 256),
+          exchange: OidcCodeExchange(
+            server: address,
+            tokenEndpoint: _endpoint(address, object, 'token_endpoint'),
+            revocationEndpoint: object.containsKey('revocation_endpoint')
+                ? _endpoint(address, object, 'revocation_endpoint')
+                : null,
+          ),
+        );
+        if (listed) oidc = code;
+      }
     }
 
     final common = versions.cast<int>().where(supportedSyncVersions.contains);
@@ -213,6 +254,30 @@ final class Discovery {
       steps: steps,
       oidc: oidc,
     );
+  }
+
+  /// `localhost` or a loopback IP address: no network is crossed.
+  static bool _onThisDevice(ServerAddress address) {
+    final host = Uri.parse(address.origin).host;
+    return host == 'localhost' ||
+        (InternetAddress.tryParse(host)?.isLoopback ?? false);
+  }
+
+  static Uri _issuer(ServerAddress address, Map<String, Object?> object) {
+    final text = jsonString(object, 'issuer', maxLength: 2048);
+    final issuer = Uri.tryParse(text);
+    if (issuer == null ||
+        issuer.toString() != text ||
+        !(issuer.isScheme('http') || issuer.isScheme('https')) ||
+        issuer.host.isEmpty ||
+        issuer.userInfo.isNotEmpty ||
+        issuer.hasQuery ||
+        issuer.hasFragment ||
+        // No downgrade: an HTTPS server cannot name a plain-HTTP issuer.
+        (!address.plainHttp && issuer.isScheme('http'))) {
+      throw const FormatException('Invalid issuer');
+    }
+    return issuer;
   }
 
   static List<String> _strings(

@@ -1,0 +1,7 @@
+{
+  "protocol": "alkion-sync",
+  "versions": [1],
+  "api": { "1": "alkion-sync/v1" },
+  "server": { "id": "example-server-0001", "name": "Example home server" },
+  "sign_in": { "methods": ["oidc_code"] }
+}

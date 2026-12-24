@@ -289,6 +289,130 @@ void main() {
     );
   });
 
+  group('oidc_code', () {
+    final https = ServerAddress.parse('https://sync.example.org/alkion');
+    Map<String, Object?> document([Map<String, Object?> code = const {}]) {
+      final json =
+          jsonDecode(utf8.decode(example('discovery.valid.3.json')))
+              as Map<String, Object?>;
+      final signIn = json['sign_in']! as Map<String, Object?>;
+      signIn['oidc_code'] = {...signIn['oidc_code']! as Map, ...code}
+        ..removeWhere((_, value) => value == null);
+      return json;
+    }
+
+    Discovery read(Map<String, Object?> json, [ServerAddress? at]) =>
+        Discovery.parse(at ?? https, utf8.encode(jsonEncode(json)));
+
+    test('is read with both endpoints under the server address', () {
+      final oidc = read(document()).oidc!;
+      expect(oidc.issuer.toString(), 'https://id.example.org');
+      expect(oidc.clientId, 'alkion');
+      expect(oidc.scopes, ['openid']);
+      expect(oidc.exchange!.server, https);
+      expect(
+        oidc.exchange!.tokenEndpoint.toString(),
+        'https://sync.example.org/alkion/alkion-sync/sign-in/token',
+      );
+      expect(
+        oidc.exchange!.revocationEndpoint.toString(),
+        'https://sync.example.org/alkion/alkion-sync/sign-in/revoke',
+      );
+      expect(
+        read(
+          document({'revocation_endpoint': null}),
+        ).oidc!.exchange!.revocationEndpoint,
+        isNull,
+      );
+    });
+
+    test('its scopes are ignored, whatever they are', () {
+      for (final scopes in [
+        ['openid', 'offline_access'],
+        ['a b'],
+        7,
+      ]) {
+        expect(read(document({'scopes': scopes})).oidc!.scopes, ['openid']);
+      }
+    });
+
+    test('is preferred to oidc when listed, and only then', () {
+      final oidc = (valid()['sign_in']! as Map)['oidc'];
+      Map<String, Object?> listing(List<String> methods) {
+        final json = document();
+        (json['sign_in']! as Map)
+          ..['methods'] = methods
+          ..['oidc'] = oidc;
+        return json;
+      }
+
+      expect(read(listing(['oidc', 'oidc_code'])).oidc!.exchange, isNotNull);
+      expect(read(listing(['oidc'])).oidc!.exchange, isNull);
+    });
+
+    test('over plain HTTP it is an unknown method, except on this '
+        'device', () {
+      for (final own in [
+        'http://127.0.0.1:8080',
+        'http://127.8.9.1',
+        'http://localhost:8080',
+        'http://[::1]:8080',
+      ]) {
+        expect(
+          read(document(), ServerAddress.parse(own)).oidc,
+          isNotNull,
+          reason: own,
+        );
+      }
+      for (final other in [
+        'http://sync.example.org',
+        'http://192.0.2.10:8080',
+        'http://10.0.2.2',
+        'http://127.0.0.1.example.org',
+        'http://localhost.example.org',
+        'http://[2001:db8::1]',
+      ]) {
+        // Unknown means that its object is not looked at either.
+        for (final json in [
+          document(),
+          document({'token_endpoint': 7}),
+        ]) {
+          final found = read(json, ServerAddress.parse(other));
+          expect(found.oidc, isNull, reason: other);
+          expect(found.methods, ['oidc_code']);
+        }
+      }
+    });
+
+    test('an invalid object is "not an Alkion server"', () {
+      final notAlkion = failure(DiscoveryFailureKind.notAlkionServer);
+      for (final name in [
+        'discovery.invalid.4.json',
+        'discovery.invalid.5.json',
+      ]) {
+        expect(
+          () => Discovery.parse(https, example(name)),
+          notAlkion,
+          reason: name,
+        );
+      }
+      for (final code in <Map<String, Object?>>[
+        {'token_endpoint': null},
+        {'token_endpoint': '//id.example.org/token'},
+        {'token_endpoint': 'a/../token'},
+        {'token_endpoint': 'token?x=1'},
+        {'revocation_endpoint': 'https://id.example.org/revoke'},
+        {'revocation_endpoint': 7},
+        {'client_id': ''},
+        {'issuer': 'http://id.example.org'},
+        {'issuer': 'https://id.example.org?x=1'},
+        {'issuer': 'https://user@id.example.org'},
+      ]) {
+        expect(() => read(document(code)), notAlkion, reason: '$code');
+      }
+    });
+  });
+
   test('D3: identity is the address and the server ID together', () {
     final known = ServerIdentity(address, 'example-server-0001');
     expect(

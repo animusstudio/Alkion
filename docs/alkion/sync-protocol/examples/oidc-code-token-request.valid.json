@@ -1,0 +1,7 @@
+{
+  "grant_type": "authorization_code",
+  "code": "code-5d20",
+  "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+  "client_id": "alkion",
+  "redirect_uri": "dev.animusstudio.alkion:/oauth2redirect"
+}

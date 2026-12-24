@@ -46,7 +46,7 @@ enum SyncConnectionError {
   /// No shared protocol version, no sign-in method or step this app knows.
   newerAlkionNeeded,
 
-  /// The server sends the user to the browser and lists no `oidc`.
+  /// The server sends the user to the browser and lists no browser sign-in.
   cannotSignInHere,
 
   /// The server or issuer refused; [SyncConnectionController.message] may
@@ -81,7 +81,8 @@ final class SyncServerInfo {
   final ServerIdentity identity;
   final String name;
 
-  /// The server's methods that this app knows, in the server's order.
+  /// The server's methods that this app knows, in the server's order. Of
+  /// `oidc_code` and `oidc` only the one this app uses here is named.
   final List<SyncSignInMethod> methods;
 
   ServerAddress get address => identity.address;
@@ -137,6 +138,11 @@ final class SyncConnectionController extends ChangeNotifier
   bool _committing = false;
   bool _closed = false;
 
+  /// Disconnects that run now. Until one is done [_connection] still says
+  /// signed in, but its token serves nobody: a renewal that began meanwhile
+  /// would write tokens back after they were deleted.
+  int _disconnecting = 0;
+
   /// Refresh calls in flight; [_fence] closes them.
   final _refreshTransports = <SyncTransport>{};
 
@@ -170,7 +176,7 @@ final class SyncConnectionController extends ChangeNotifier
       !_httpWarningAccepted;
 
   /// The server asked for a step this app does not know; [server] now lists
-  /// only `oidc`, the browser.
+  /// only the browser sign-in.
   bool get browserOffered => _browserOffered;
   SyncSignInMethod? get method => _method;
   SignInStep? get step => _step;
@@ -368,9 +374,13 @@ final class SyncConnectionController extends ChangeNotifier
       return;
     }
     if (!_current(epoch)) return;
+    // The browser sign-in this app does not use here counts as unknown.
+    final unused = discovery.oidc?.method == SyncSignInMethod.oidc_code
+        ? SyncSignInMethod.oidc
+        : SyncSignInMethod.oidc_code;
     final methods = [
       for (final name in discovery.methods)
-        ...SyncSignInMethod.values.where((m) => m.name == name),
+        ...SyncSignInMethod.values.where((m) => m.name == name && m != unused),
     ];
     if (methods.isEmpty) {
       _fail(SyncConnectionError.newerAlkionNeeded);
@@ -437,7 +447,7 @@ final class SyncConnectionController extends ChangeNotifier
           _publish(SyncConnectionPhase.choosingMethod);
           return;
         case StepsEnd.continueInBrowser:
-          _method = SyncSignInMethod.oidc;
+          _method = discovery.oidc!.method;
           _publish(SyncConnectionPhase.signingIn);
           tokens = await _signInOidc(epoch, discovery);
           if (tokens == null) return;
@@ -447,7 +457,7 @@ final class SyncConnectionController extends ChangeNotifier
           _server = SyncServerInfo(
             identity: server.identity,
             name: server.name,
-            methods: const [SyncSignInMethod.oidc],
+            methods: [discovery.oidc!.method],
           );
           _publish(SyncConnectionPhase.choosingMethod);
           return;
@@ -473,13 +483,19 @@ final class SyncConnectionController extends ChangeNotifier
           _fail(SyncConnectionError.invalidResponse);
           return;
       }
-    } else if (method == SyncSignInMethod.oidc) {
+    } else if (method != SyncSignInMethod.none) {
       tokens = await _signInOidc(epoch, discovery);
       if (tokens == null) return;
     }
-    if (!_current(epoch)) return;
-    await _commit(epoch, transport, discovery, tokens);
+    final kept =
+        _current(epoch) && await _commit(epoch, transport, discovery, tokens);
+    if (!kept && tokens != null) _giveUp(tokens, discovery.address);
   }
+
+  /// Tells the server, once and without waiting, that a sign-in ended whose
+  /// tokens this phone no longer has: it would go on listing the phone.
+  void _giveUp(SyncTokens tokens, ServerAddress server) =>
+      unawaited(revokeSyncTokens(tokens, server, transportFor: _transportFor));
 
   /// Null when it ended otherwise; the state is already published then.
   Future<SyncTokens?> _signInOidc(int epoch, Discovery discovery) async {
@@ -491,7 +507,10 @@ final class SyncConnectionController extends ChangeNotifier
     _oidcRunning = true;
     try {
       final tokens = await _oidc.signIn(oidc);
-      if (!_current(epoch)) return null;
+      if (!_current(epoch)) {
+        if (tokens != null) _giveUp(tokens, discovery.address);
+        return null;
+      }
       if (tokens == null) {
         _method = null;
         _publish(SyncConnectionPhase.choosingMethod);
@@ -503,6 +522,9 @@ final class SyncConnectionController extends ChangeNotifier
           SyncOidcFailureKind.refused => SyncConnectionError.refused,
           SyncOidcFailureKind.timedOut => SyncConnectionError.timedOut,
           SyncOidcFailureKind.unreachable => SyncConnectionError.unreachable,
+          SyncOidcFailureKind.forbidden => SyncConnectionError.forbidden,
+          SyncOidcFailureKind.accountUnavailable =>
+            SyncConnectionError.accountUnavailable,
           SyncOidcFailureKind.invalid => SyncConnectionError.invalidResponse,
         });
       }
@@ -514,8 +536,8 @@ final class SyncConnectionController extends ChangeNotifier
 
   /// Reads the session with the new tokens; only then are the tokens and the
   /// record written (C4). The old connection's tokens go when another server
-  /// or account replaces it.
-  Future<void> _commit(
+  /// or account replaces it. True when [tokens] are what this phone keeps.
+  Future<bool> _commit(
     int epoch,
     SyncTransport transport,
     Discovery discovery,
@@ -533,9 +555,9 @@ final class SyncConnectionController extends ChangeNotifier
       if (_current(epoch)) {
         _fail(_sessionError(failure.kind), message: failure.message);
       }
-      return;
+      return false;
     }
-    if (!_current(epoch)) return;
+    if (!_current(epoch)) return false;
     final previous = _connection;
     final record = SyncConnectionRecord(
       identity: discovery.identity,
@@ -567,19 +589,30 @@ final class SyncConnectionController extends ChangeNotifier
         try {
           await _records.save(record);
         } on Object {
-          if (tokens != null && !sameSlot) {
-            await _secrets.delete(key).catchError((Object _) {});
+          var kept = false;
+          if (tokens != null) {
+            // The kept connection gets its own tokens back. If the store
+            // refuses that, the new ones are what it holds after a restart.
+            if (_refreshWrite != null) await _afterRefreshWrite();
+            final before = sameSlot ? _tokens : null;
+            try {
+              await (before == null
+                  ? _secrets.delete(key)
+                  : _secrets.write(key, before.toSecret()));
+            } on Object {
+              kept = sameSlot;
+            }
           }
           if (_current(epoch)) {
             _fail(SyncConnectionError.localStoreUnavailable);
           }
-          return;
+          return kept;
         }
       } on Object {
         if (_current(epoch)) {
           _fail(SyncConnectionError.secureStorageUnavailable);
         }
-        return;
+        return false;
       }
       if (replaced) {
         if (_refreshWrite != null) await _afterRefreshWrite();
@@ -587,12 +620,13 @@ final class SyncConnectionController extends ChangeNotifier
       }
       _connection = record;
       _tokens = tokens;
-      if (!_current(epoch)) return;
+      if (!_current(epoch)) return true;
       _closeTransport();
       _server = null;
       _discovery = null;
       _method = null;
       _publish(SyncConnectionPhase.connected, rest: true);
+      return true;
     } finally {
       // Cancel, Disconnect, Change server, connect or restore asked for
       // meanwhile runs now, on the settled state.
@@ -659,10 +693,20 @@ final class SyncConnectionController extends ChangeNotifier
 
   /// Removes the tokens and keeps everything else, the record included, so
   /// signing in again to the same server and account finds the same identity
-  /// (C8).
+  /// (C8). An `oidc_code` server is told that the sign-in ended, without
+  /// waiting for it: with no network the phone disconnects just the same.
   Future<void> disconnect() async {
     if (_closed) return;
     if (_committing) return _disconnectAfterCommit();
+    _disconnecting++;
+    try {
+      await _disconnect();
+    } finally {
+      _disconnecting--;
+    }
+  }
+
+  Future<void> _disconnect() async {
     _fence();
     _server = null;
     _discovery = null;
@@ -680,7 +724,9 @@ final class SyncConnectionController extends ChangeNotifier
         }
         return;
       }
+      final ended = _tokens;
       _tokens = null;
+      if (ended != null) _giveUp(ended, record.address);
       try {
         await _records.save(record.disconnected());
       } on Object {
@@ -709,6 +755,7 @@ final class SyncConnectionController extends ChangeNotifier
     }
     final record = _connection;
     if (_committing ||
+        _disconnecting > 0 ||
         _closed ||
         !const {
           SyncConnectionPhase.connected,
@@ -799,8 +846,9 @@ final class SyncConnectionController extends ChangeNotifier
     }
   }
 
-  /// A `steps` refresh token goes only to the server's own origin; an `oidc`
-  /// one only to the issuer's token endpoint kept from sign-in (D4, C5).
+  /// A `steps` or `oidc_code` refresh token goes only to the server's own
+  /// origin; an `oidc` one only to the issuer's token endpoint kept from
+  /// sign-in (D4, C5).
   /// Null when Disconnect, Cancel, Change server or restore came first: the
   /// answer is dropped and nothing is written.
   Future<SyncTokens?> _refresh(
@@ -808,7 +856,7 @@ final class SyncConnectionController extends ChangeNotifier
     SyncConnectionRecord record,
     SyncTokens tokens,
   ) async {
-    if (tokens.method == SyncSignInMethod.steps &&
+    if (tokens.method.tokensFromServer &&
         !record.address.sameOrigin(tokens.tokenEndpoint)) {
       throw const SyncTokenFailure(SyncTokenFailureKind.rejected);
     }
@@ -913,6 +961,7 @@ final class SyncConnectionController extends ChangeNotifier
   bool _syncServes(SyncConnectionRecord record) {
     final current = _connection;
     return !_closed &&
+        _disconnecting == 0 &&
         current != null &&
         current.signedIn &&
         current.method == record.method &&
@@ -920,7 +969,16 @@ final class SyncConnectionController extends ChangeNotifier
         current.accountId == record.accountId;
   }
 
+  /// A Disconnect that runs may still fail, and then the sign-in goes on:
+  /// sync tries again later instead of taking the sign-in for gone.
+  void _notWhileDisconnecting() {
+    if (_disconnecting > 0) {
+      throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+    }
+  }
+
   Future<String?> _syncAccessToken(SyncConnectionRecord record) async {
+    _notWhileDisconnecting();
     if (!_syncServes(record)) return null;
     final tokens = _tokens;
     if (tokens == null) return null;
@@ -929,6 +987,7 @@ final class SyncConnectionController extends ChangeNotifier
         tokens.expired(_now().toUtc()) &&
         !identical(tokens, _refused)) {
       await _syncRefreshOnce(record);
+      _notWhileDisconnecting();
       return _syncServes(record) ? _tokens?.accessToken : null;
     }
     return tokens.accessToken;
@@ -943,6 +1002,7 @@ final class SyncConnectionController extends ChangeNotifier
   /// endpoint, or that Disconnect, Change server, Cancel or another check
   /// cut off, throws [SyncApiFailure] so the cycle is tried again later.
   Future<bool> _syncRefreshNow(SyncConnectionRecord record) async {
+    _notWhileDisconnecting();
     if (!_syncServes(record)) return false;
     final tokens = _tokens;
     if (tokens == null ||

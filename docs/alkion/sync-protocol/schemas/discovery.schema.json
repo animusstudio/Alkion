@@ -57,6 +57,17 @@
             "client_id": { "type": "string", "minLength": 1, "maxLength": 256 },
             "scopes": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 }
           }
+        },
+        "oidc_code": {
+          "description": "HTTPS only, except on the app's own device. It has no scopes: the app always asks for exactly `openid`.",
+          "type": "object",
+          "required": ["issuer", "client_id", "token_endpoint"],
+          "properties": {
+            "issuer": { "type": "string", "pattern": "^https?://", "maxLength": 2048 },
+            "client_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "token_endpoint": { "$ref": "#/$defs/relativePath" },
+            "revocation_endpoint": { "$ref": "#/$defs/relativePath" }
+          }
         }
       },
       "allOf": [
@@ -71,6 +82,10 @@
         {
           "if": { "properties": { "methods": { "contains": { "const": "oidc" } } } },
           "then": { "required": ["oidc"] }
+        },
+        {
+          "if": { "properties": { "methods": { "contains": { "const": "oidc_code" } } } },
+          "then": { "required": ["oidc_code"] }
         }
       ]
     }
