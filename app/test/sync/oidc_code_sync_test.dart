@@ -424,6 +424,12 @@ void main() {
       expect(server.sessions.last, startsWith('da-'));
       await switchTo('oidc', () => target('arms', 4));
       expect(server.sessions.last, startsWith('oidc-at-'));
+      final renewal = server.tokenRequests.last;
+      expect(
+        (renewal.form['grant_type'], renewal.status),
+        ('refresh_token', 404),
+        reason: 'the method is off',
+      );
       expect(onServer(), {'chest': 14, 'legs': 6, 'arms': 4});
       final ids = server.pushed.expand((ids) => ids).toList();
       expect(ids.toSet(), hasLength(ids.length), reason: 'each sent once');

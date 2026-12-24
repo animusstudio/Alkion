@@ -27,6 +27,9 @@ final class CodeRequest {
   final String path;
   final Map<String, String> form;
   final HttpHeaders headers;
+
+  /// What was answered, once it was.
+  int? status;
 }
 
 final class _SignIn {
@@ -47,7 +50,8 @@ final class _SignIn {
 }
 
 /// A server whose sign-in is `oidc_code`, answering exactly the tables of
-/// sync protocol section 4.6. Its [issuer] is asked in memory: no token of the
+/// sync protocol section 4.6, and 404 `not_found` at both endpoints while it
+/// does not list the method. Its [issuer] is asked in memory: no token of the
 /// issuer exists outside. With a [sync] server it passes the sync calls of
 /// signed-in phones on to it, so real cycles can run.
 final class OidcCodeServer {
@@ -166,28 +170,42 @@ final class OidcCodeServer {
             ? const <String, List<String>>{}
             : Uri(query: body).queryParametersAll;
         final form = {for (final e in fields.entries) e.key: e.value.last};
-        requests.add(CodeRequest(call, form, request.headers));
+        final received = CodeRequest(call, form, request.headers);
+        requests.add(received);
         // A form, no field twice, at most 8 KiB, nothing in the headers.
-        if (request.method != 'POST' ||
-            request.headers.contentType?.mimeType !=
-                'application/x-www-form-urlencoded' ||
-            request.headers.value('authorization') != null ||
-            request.uri.hasQuery ||
-            body.length > 8192 ||
-            fields.values.any((v) => v.length != 1)) {
-          return answerJson(request, 400, {'error': 'invalid_request'});
-        }
-        if (call == '/sign-in/revoke') {
-          if (onRevoke != null && !await onRevoke!(request)) return;
-          return revoke(request, form);
-        }
-        if (tokenAnswers.isNotEmpty) {
-          return tokenAnswers.removeAt(0)(request);
-        }
-        final (status, answer) = token(form);
-        return answerJson(request, status, answer);
+        final wellFormed =
+            request.method == 'POST' &&
+            request.headers.contentType?.mimeType ==
+                'application/x-www-form-urlencoded' &&
+            request.headers.value('authorization') == null &&
+            !request.uri.hasQuery &&
+            body.length <= 8192 &&
+            fields.values.every((v) => v.length == 1);
+        await _signInCall(request, received, wellFormed: wellFormed);
+        received.status = request.response.statusCode;
+        return;
     }
     return _sync(request, call);
+  }
+
+  Future<void> _signInCall(
+    HttpRequest request,
+    CodeRequest received, {
+    required bool wellFormed,
+  }) async {
+    if (!methods.contains('oidc_code')) {
+      return answerJson(request, 404, {'error': 'not_found'});
+    }
+    if (!wellFormed) {
+      return answerJson(request, 400, {'error': 'invalid_request'});
+    }
+    if (received.path == '/sign-in/revoke') {
+      if (onRevoke != null && !await onRevoke!(request)) return;
+      return revoke(request, received.form);
+    }
+    if (tokenAnswers.isNotEmpty) return tokenAnswers.removeAt(0)(request);
+    final (status, answer) = token(received.form);
+    return answerJson(request, status, answer);
   }
 
   Future<void> revoke(HttpRequest request, Map<String, String> form) {

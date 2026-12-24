@@ -689,6 +689,9 @@ void main() {
       (400, 'unsupported_grant_type'),
       (401, 'invalid_client'),
       (400, 'invalid_grant'),
+      (403, 'forbidden'),
+      (403, 'account_unavailable'),
+      (404, 'not_found'),
     ]) {
       test('$status $code: Sign in again, everything kept, not sent '
           'twice', () async {
