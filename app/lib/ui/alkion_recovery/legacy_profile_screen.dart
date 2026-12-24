@@ -271,8 +271,8 @@ class _LegacyProfileBodyState extends State<_LegacyProfileBody> {
   });
 
   static Future<Directory> _platformCopyDirectory() async {
-    if (Platform.isAndroid) {
-      return (await checkedAndroidPublicationDirectory(
+    if (Platform.isAndroid || Platform.isIOS) {
+      return (await platformPublicationDirectory(
         'document-exports',
       )).createTemp('profile-copy-');
     }

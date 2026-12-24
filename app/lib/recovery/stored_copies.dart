@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../identity/alkion_flutter_identity.dart';
+import '../files/publication_directory.dart';
 import 'stored_copy_sizes.dart';
 
 export 'stored_copy_sizes.dart';
@@ -12,29 +13,34 @@ export 'stored_copy_sizes.dart';
 /// plugins. The Flutter-free sizes and backup-name helpers live in
 /// `stored_copy_sizes.dart`, so command-line tools can import them.
 
-/// The Android native document staging root, a sibling of the publication
-/// directories under the checked files directory (`AndroidDocuments.kt`).
-const androidDocumentStagingName = 'alkion-documents';
+/// The native document staging root, a sibling of the publication directories
+/// under the checked support folder (`AndroidDocuments.kt`; the iOS side uses
+/// the same name).
+const documentStagingName = 'alkion-documents';
 
-/// This device's roots, resolved without creating anything. Android uses the
-/// attested files directory; Linux development keeps backups in the
+/// This device's roots, resolved without creating anything. Android and iOS
+/// use the checked support folder; Linux development keeps backups in the
 /// documents directory and has no picker staging.
-Future<StoredCopyRoots> platformStoredCopyRoots() async {
+Future<StoredCopyRoots> platformStoredCopyRoots({
+  @visibleForTesting Future<Directory> Function()? supportDirectory,
+  @visibleForTesting bool? isIOS,
+}) async {
   try {
-    final supplied = await getApplicationSupportDirectory();
-    if (Platform.isAndroid) {
-      final storage = await AlkionFlutterIdentity.verifyPlatformIdentity();
-      if (storage == null) return const StoredCopyRoots();
-      final support = storage.checkedSupportDirectory(supplied).path;
+    final support = (await checkedSupportDirectory(
+      supportDirectory: supportDirectory,
+      isIOS: isIOS,
+    )).path;
+    final exports = Directory(p.join(support, 'document-exports'));
+    if (Platform.isAndroid || (isIOS ?? Platform.isIOS)) {
       return StoredCopyRoots(
         backups: Directory(p.join(support, 'document-backups')),
-        exports: Directory(p.join(support, 'document-exports')),
-        staging: Directory(p.join(support, androidDocumentStagingName)),
+        exports: exports,
+        staging: Directory(p.join(support, documentStagingName)),
       );
     }
     return StoredCopyRoots(
       backups: await getApplicationDocumentsDirectory(),
-      exports: Directory(p.join(supplied.path, 'document-exports')),
+      exports: exports,
     );
   } on Object {
     return const StoredCopyRoots();

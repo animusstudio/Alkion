@@ -124,14 +124,8 @@ final class DocumentExportDelivery implements ExportDelivery {
   final Directory? directory;
   final Future<Directory> Function()? publicationDirectory;
 
-  static Future<Directory> _defaultPublicationDirectory() async {
-    if (Platform.isAndroid) {
-      return checkedAndroidPublicationDirectory('document-exports');
-    }
-    return Directory(
-      p.join((await getApplicationSupportDirectory()).path, 'document-exports'),
-    ).create(recursive: true);
-  }
+  static Future<Directory> _defaultPublicationDirectory() =>
+      platformPublicationDirectory('document-exports');
 
   @override
   Future<ExportResult> deliver(Uint8List bytes, String filename) async {

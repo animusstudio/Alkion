@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:alkion/recovery/stored_copies.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../../support/link_free_temp.dart';
 
 const _profile = '0123abcd-0000-4000-8000-000000000001';
 const _other = 'ffff9999-0000-4000-8000-000000000002';
@@ -25,7 +28,7 @@ Map<String, int> _tree(Directory root) => {
 void main() {
   late Directory temp;
   setUp(() async {
-    temp = await Directory.systemTemp.createTemp('alkion-stored-copies-');
+    temp = await linkFreeTemp('alkion-stored-copies-');
   });
   tearDown(() => temp.delete(recursive: true));
 
@@ -152,5 +155,43 @@ void main() {
         expect(Directory(p.join(temp.path, 'missing')).existsSync(), isFalse);
       },
     );
+
+    test('iOS keeps all three in the support folder, resolved through the '
+        "system's link; nothing is created", () async {
+      final system = await Directory(p.join(temp.path, 'private-var')).create();
+      await Link(p.join(temp.path, 'var')).create(system.path);
+      final before = _tree(temp);
+      final roots = await platformStoredCopyRoots(
+        supportDirectory: () async => Directory(p.join(temp.path, 'var')),
+        isIOS: true,
+      );
+      expect(roots.backups!.path, p.join(system.path, 'document-backups'));
+      expect(roots.exports!.path, p.join(system.path, 'document-exports'));
+      expect(roots.staging!.path, p.join(system.path, 'alkion-documents'));
+      expect(_tree(temp), before);
+    });
+
+    test('development reads backups from the documents folder and has no '
+        'staging; nothing is created', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        paths,
+        (call) async => call.method == 'getApplicationDocumentsDirectory'
+            ? p.join(temp.path, 'documents')
+            : p.join(temp.path, 'support'),
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      final roots = await platformStoredCopyRoots();
+      expect(roots.backups!.path, p.join(temp.path, 'documents'));
+      expect(
+        roots.exports!.path,
+        p.join(temp.path, 'support', 'document-exports'),
+      );
+      expect(roots.staging, isNull);
+      expect(_tree(temp), isEmpty);
+    });
   });
 }
