@@ -1,0 +1,140 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		F11E00000000000000000001 /* FilesTaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E00000000000000000002 /* FilesTaps.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		F11E00000000000000000002 /* FilesTaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesTaps.swift; sourceTree = "<group>"; };
+		F11E00000000000000000003 /* AlkionFiles.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AlkionFiles.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		F11E00000000000000000004 = {
+			isa = PBXGroup;
+			children = (
+				F11E00000000000000000002 /* FilesTaps.swift */,
+				F11E00000000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F11E00000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F11E00000000000000000003 /* AlkionFiles.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F11E00000000000000000006 /* AlkionFiles */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F11E00000000000000000009 /* Build configuration list for PBXNativeTarget "AlkionFiles" */;
+			buildPhases = (
+				F11E00000000000000000007 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AlkionFiles;
+			productName = AlkionFiles;
+			productReference = F11E00000000000000000003 /* AlkionFiles.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F11E00000000000000000008 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+			};
+			buildConfigurationList = F11E0000000000000000000A /* Build configuration list for PBXProject "AlkionFiles" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = F11E00000000000000000004;
+			productRefGroup = F11E00000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F11E00000000000000000006 /* AlkionFiles */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F11E00000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F11E00000000000000000001 /* FilesTaps.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		F11E0000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F11E0000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.animusstudio.alkion.files;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F11E00000000000000000009 /* Build configuration list for PBXNativeTarget "AlkionFiles" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F11E0000000000000000000C /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F11E0000000000000000000A /* Build configuration list for PBXProject "AlkionFiles" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F11E0000000000000000000B /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F11E00000000000000000008 /* Project object */;
+}
