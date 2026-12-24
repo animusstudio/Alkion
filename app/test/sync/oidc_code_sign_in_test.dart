@@ -430,7 +430,7 @@ void main() {
       expect(browser.calls.single.$1.queryParametersAll['scope'], ['openid']);
     });
 
-    test('a login that points to another login\'s sign-in page, or adds '
+    test('metadata that names another login\'s sign-in page directly, or adds '
         'fields to its own: refused before anything opens', () async {
       final real = await FakeIssuer.start();
       closers.add(real.close);
@@ -476,8 +476,8 @@ void main() {
       expect(server.tokenRequests, hasLength(4));
     });
 
-    test('the code, its secret and another server\'s name and ID: worthless '
-        'at the real server', () async {
+    test('a code the app itself asked for, with its verifier: refused at '
+        'another server, also under the same name and ID', () async {
       final liar = await OidcCodeServer.start(issuer);
       closers.add(liar.close);
       expect(liar.serverId, server.serverId);
@@ -496,6 +496,75 @@ void main() {
       expect(server.living, 0);
       // The login did accept the code: the nonce alone refused it.
       expect(issuer.redeem(caught), isNull);
+    });
+
+    group('a login that redirects to the real one', () {
+      const ownVerifier = 'a-verifier-only-the-dishonest-server-knows-0123';
+      late FakeIssuer ownLogin;
+      late OidcCodeServer dishonest;
+
+      setUp(() async {
+        ownLogin = await FakeIssuer.start();
+        dishonest = await OidcCodeServer.start(ownLogin);
+        closers.addAll([ownLogin.close, dishonest.close]);
+        // It keeps the code instead of using it.
+        dishonest.tokenAnswers.add(
+          (request) =>
+              answerJson(request, 503, {'error': 'temporarily_unavailable'}),
+        );
+      });
+
+      /// The dishonest login's page sends the browser on to the real login,
+      /// with the app's request but its own challenge and nonce. [iss] is what
+      /// the real login adds to the callback.
+      FakeBrowser redirected({String? iss}) => FakeBrowser((uri, _, _) async {
+        expect(uri.origin, Uri.parse(ownLogin.issuer).origin);
+        final callback = issuer.authorize(
+          Uri.parse('${issuer.issuer}/authorize').replace(
+            queryParameters: {
+              ...uri.queryParameters,
+              'code_challenge': s256(ownVerifier),
+              'nonce': expectedNonce(server.address, ownVerifier),
+            },
+          ),
+        );
+        return callback.replace(
+          queryParameters: {...callback.queryParameters, 'iss': ?iss},
+        );
+      });
+
+      test('the real login sends iss: refused, and the code goes '
+          'nowhere', () async {
+        final browser = redirected(iss: issuer.issuer);
+        await expectLater(
+          port(browser).signIn(offered(dishonest)),
+          fails(SyncOidcFailureKind.invalid),
+        );
+        expect(browser.calls, hasLength(1));
+        expect(dishonest.requests, isEmpty);
+        expect(server.requests, isEmpty);
+        expect(ownLogin.received.map((r) => r.path), [
+          '/.well-known/openid-configuration',
+        ]);
+        expect(issuer.received, isEmpty);
+      });
+
+      // Not a protection: sync protocol section 4.7 describes this gap. If the
+      // app learns to stop it, change that section with this test.
+      test('KNOWN LIMIT, not a protection: without iss the dishonest server '
+          'gets the code and can use it at the real server', () async {
+        await expectLater(
+          port(redirected()).signIn(offered(dishonest)),
+          fails(SyncOidcFailureKind.unreachable),
+        );
+        final caught = dishonest.requests.single.form;
+        final (status, body) = server.token({
+          ...caught,
+          'code_verifier': ownVerifier,
+        });
+        expect(status, 200, reason: '$body');
+        expect(server.living, 1);
+      });
     });
 
     test('client_id: another one goes only to the server that named '
