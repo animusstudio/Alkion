@@ -11,7 +11,7 @@ override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
 .PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
-	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator and start-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
+	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator and restore-ios-backup SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
 	$(FLUTTER) pub get --offline --enforce-lockfile
 # Explicit connected bootstrap for a fresh dependency cache; never upgrades.
@@ -59,25 +59,42 @@ test-shard: $(L10N_OUTPUT)
 # Writes the bundles and fails when a test file runs in none or in two places.
 test-bundles-check:
 	$(TEST_BUNDLES_WRITE)
-# The two iOS checks (macOS only), each on one explicit booted simulator, never
-# on a phone (integration_test/ios_simulator.py). They remove the app from it.
+# The iOS checks (macOS only), each on one explicit booted simulator, never on
+# a phone (integration_test/ios_simulator.py). Each removes the app from it.
 # test: the whole app with synthetic data (integration_test/app_flow.dart);
-# result and pictures go to the empty folder ALKION_OUTPUT.
+# result and pictures go to the empty folder ALKION_OUTPUT. After a PASS it
+# leaves the app and its workout.
+# save, after test: the app as it is over that one, a backup saved with real
+# taps through the system's dialog (integration_test/ios_files/), to an empty
+# ALKION_OUTPUT.
 # start: the app as it is, freshly installed, for 30 seconds.
-.PHONY: test-ios-simulator start-ios-simulator
+# restore, after save and with its ALKION_OUTPUT: that backup in a fresh install.
+# The last three build the app first, unless IOS_APP names a built one.
+.PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup
 IOS_SIMULATOR_APP := build/ios/iphonesimulator/Runner.app
+IOS_APP ?=
+IOS_SIMULATOR_BUILD = $(FLUTTER) build ios --simulator --debug --no-pub
 define IOS_SIMULATOR_CHECK
 @test -n "$${SIMULATOR}" || (echo 'Set SIMULATOR to the id of a booted iOS simulator (xcrun simctl list devices booted).' >&2; exit 2)
 @case "$${ALKION_OUTPUT}" in /*) ;; *) echo 'Set ALKION_OUTPUT to the full path of a folder for the result and the pictures.' >&2; exit 2 ;; esac
+endef
+define IOS_SIMULATOR_RUN
+$(IOS_SIMULATOR_CHECK)
+$(if $(IOS_APP),,$(IOS_SIMULATOR_BUILD))
+python3 integration_test/ios_simulator.py $(1) --simulator "$${SIMULATOR}" --app "$(or $(IOS_APP),$(IOS_SIMULATOR_APP))" --output "$${ALKION_OUTPUT}"
 endef
 test-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_CHECK)
 	$(FLUTTER) build ios --simulator --debug --no-pub --target integration_test/app_flow.dart --dart-define=ALKION_OUTPUT="$${ALKION_OUTPUT}"
 	python3 integration_test/ios_simulator.py flow --simulator "$${SIMULATOR}" --app $(IOS_SIMULATOR_APP) --output "$${ALKION_OUTPUT}"
+build-ios-simulator: $(L10N_OUTPUT)
+	$(IOS_SIMULATOR_BUILD)
+save-ios-backup: $(L10N_OUTPUT)
+	$(call IOS_SIMULATOR_RUN,save)
 start-ios-simulator: $(L10N_OUTPUT)
-	$(IOS_SIMULATOR_CHECK)
-	$(FLUTTER) build ios --simulator --debug --no-pub
-	python3 integration_test/ios_simulator.py start --simulator "$${SIMULATOR}" --app $(IOS_SIMULATOR_APP) --output "$${ALKION_OUTPUT}"
+	$(call IOS_SIMULATOR_RUN,start)
+restore-ios-backup: $(L10N_OUTPUT)
+	$(call IOS_SIMULATOR_RUN,restore)
 format:
 	$(DART) format --output=none --set-exit-if-changed .
 fmt:
