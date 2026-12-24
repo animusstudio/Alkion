@@ -156,12 +156,8 @@ final class IosDocuments: NSObject {
     // Some iOS versions report a swiped-away dialog only here. Others replace
     // this delegate with the dialog's own, which reports it as cancelled.
     picker.presentationController?.delegate = self
+    // Whether it opened cannot be read right after: this dialog opens later.
     presenter.present(picker, animated: true)
-    // UIKit only logs a refused presentation, and no answer would follow.
-    if picker.presentingViewController == nil {
-      request.picker = nil
-      fail(request, DocumentRefusal("document_picker_unavailable"))
-    }
   }
 
   /// The request that waits for this dialog, once; nil for a late answer.
