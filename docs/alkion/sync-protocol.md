@@ -411,7 +411,16 @@ somebody types into the app.
   page. The app takes the code for an answer of the issuer it asked and hands it to
   the dishonest server, which redeems it at the other server and gets that person's
   tokens. PKCE, the nonce and the origin rule do not help: the challenge and the
-  nonce fit, and the page the app opened was on the right origin.
+  nonce fit, and the page the app opened was on the right origin. With `oidc` it
+  is the token endpoint of the dishonest issuer that gets the code and its
+  verifier. It needs no challenge of its own and redeems them at the real login,
+  for that login's own tokens.
+- **The issuer's own tokens, with `oidc_code`.** A dishonest server that names a
+  real issuer directly gets a code and its verifier, and can redeem them at that
+  issuer's token endpoint, where nobody checks the nonce. `iss` does not help: it
+  is the right issuer. So a sync server should not accept the issuer's own tokens
+  (section 4.6), and an operator can close that endpoint to the outside when only
+  the server needs it.
 - **A copied sign-in form.** A dishonest server can make the app show its own
   sign-in form for the dishonest server's login, and collect what is typed there.
   A web page of its own can do the same.
