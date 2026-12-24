@@ -439,6 +439,32 @@ Profile close waits for the running cycle before the store closes.
   format's comparable form) and known edit times, and a scenario names every
   mark it ends with.
 
+## iOS
+
+A development app ("Alkion Dev", `dev.animusstudio.alkion.dev`, iPhone, iOS 15 or newer, no signing)
+in `app/ios/`. `.github/workflows/ios.yml` builds it on a GitHub Mac and uses it on a simulator for
+every pull request that touches `app/`: the native file functions on the Mac itself, then first
+start, a workout, History, close and open again, the five tabs, and the plain app for 30 seconds.
+On a Mac, `make -C app test-ios-simulator` and `start-ios-simulator` do the last two; they take the id
+of a booted simulator and **remove the app and its data from it**. Never run `app_flow.dart` on a phone.
+
+- Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
+  functions (`open`, `fcntl`) must be declared with `VarArgs` there.
+- Add no Flutter plugin as a dev dependency, `integration_test` included: `pub get` writes it into
+  Android's plugin list, and the `--no-pub` release build then does not compile. `app-ci` builds no APK.
+- GitHub's Macs can be short: a run "not acquired by Runner" says nothing about the code; start it again.
+
+Missing, in likely order:
+
+1. Files. There is no picker, so the first screen asks for a typed backup path. On a real iPhone
+   creating a backup is refused: `_privateBackupDirectory` in `lib/main.dart` hands out the Documents
+   folder behind the system's `/var` link. A restore's side connections, and the one that writes a
+   backup, lack `fullfsync`. No test notices if `F_FULLFSYNC` stops working.
+2. Sign-in and sync: the secret store refuses iOS, and the sign-in takes it for Linux.
+3. The body figure: its renderer can run in `WKWebView`; until then "Artwork unavailable" shows.
+4. The workout notification, the screen staying on, the frame rate and battery saver.
+5. A real iPhone, signing, the `supported` variant, speed. All of it is unproven.
+
 ## Current standalone development
 
 The [source cleanup](legacy-retirement.md) removed the retired backend,

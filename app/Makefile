@@ -206,10 +206,12 @@ build-character-body-preview-isolated:
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
 	cp -- build/app/outputs/flutter-apk/app-dev-debug.apk build/app/outputs/flutter-apk/alkion-body-preview-isolated-debug.apk
 
-# Rebuild approved brand PNGs, then the existing Android resource set.
+# Rebuild approved brand PNGs, then the existing Android resource set and the
+# iOS icon, which is the same picture.
 .PHONY: brand-icons
 brand-icons:
 	node tool/generate_brand_assets.mjs
+	cp -- assets/icon/alkion-icon-1024.png ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-1024.png
 	$(DART) run flutter_launcher_icons -f flutter_launcher_icons.yaml
 
 # Decorative first-use frames only; preserves launcher and master assets.
