@@ -1,8 +1,9 @@
 name: ios
 
 # Whether the app still builds for iOS and works on the simulator
-# (docs/plans/2026-12-24-ios-first-start.md). Debug builds with synthetic data:
-# it says nothing about speed, power loss or a real iPhone.
+# (docs/plans/2026-12-24-ios-first-start.md and
+# 2026-12-24-ios-files-and-backups.md). Debug builds with synthetic data: it
+# says nothing about speed, power loss or a real iPhone.
 on:
   push:
     branches: [main]
@@ -28,7 +29,7 @@ jobs:
     runs-on: macos-26
     # More than the limits of its steps together: a step that hangs ends alone,
     # and the logs and pictures are still kept.
-    timeout-minutes: 100
+    timeout-minutes: 145
     steps:
       - uses: actions/checkout@v5
         with:
@@ -93,8 +94,9 @@ jobs:
 
       # Passes only on the PASS the flow program writes, with all its pictures.
       # This step alone proves that the app works: storage, a workout, History
-      # after opening again, every tab.
+      # after opening again, every tab. It leaves its workout for the backup.
       - name: Use the app on the simulator
+        id: flow
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
         timeout-minutes: 30
         env:
@@ -103,18 +105,53 @@ jobs:
           make -C app test-ios-simulator FLUTTER=flutter DART=dart
           SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/flow"
 
-      # The app itself, with no test code inside and freshly installed: after 30
-      # seconds it still runs, shows the first start screen (read from the
-      # widget tree, so a launch failure screen fails) and has thrown nothing.
-      # It proves nothing beyond that first screen.
-      - name: Start the app and watch it for 30 seconds
+      # The app itself, with no test code inside; the next three steps use it.
+      - name: Build the app itself
+        id: app
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 25
+        timeout-minutes: 20
+        run: make -C app build-ios-simulator FLUTTER=flutter DART=dart
+
+      # The two backup steps tap through the system's own file dialogs. Those are
+      # Apple's: a new iOS can break the taps without a fault in the app. The
+      # pictures and the elements of each screen show which of the two it is.
+      # They need the workout, or the backup, of a step that passed. Without it
+      # they are skipped, and the step that failed has failed the run already.
+      - name: Save a backup with real taps
+        id: save
+        if: ${{ !cancelled() && steps.flow.outcome == 'success' && steps.app.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.id }}
+        run: >
+          make -C app save-ios-backup FLUTTER=flutter DART=dart
+          IOS_APP=build/ios/iphonesimulator/Runner.app
+          SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/files"
+
+      # That app, freshly installed: after 30 seconds it still runs, shows the
+      # first start screen (read from the widget tree, so a launch failure screen
+      # fails) and has thrown nothing. It proves nothing beyond that first screen.
+      - name: Start the app and watch it for 30 seconds
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        timeout-minutes: 10
         env:
           SIMULATOR: ${{ steps.simulator.outputs.id }}
         run: >
           make -C app start-ios-simulator FLUTTER=flutter DART=dart
+          IOS_APP=build/ios/iphonesimulator/Runner.app
           SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/start"
+
+      # Freshly installed once more: the backup, chosen on the first screen,
+      # brings the workout back.
+      - name: Restore the backup with real taps
+        if: ${{ !cancelled() && steps.save.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.id }}
+        run: >
+          make -C app restore-ios-backup FLUTTER=flutter DART=dart
+          IOS_APP=build/ios/iphonesimulator/Runner.app
+          SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/files"
 
       # A tool that rewrites the project here would do so on every machine.
       - name: Check that the builds changed no file
@@ -143,6 +180,7 @@ jobs:
           name: ios-pictures
           path: |
             ${{ runner.temp }}/flow/*.png
+            ${{ runner.temp }}/files/*.png
             ${{ runner.temp }}/start/*.png
           if-no-files-found: error
           retention-days: 7
@@ -156,6 +194,9 @@ jobs:
             ${{ runner.temp }}/logs
             ${{ runner.temp }}/flow/*.txt
             ${{ runner.temp }}/flow/*.log
+            ${{ runner.temp }}/files/*.txt
+            ${{ runner.temp }}/files/*.log
+            ${{ runner.temp }}/files/*.xcresult
             ${{ runner.temp }}/start/*.txt
             ${{ runner.temp }}/start/*.log
           retention-days: 7
