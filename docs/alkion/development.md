@@ -1,6 +1,6 @@
 # Alkion development and qualified driver handoff
 
-2026-12-24 · [Alkion starts on the iOS simulator](../plans/2026-12-24-ios-first-start.md) · Approved.
+2026-12-24 · [Alkion starts on the iOS simulator](../plans/2026-12-24-ios-first-start.md) · Done.
 2026-12-23 · [Four small features before launch](../plans/2026-12-23-small-features.md) · Done.
 2026-12-23 · [Start after a large save](../plans/2026-12-23-start-after-large-save.md) · Done.
 2026-12-23 · [One new body figure, bundled in every build](../plans/2026-12-23-body-figure-replacement.md) · Done.

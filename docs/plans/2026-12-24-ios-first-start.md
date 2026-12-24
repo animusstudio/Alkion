@@ -1,6 +1,6 @@
 # Alkion starts on the iOS simulator
 
-Date: 2026-12-24. Lane: **Standard**. Status: **Approved** by the owner 2026-12-24, with O1.
+Date: 2026-12-24. Lane: **Standard**. Status: **Done** 2026-12-24, approved by the owner the same day, with O1.
 Parent: [development](../alkion/development.md).
 Related: [character body runtime](../alkion/character-body-runtime.md),
 [storage](../alkion/storage.md), [licensing](../alkion/licensing.md).
@@ -89,11 +89,11 @@ runs debug builds only and proves nothing about speed, power loss or a real iPho
   name, iOS 15, iPhone, the Alkion icon from `app/assets/icon/`, rotation allowed as on Android.
   Drop the unused sample test target. Standard code. Checks here: `make -C app get analyze`, and
   the generated settings read back.
-- [ ] **T3 The simulator check** (D4 to D6; A1 to A4, A7). `.github/workflows/ios.yml`,
+- [x] **T3 The simulator check** (D4 to D6; A1 to A4, A7). `.github/workflows/ios.yml`,
   `app/integration_test/`, two `make` targets. It runs the T1 tests on
   the Mac first (fast), then the simulator. Fixes for what it finds belong here when small; a larger
   one stops the task and comes back as a question. Standard code. Checks: the workflow, `app-ci`.
-- [ ] **T4 Record** (A8). Results in [acceptance](../alkion/acceptance.md), the iOS status in
+- [x] **T4 Record** (A8). Results in [acceptance](../alkion/acceptance.md), the iOS status in
   development and `AGENTS.md` (Android stays the product target), the list for the next plan. `make brand-icons`
   also copies the icon into `app/ios/`, so a new artwork cannot leave iOS behind. Docs.
 
@@ -121,9 +121,8 @@ silicon, an iPhone and the Apple developer account.
 
 ## Task state
 
-T2 done and reviewed 2026-12-24 (`2cda6315`, `82d73b21`): pass, one low finding, moved to T4. No Mac
-has built it yet. T1 done and reviewed (`5f09a3bb`, `fffee23c`): pass with findings, no blocker, 255
-focused tests pass on Linux; its Apple half has not run yet. T3 in progress.
+All four tasks done and reviewed 2026-12-24. Results: [acceptance](../alkion/acceptance.md). Next: the
+owner's approval to merge, then the plan for files and backups.
 
 For the files and restore plan, from T1 and its review:
 
