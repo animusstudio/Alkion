@@ -144,7 +144,7 @@ void main() {
     );
   }
 
-  group('A1 signing in', () {
+  group('signing in', () {
     test('asks the issuer for exactly openid, a fresh sign-in and the bound '
         'nonce, and exchanges the code at the server', () async {
       final browser = signingIn();
@@ -420,7 +420,7 @@ void main() {
     });
   });
 
-  group('A3 what a foreign server can name', () {
+  group('what a foreign server can name', () {
     test('scopes: ignored, always exactly openid', () async {
       server.code = {
         'scopes': ['openid', 'offline_access', 'profile'],
@@ -804,7 +804,7 @@ void main() {
     });
   });
 
-  group('A17 Disconnect', () {
+  group('Disconnect', () {
     test('ends the sign-in at the server, without waiting for its '
         'answer', () async {
       final c = await signedIn();

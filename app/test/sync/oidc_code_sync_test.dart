@@ -179,7 +179,7 @@ void main() {
     return all;
   }
 
-  test('A1 syncs both ways with the server\'s own token, across a '
+  test('syncs both ways with the server\'s own token, across a '
       'renewal', () async {
     final other = await Phone.open(reference);
     closers.add(other.close);
@@ -201,7 +201,7 @@ void main() {
     expect(issuer.received, hasLength(1), reason: 'the metadata, once');
   });
 
-  test('A15 waiting changes keep their IDs across Sign in again', () async {
+  test('waiting changes keep their IDs across Sign in again', () async {
     final chest = await target('chest', 10);
     final c = controller();
     final h = host(c);
@@ -232,7 +232,7 @@ void main() {
     expect(onServer(), {'chest': 14, 'legs': 6});
   });
 
-  test('A15 a push whose answer was lost, repeated after signing in again, is '
+  test('a push whose answer was lost, repeated after signing in again, is '
       'stored once', () async {
     final chest = await target('chest', 10);
     final c = controller();
@@ -270,7 +270,7 @@ void main() {
     expect(onServer(), {'chest': 14});
   });
 
-  test('A23 after a restore and a new sign-in the app compares everything '
+  test('after a restore and a new sign-in the app compares everything '
       'under the new epoch, and both sides hold the same records', () async {
     final chest = await target('chest', 10);
     await target('back', 8);
@@ -305,7 +305,7 @@ void main() {
     expect(onServer(), all);
   });
 
-  group('A29, A30 the switch', () {
+  group('a server that switches its method', () {
     /// What the published version (0b2b7dde) stored for an `oidc` server.
     Future<void> publishedConnection() async {
       server.methods = ['oidc'];
