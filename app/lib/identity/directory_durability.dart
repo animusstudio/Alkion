@@ -2,17 +2,20 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import '../files/native_libc.dart';
+
 /// Bounded Linux/Android libc directory fsync. Linux is qualified in this phase;
 /// availability on Android is not installed-device or power-loss qualification.
+/// Apple systems use F_FULLFSYNC, because fsync there leaves the bytes in the
+/// drive's own cache; it also drains what was fsynced on that drive before. A
+/// file system without it gets the plain fsync.
 void flushDirectory(String path) {
-  if (!Platform.isLinux && !Platform.isAndroid) {
+  if (!hasNativeFileCalls) {
     throw UnsupportedError(
       'Directory durability is unsupported on this platform',
     );
   }
-  final libc = DynamicLibrary.open(
-    Platform.isAndroid ? 'libc.so' : 'libc.so.6',
-  );
+  final libc = openLibc();
   final malloc = libc
       .lookupFunction<
         Pointer<Void> Function(IntPtr),
@@ -36,6 +39,18 @@ void flushDirectory(String path) {
   final fsync = libc.lookupFunction<Int32 Function(Int32), int Function(int)>(
     'fsync',
   );
+  bool flush(int descriptor) {
+    if (isApple) {
+      final fcntl = libc
+          .lookupFunction<
+            Int32 Function(Int32, Int32, VarArgs<(Int64,)>),
+            int Function(int, int, int)
+          >('fcntl');
+      if (fcntl(descriptor, 51, 0) != -1) return true; // F_FULLFSYNC.
+    }
+    return fsync(descriptor) == 0;
+  }
+
   final closedir = libc
       .lookupFunction<
         Int32 Function(Pointer<Void>),
@@ -52,7 +67,7 @@ void flushDirectory(String path) {
     // libc chooses its ABI's directory-only, noncreating open flags.
     directory = opendir(pointer);
     final descriptor = directory.address == 0 ? -1 : dirfd(directory);
-    if (descriptor < 0 || fsync(descriptor) != 0) {
+    if (descriptor < 0 || !flush(descriptor)) {
       throw FileSystemException(
         'Directory fsync failed; state preserved',
         path,
@@ -74,12 +89,10 @@ final class ProfileOwnership {
   final int Function(int) _close;
   bool _closed = false;
   static ProfileOwnership acquire(String path) {
-    if (!Platform.isLinux && !Platform.isAndroid) {
+    if (!hasNativeFileCalls) {
       throw UnsupportedError('Profile ownership is unsupported');
     }
-    final libc = DynamicLibrary.open(
-      Platform.isAndroid ? 'libc.so' : 'libc.so.6',
-    );
+    final libc = openLibc();
     final malloc = libc
         .lookupFunction<
           Pointer<Void> Function(IntPtr),
@@ -90,11 +103,15 @@ final class ProfileOwnership {
           Void Function(Pointer<Void>),
           void Function(Pointer<Void>)
         >('free');
-    final open = libc
-        .lookupFunction<
-          Int32 Function(Pointer<Uint8>, Int32, Int32),
-          int Function(Pointer<Uint8>, int, int)
-        >('open');
+    final open = isApple
+        ? libc.lookupFunction<
+            Int32 Function(Pointer<Uint8>, Int32, VarArgs<(Int32,)>),
+            int Function(Pointer<Uint8>, int, int)
+          >('open')
+        : libc.lookupFunction<
+            Int32 Function(Pointer<Uint8>, Int32, Int32),
+            int Function(Pointer<Uint8>, int, int)
+          >('open');
     final flock = libc
         .lookupFunction<Int32 Function(Int32, Int32), int Function(int, int)>(
           'flock',
@@ -112,7 +129,7 @@ final class ProfileOwnership {
       pointer.asTypedList(bytes.length + 1).setAll(0, [...bytes, 0]);
       descriptor = open(
         pointer,
-        66,
+        isApple ? 0x202 : 66,
         384,
       ); // O_RDWR|O_CREAT; owner-only mode 0600.
       if (descriptor < 0 || flock(descriptor, 6) != 0) {

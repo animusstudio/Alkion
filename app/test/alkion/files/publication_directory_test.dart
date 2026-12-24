@@ -9,6 +9,7 @@ import 'package:alkion/main.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/link_free_temp.dart';
 import '../identity/variant_identity_test.dart' show nativeIdentity;
 import 'fake_documents.dart';
 
@@ -22,7 +23,7 @@ void main() {
   late Directory supplied;
 
   setUp(() async {
-    temporary = await Directory.systemTemp.createTemp('alkion-publication-');
+    temporary = await linkFreeTemp('alkion-publication-');
     final parent = await Directory('${temporary.path}/system-data').create();
     final alias = await Link(
       '${temporary.path}/system-user-zero',

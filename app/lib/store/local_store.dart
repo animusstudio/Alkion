@@ -13,6 +13,7 @@ import 'package:sqlite_async/sqlite_async.dart';
 
 import '../domain/evidence.dart';
 import '../domain/local_action.dart';
+import '../files/native_libc.dart';
 import '../identity/alkion_profile.dart';
 import '../identity/directory_durability.dart';
 import 'schema.dart';
@@ -119,6 +120,12 @@ final class _StoreOpenFactory extends NativeSqliteOpenFactory {
       );
   @override
   List<String> pragmaStatements(SqliteOpenOptions options) => [
+    // First, so they cover the switch to WAL: a plain fsync on Apple systems
+    // leaves the bytes in the drive's own cache.
+    if (isApple) ...[
+      'PRAGMA fullfsync = ON',
+      'PRAGMA checkpoint_fullfsync = ON',
+    ],
     ...super.pragmaStatements(options),
     'PRAGMA foreign_keys = ON',
     if (options.primaryConnection) 'PRAGMA wal_autocheckpoint = 1000',
