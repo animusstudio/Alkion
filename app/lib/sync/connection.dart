@@ -138,6 +138,11 @@ final class SyncConnectionController extends ChangeNotifier
   bool _committing = false;
   bool _closed = false;
 
+  /// Disconnects that run now. Until one is done [_connection] still says
+  /// signed in, but its token serves nobody: a renewal that began meanwhile
+  /// would write tokens back after they were deleted.
+  int _disconnecting = 0;
+
   /// Refresh calls in flight; [_fence] closes them.
   final _refreshTransports = <SyncTransport>{};
 
@@ -672,6 +677,15 @@ final class SyncConnectionController extends ChangeNotifier
   Future<void> disconnect() async {
     if (_closed) return;
     if (_committing) return _disconnectAfterCommit();
+    _disconnecting++;
+    try {
+      await _disconnect();
+    } finally {
+      _disconnecting--;
+    }
+  }
+
+  Future<void> _disconnect() async {
     _fence();
     _server = null;
     _discovery = null;
@@ -724,6 +738,7 @@ final class SyncConnectionController extends ChangeNotifier
     }
     final record = _connection;
     if (_committing ||
+        _disconnecting > 0 ||
         _closed ||
         !const {
           SyncConnectionPhase.connected,
@@ -929,6 +944,7 @@ final class SyncConnectionController extends ChangeNotifier
   bool _syncServes(SyncConnectionRecord record) {
     final current = _connection;
     return !_closed &&
+        _disconnecting == 0 &&
         current != null &&
         current.signedIn &&
         current.method == record.method &&

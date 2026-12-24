@@ -374,6 +374,9 @@ final class MemorySecretStore implements SyncSecretStore {
   /// Refuses the next write, once, as the OS store would.
   var failNextWrite = false;
 
+  /// The same for the next delete.
+  var failNextDelete = false;
+
   @override
   Future<String?> read(SyncSecretKey key) async => values[key.storageKey];
 
@@ -395,6 +398,10 @@ final class MemorySecretStore implements SyncSecretStore {
 
   @override
   Future<void> delete(SyncSecretKey key) async {
+    if (failNextDelete) {
+      failNextDelete = false;
+      throw const SyncSecretStoreUnavailable();
+    }
     deletes.add(key.storageKey);
     values.remove(key.storageKey);
   }
