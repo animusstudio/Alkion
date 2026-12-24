@@ -82,7 +82,7 @@ runs debug builds only and proves nothing about speed, power loss or a real iPho
   `lib/export/exclusive_publish.dart`, `lib/store/local_store.dart` (the two settings),
   `checkedAlkionSupportRoot` in `lib/main.dart`, their existing tests. Standard code. Checks here:
   those tests on Linux, analyze. Their Apple half only runs in T3.
-- [ ] **T2 The iOS project** (D3). Generate it in an empty folder and copy `app/ios/` in; set id,
+- [x] **T2 The iOS project** (D3). Generate it in an empty folder and copy `app/ios/` in; set id,
   name, iOS 15, iPhone, the Alkion icon from `app/assets/icon/`, rotation allowed as on Android.
   Drop the unused sample test target. Standard code. Checks here: `make -C app get analyze`, and
   the generated settings read back.
@@ -91,7 +91,8 @@ runs debug builds only and proves nothing about speed, power loss or a real iPho
   the Mac first (fast), then the simulator. Fixes for what it finds belong here when small; a larger
   one stops the task and comes back as a question. Standard code. Checks: the workflow, `app-ci`.
 - [ ] **T4 Record** (A8). Results in [acceptance](../alkion/acceptance.md), the iOS status in
-  development and `AGENTS.md` (Android stays the product target), the list for the next plan. Docs.
+  development and `AGENTS.md` (Android stays the product target), the list for the next plan. `make brand-icons`
+  also copies the icon into `app/ios/`, so a new artwork cannot leave iOS behind. Docs.
 
 T1 and T2 are independent; T3 needs both. One review for each of T1, T2 and T3.
 
@@ -117,4 +118,5 @@ silicon, an iPhone and the Apple developer account.
 
 ## Task state
 
-T1 and T2 started 2026-12-24. Next: their reviews, then T3.
+T2 done and reviewed 2026-12-24 (`2cda6315`, `82d73b21`): pass, one low finding, moved to T4. No Mac
+has built it yet. T1 in progress. Next: its review, then T3.
