@@ -50,8 +50,10 @@ an iOS version needs before anyone buys a Mac or an Apple developer account.
 - **D5 Xcode 27 once.** The App Store is reported to require the iOS 27 SDK from April 2027. One
   trial run on the `xcode-27` label records whether Flutter 3.44.0 builds with it. A failure is a
   finding for the next plan, not a blocker.
-- **D6 `integration_test`** from the Flutter SDK, as a dev dependency, taps through the real app on
-  the simulator. No other new dependency; locked versions of existing packages do not move.
+- **D6 No new package.** The walk through the app is its own program, `integration_test/app_flow.dart`,
+  on `flutter_test` alone; `ios_simulator.py` installs it, starts it and judges its result. First built
+  with Flutter's `integration_test` package. The review showed that this package would break the Android
+  release build, which `app-ci` does not make (changed 2026-12-24).
 
 ## Not in this plan
 
@@ -87,7 +89,7 @@ runs debug builds only and proves nothing about speed, power loss or a real iPho
   Drop the unused sample test target. Standard code. Checks here: `make -C app get analyze`, and
   the generated settings read back.
 - [ ] **T3 The simulator check** (D4 to D6; A1 to A4, A7). `.github/workflows/ios.yml`,
-  `app/integration_test/`, one `make` target, `pubspec.yaml` and its lock. It runs the T1 tests on
+  `app/integration_test/`, two `make` targets. It runs the T1 tests on
   the Mac first (fast), then the simulator. Fixes for what it finds belong here when small; a larger
   one stops the task and comes back as a question. Standard code. Checks: the workflow, `app-ci`.
 - [ ] **T4 Record** (A8). Results in [acceptance](../alkion/acceptance.md), the iOS status in
