@@ -213,8 +213,8 @@ to the sync server; with `oidc_code` (section 4.6) it holds the server's.
   `authorization_endpoint` in its metadata has the same scheme, host and port as
   `issuer`. Otherwise the app refuses the sign-in before it opens anything. A
   dishonest server could else name an issuer of its own that leads to the sign-in
-  page of another one, and get what the user signs in to there. The app checks
-  this at each new sign-in; one that exists goes on without it.
+  page of another one, and receive the code meant for it. The app checks this at
+  each new sign-in; a sign-in that exists goes on without it.
 - The `token_endpoint` may be on another origin. The app requires HTTPS for both
   unless the issuer itself is plain HTTP.
 - The app does not use the ID token. The account comes from the session
