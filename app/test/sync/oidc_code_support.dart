@@ -98,6 +98,10 @@ final class OidcCodeServer {
   /// answered.
   Future<bool> Function(HttpRequest)? onRevoke;
 
+  /// Runs before the answer of the session call, for a token that opens it;
+  /// false when it already answered.
+  Future<bool> Function(HttpRequest)? onSession;
+
   /// Sees each push before it is checked; false when it already answered.
   Future<bool> Function(HttpRequest, List<int> body)? onPush;
 
@@ -312,6 +316,11 @@ final class OidcCodeServer {
     if (isPush && onPush != null && !await onPush!(request, body)) return;
     if (!_opens(bearer)) {
       return answerJson(request, 401, {'error': 'unauthorized'});
+    }
+    if (call == '/alkion-sync/v1/session' &&
+        onSession != null &&
+        !await onSession!(request)) {
+      return;
     }
     final to = sync;
     if (to == null) {

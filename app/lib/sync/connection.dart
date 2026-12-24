@@ -487,9 +487,15 @@ final class SyncConnectionController extends ChangeNotifier
       tokens = await _signInOidc(epoch, discovery);
       if (tokens == null) return;
     }
-    if (!_current(epoch)) return;
-    await _commit(epoch, transport, discovery, tokens);
+    final kept =
+        _current(epoch) && await _commit(epoch, transport, discovery, tokens);
+    if (!kept && tokens != null) _giveUp(tokens, discovery.address);
   }
+
+  /// Tells the server, once and without waiting, that a sign-in ended whose
+  /// tokens this phone no longer has: it would go on listing the phone.
+  void _giveUp(SyncTokens tokens, ServerAddress server) =>
+      unawaited(revokeSyncTokens(tokens, server, transportFor: _transportFor));
 
   /// Null when it ended otherwise; the state is already published then.
   Future<SyncTokens?> _signInOidc(int epoch, Discovery discovery) async {
@@ -501,7 +507,10 @@ final class SyncConnectionController extends ChangeNotifier
     _oidcRunning = true;
     try {
       final tokens = await _oidc.signIn(oidc);
-      if (!_current(epoch)) return null;
+      if (!_current(epoch)) {
+        if (tokens != null) _giveUp(tokens, discovery.address);
+        return null;
+      }
       if (tokens == null) {
         _method = null;
         _publish(SyncConnectionPhase.choosingMethod);
@@ -527,8 +536,8 @@ final class SyncConnectionController extends ChangeNotifier
 
   /// Reads the session with the new tokens; only then are the tokens and the
   /// record written (C4). The old connection's tokens go when another server
-  /// or account replaces it.
-  Future<void> _commit(
+  /// or account replaces it. True when [tokens] are what this phone keeps.
+  Future<bool> _commit(
     int epoch,
     SyncTransport transport,
     Discovery discovery,
@@ -546,9 +555,9 @@ final class SyncConnectionController extends ChangeNotifier
       if (_current(epoch)) {
         _fail(_sessionError(failure.kind), message: failure.message);
       }
-      return;
+      return false;
     }
-    if (!_current(epoch)) return;
+    if (!_current(epoch)) return false;
     final previous = _connection;
     final record = SyncConnectionRecord(
       identity: discovery.identity,
@@ -580,19 +589,30 @@ final class SyncConnectionController extends ChangeNotifier
         try {
           await _records.save(record);
         } on Object {
-          if (tokens != null && !sameSlot) {
-            await _secrets.delete(key).catchError((Object _) {});
+          var kept = false;
+          if (tokens != null) {
+            // The kept connection gets its own tokens back. If the store
+            // refuses that, the new ones are what it holds after a restart.
+            if (_refreshWrite != null) await _afterRefreshWrite();
+            final before = sameSlot ? _tokens : null;
+            try {
+              await (before == null
+                  ? _secrets.delete(key)
+                  : _secrets.write(key, before.toSecret()));
+            } on Object {
+              kept = sameSlot;
+            }
           }
           if (_current(epoch)) {
             _fail(SyncConnectionError.localStoreUnavailable);
           }
-          return;
+          return kept;
         }
       } on Object {
         if (_current(epoch)) {
           _fail(SyncConnectionError.secureStorageUnavailable);
         }
-        return;
+        return false;
       }
       if (replaced) {
         if (_refreshWrite != null) await _afterRefreshWrite();
@@ -600,12 +620,13 @@ final class SyncConnectionController extends ChangeNotifier
       }
       _connection = record;
       _tokens = tokens;
-      if (!_current(epoch)) return;
+      if (!_current(epoch)) return true;
       _closeTransport();
       _server = null;
       _discovery = null;
       _method = null;
       _publish(SyncConnectionPhase.connected, rest: true);
+      return true;
     } finally {
       // Cancel, Disconnect, Change server, connect or restore asked for
       // meanwhile runs now, on the settled state.
@@ -705,11 +726,7 @@ final class SyncConnectionController extends ChangeNotifier
       }
       final ended = _tokens;
       _tokens = null;
-      if (ended != null) {
-        unawaited(
-          revokeSyncTokens(ended, record.address, transportFor: _transportFor),
-        );
-      }
+      if (ended != null) _giveUp(ended, record.address);
       try {
         await _records.save(record.disconnected());
       } on Object {

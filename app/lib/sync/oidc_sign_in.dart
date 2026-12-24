@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -131,7 +132,19 @@ final class OidcSyncSignIn implements SyncOidcPort {
           now: _now,
         ),
       );
-      if (!current()) return null;
+      if (!current()) {
+        // Cancelled when the tokens were already here: nobody will use them.
+        if (exchange != null) {
+          unawaited(
+            revokeSyncTokens(
+              tokens,
+              exchange.server,
+              transportFor: _transportFor,
+            ),
+          );
+        }
+        return null;
+      }
       if (inApp) {
         try {
           presenter()?.succeeded();

@@ -27,6 +27,9 @@ import 'support.dart';
 final class _Records implements SyncConnectionRecords {
   String? json;
 
+  /// Runs once instead of the next save, which then fails.
+  void Function()? failNextSave;
+
   @override
   Future<SyncConnectionRecord?> load() async => json == null
       ? null
@@ -35,8 +38,31 @@ final class _Records implements SyncConnectionRecords {
         );
 
   @override
-  Future<void> save(SyncConnectionRecord record) async =>
-      json = jsonEncode(record.toJson());
+  Future<void> save(SyncConnectionRecord record) async {
+    if (failNextSave case final refused?) {
+      failNextSave = null;
+      refused();
+      throw const FileSystemException('refused');
+    }
+    json = jsonEncode(record.toJson());
+  }
+}
+
+/// Runs [arrived] when the tokens are here, before the app hears of them.
+final class _TokensArrived implements SyncOidcPort {
+  _TokensArrived(this._inner, this.arrived);
+  final SyncOidcPort _inner;
+  final void Function() arrived;
+
+  @override
+  Future<SyncTokens?> signIn(OidcSignIn oidc) async {
+    final tokens = await _inner.signIn(oidc);
+    arrived();
+    return tokens;
+  }
+
+  @override
+  Future<void> cancel() => _inner.cancel();
 }
 
 /// Every host name leads to one loopback port.
@@ -871,6 +897,245 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(foreign.requests, isEmpty);
     });
+  });
+
+  group('a sign-in given up after the exchange', () {
+    /// The refresh token of exchange [index].
+    final given = <String>[];
+    setUp(() {
+      given.clear();
+      Future<void> exchange(HttpRequest request) {
+        final (status, pair) = server.token(server.requests.last.form);
+        given.add(pair['refresh_token']! as String);
+        return answerJson(request, status, pair);
+      }
+
+      server.tokenAnswers.addAll([exchange, exchange]);
+    });
+
+    /// Every end the server hears, with time for one too many.
+    Future<void> expectTold(List<String> tokens) async {
+      if (tokens.isNotEmpty) await until(() => server.revocations.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(server.revocations.map((r) => r.form), [
+        for (final token in tokens) {'token': token, 'client_id': 'alkion'},
+      ]);
+      server.revocations.forEach(expectPlainForm);
+    }
+
+    for (final (what, status, body, error) in [
+      (
+        'answers 403 forbidden',
+        403,
+        {'error': 'forbidden'},
+        SyncConnectionError.forbidden,
+      ),
+      (
+        'answers 403 account_unavailable',
+        403,
+        {'error': 'account_unavailable'},
+        SyncConnectionError.accountUnavailable,
+      ),
+      (
+        'answers 503',
+        503,
+        {'error': 'temporarily_unavailable'},
+        SyncConnectionError.unavailable,
+      ),
+      (
+        'cannot be read',
+        200,
+        {'account': 'x'},
+        SyncConnectionError.invalidResponse,
+      ),
+    ]) {
+      test('the session call $what: the server is told once, and nobody waits '
+          'for it', () async {
+        final hold = Completer<void>();
+        server
+          ..onSession = ((request) =>
+              answerJson(request, status, body).then((_) => false))
+          ..onRevoke = (_) => hold.future.then((_) => true);
+        final c = controller();
+        await signInAt(c, server.address);
+        expect((c.phase, c.error), (SyncConnectionPhase.failed, error));
+        expect(server.living, 1, reason: 'the server has not answered yet');
+        expectNothingStored();
+        hold.complete();
+        await expectTold([given.single]);
+        expect(server.living, 0);
+        expect((c.phase, c.error), (SyncConnectionPhase.failed, error));
+      });
+    }
+
+    for (final (what, giveUp) in [
+      ('Cancel', (SyncConnectionController c) => c.cancel()),
+      ('Change server', (SyncConnectionController c) async => c.changeServer()),
+      ('closing the app', (SyncConnectionController c) => c.close()),
+    ]) {
+      test('$what during the session call: told once', () async {
+        final asked = Completer<void>(), hold = Completer<void>();
+        server.onSession = (_) async {
+          asked.complete();
+          await hold.future;
+          return true;
+        };
+        final c = controller();
+        final signingIn = signInAt(c, server.address);
+        await asked.future;
+        await giveUp(c);
+        await signingIn;
+        hold.complete();
+        await expectTold([given.single]);
+        expect(server.living, 0);
+        expectNothingStored();
+      });
+    }
+
+    test('Cancel when the tokens have just arrived: told once', () async {
+      late SyncConnectionController c;
+      c = SyncConnectionController(
+        secrets: secrets,
+        records: records,
+        oidc: _TokensArrived(port(signingIn()), () => unawaited(c.cancel())),
+      );
+      closers.add(c.close);
+      await signInAt(c, server.address);
+      expect(c.phase, SyncConnectionPhase.disconnected);
+      await expectTold([given.single]);
+      expect(server.sessions, isEmpty);
+      expectNothingStored();
+    });
+
+    test('Cancel while the tokens are read: told once, and only at the '
+        'server\'s own origin', () async {
+      final foreign = await loopback.serve(answer(200, utf8.encode('{}')));
+      for (final end in [
+        server.revocationEndpoint,
+        foreign.uri('/sign-in/revoke'),
+      ]) {
+        late OidcSyncSignIn oidc;
+        oidc = OidcSyncSignIn(
+          browserFor: (_) => signingIn(),
+          redirectUri: () async => redirect,
+          now: () {
+            unawaited(oidc.cancel());
+            return DateTime.now();
+          },
+        );
+        final tokens = await oidc.signIn(
+          OidcSignIn.code(
+            issuer: Uri.parse(issuer.issuer),
+            clientId: 'alkion',
+            exchange: OidcCodeExchange(
+              server: ServerAddress.parse(server.address),
+              tokenEndpoint: server.tokenEndpoint,
+              revocationEndpoint: end,
+            ),
+          ),
+        );
+        expect(tokens, isNull);
+      }
+      expect(given, hasLength(2));
+      await expectTold([given.first]);
+      expect(foreign.requests, isEmpty);
+    });
+
+    test('the secret store refuses the tokens: told once', () async {
+      secrets.failNextWrite = true;
+      final c = controller();
+      await signInAt(c, server.address);
+      expect(c.error, SyncConnectionError.secureStorageUnavailable);
+      await expectTold([given.single]);
+      expectNothingStored();
+    });
+
+    test('the connection cannot be saved: told once', () async {
+      records.failNextSave = () {};
+      final c = controller();
+      await signInAt(c, server.address);
+      expect(c.error, SyncConnectionError.localStoreUnavailable);
+      await expectTold([given.single]);
+      expect(secrets.values, isEmpty);
+      expect(records.json, isNull);
+    });
+
+    test('signing in again cannot be saved: the kept connection has its own '
+        'tokens back, and only the new ones are ended', () async {
+      final c = await signedIn();
+      final before = secrets.values.values.single;
+      records.failNextSave = () {};
+      await signInAt(c, server.address);
+      expect(c.error, SyncConnectionError.localStoreUnavailable);
+      await expectTold([given.last]);
+      expect(secrets.values.values.single, before);
+
+      final restarted = controller();
+      await restarted.restore();
+      server.expireAccess();
+      await restarted.checkSession();
+      expect(restarted.phase, SyncConnectionPhase.connected);
+    });
+
+    test('and the store does not take the old tokens back: the new ones '
+        'stay, so the server is not told', () async {
+      final c = await signedIn();
+      records.failNextSave = () => secrets.failNextWrite = true;
+      await signInAt(c, server.address);
+      expect(c.error, SyncConnectionError.localStoreUnavailable);
+      await expectTold([]);
+      expect(stored().refreshToken, given.last);
+
+      final restarted = controller();
+      await restarted.restore();
+      server.expireAccess();
+      await restarted.checkSession();
+      expect(restarted.phase, SyncConnectionPhase.connected);
+    });
+
+    test('without a network the app says so and goes on', () async {
+      server.onSession = (_) async {
+        await server.close();
+        return false;
+      };
+      final c = controller();
+      await signInAt(c, server.address);
+      final failed = (
+        SyncConnectionPhase.failed,
+        SyncConnectionError.unreachable,
+      );
+      expect((c.phase, c.error), failed);
+      await expectTold([]);
+      expect((c.phase, c.error), failed);
+      await c.cancel();
+      expect(c.phase, SyncConnectionPhase.disconnected);
+    });
+
+    test('a sign-in that succeeds is not ended', () async {
+      await signedIn();
+      await expectTold([]);
+      expect(server.living, 1);
+    });
+
+    for (final (what, late) in [
+      ('Cancel', (SyncConnectionController c) => c.cancel()),
+      ('closing the app', (SyncConnectionController c) => c.close()),
+    ]) {
+      test('$what while the tokens are stored comes too late: kept, and not '
+          'ended', () async {
+        final hold = secrets.gateWrite = Completer<void>();
+        final c = controller();
+        final signingIn = signInAt(c, server.address);
+        await until(() => secrets.writePending);
+        final asked = late(c);
+        hold.complete();
+        await signingIn;
+        await asked;
+        await expectTold([]);
+        expect(stored().refreshToken, given.single);
+        expect(server.living, 1);
+      });
+    }
   });
 
   group('Disconnect', () {

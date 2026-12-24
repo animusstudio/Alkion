@@ -385,6 +385,8 @@ and SHOULD carry `Cache-Control: no-store`. The decoded fields are described by
 - **Disconnect** ends the sign-in on the phone at once. The app then tells the
   `revocation_endpoint`, once, and does not wait for the answer. Without a network
   the server is not told.
+- The app tells it in the same way when it gives up a sign-in after the exchange:
+  the session call failed, the tokens could not be stored or the user cancelled.
 - Signing in again at the same address, server ID and account goes on where the
   sync stopped: waiting changes keep their change IDs (section 8.2).
 
