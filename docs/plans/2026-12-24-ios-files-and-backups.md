@@ -1,6 +1,6 @@
 # Files and backups on iOS
 
-Date: 2026-12-24. Lane: **Standard**. Status: **Approved** by the owner 2026-12-24, with O1; in progress.
+Date: 2026-12-24. Lane: **Standard**. Status: **Approved** by the owner 2026-12-24, with O1; **Done** the same day, not merged.
 Parent: [development](../alkion/development.md#ios).
 Related: [first start on iOS](2026-12-24-ios-first-start.md), [backup](../alkion/backup.md),
 [recovery](../alkion/recovery.md), [exports](../alkion/exports.md).
@@ -42,7 +42,8 @@ on every pull request that touches the app, by tapping through the real dialogs.
 - **D3 Saving** uses the export dialog, then reads the saved file back and compares it, as on Android. Apple's
   documentation, as far as found, does not say whether an app may read the file back. T2 tries that
   first. **If it may not**, saving asks for a folder instead and the app writes the file there itself, which
-  allows the check. "Saved" never appears for a copy that was not checked.
+  allows the check. "Saved" never appears for a copy that was not checked. Result 2026-12-24: iOS 26.5 allows
+  it, so the folder is not needed.
 - **D4 The same private folders as on Android.** Backups and exports go to `document-backups` and
   `document-exports` in the app's support folder, no longer to Documents. On iOS that folder is resolved
   once, as at start. Links below it are still refused. One function gives all callers their folder.
@@ -79,19 +80,19 @@ but could leave two phones with one installation identity.
 
 ## Tasks
 
-- [ ] **T1 Folders and flush** (D4, D5; A5, A6). `lib/files/publication_directory.dart`,
+- [x] **T1 Folders and flush** (D4, D5; A5, A6). `lib/files/publication_directory.dart`,
   `lib/identity/directory_durability.dart`, the side connections in `lib/recovery/{backup,restore}.dart` and
   `lib/store/local_store.dart`, the places in `lib/` that rename a freshly written file, the four callers that
   pick a folder (`main.dart`, `stored_copies.dart`, `export_service.dart`, `legacy_profile_screen.dart`), their
   tests. Full-lane code. Checks here: `test/alkion/{files,identity,recovery,export,store}`, analyze. The Mac step in
   `ios.yml` also runs the backup, restore and move-aside tests.
-- [ ] **T2 The dialogs** (D1 to D3; A2 to A4, A7). `ios/Runner/IosDocuments.swift` and its registration, the project
+- [x] **T2 The dialogs** (D1 to D3; A2 to A4, A7). `ios/Runner/IosDocuments.swift` and its registration, the project
   file, `lib/files/android_documents.dart` renamed with its users, `export_service.dart`, their tests. The first
   push only answers D3's question. Standard code. Checks here: `test/alkion/{files,export,recovery}`, analyze.
-- [ ] **T3 The check with real taps** (D6; A1, A2). The Xcode test project, `ios_simulator.py`, one `make` target,
+- [x] **T3 The check with real taps** (D6; A1, A2). The Xcode test project, `ios_simulator.py`, one `make` target,
   `ios.yml`. It reuses the workout the first check makes and the app the second one builds, so no app is
   built a third time. Pictures of both dialogs are kept. Standard code. Checks: the workflow.
-- [ ] **T4 Record.** Results in [acceptance](../alkion/acceptance.md); the iOS parts of development, backup, recovery,
+- [x] **T4 Record.** Results in [acceptance](../alkion/acceptance.md); the iOS parts of development, backup, recovery,
   exports and `app/AGENTS.md`; the list of what is missing. Docs.
 
 T1 comes first, because T2 uses its folders. T2's question needs a first version of T3's test project. One
@@ -112,6 +113,10 @@ review for each of T1, T2 and T3.
 - **What a simulator cannot show:** the `/var` link (a test on the Mac stands in for it), a power cut, iCloud Drive and
   other storage apps. These wait for a real iPhone.
 
-## Next
+## Result
 
-T1, and beside it the first version of T3's test project, which answers D3's question.
+All four tasks done. T1, T2 and T3 reviewed without a blocking finding; their small findings
+fixed where they mattered. Results:
+[acceptance](../alkion/acceptance.md). The green run took 27 minutes, the two new steps about 6 of them.
+
+Next: the owner's approval to merge, then sign-in with its secrets in the Keychain.
