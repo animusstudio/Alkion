@@ -202,18 +202,21 @@ def xcodebuild(simulator, action, log, *arguments):
         lines = log.read_text(errors='replace').splitlines()
         print('\n'.join([line for line in lines if 'error:' in line][:20]
                         + ['...'] + lines[-20:]))
-        raise Failed(f'xcodebuild {action}: {code}; see {log.name}, the '
-                     'at-the-failure files and the .xcresult beside it.')
+        raise Failed(f'xcodebuild {action}: {code}; see {log.name} and, where '
+                     'the test got that far, the at-the-failure files.')
 
 
 def taps(simulator, app, output, half, test, pictures, *, fresh):
     # Nothing of an earlier run may pass for this one.
     for name in pictures:
         (output / f'{name}.png').unlink(missing_ok=True)
+    for file in output.glob('at-the-failure*'):
+        file.unlink()
     result = output / f'{half}.xcresult'
     shutil.rmtree(result, ignore_errors=True)
+    # Before anything is removed: a mistake in the taps keeps the workout.
+    xcodebuild(simulator, 'build-for-testing', output / f'{half}-build.log')
     try:
-        xcodebuild(simulator, 'build-for-testing', output / f'{half}-build.log')
         simulator.install(app, fresh=fresh)
         try:
             xcodebuild(simulator, 'test-without-building',

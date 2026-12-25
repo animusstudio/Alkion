@@ -115,6 +115,7 @@ final class FilesTaps: XCTestCase {
     let workout = app.buttons.matching(
       NSPredicate(format: "label CONTAINS %@", "1\u{00A0}exercise")
     ).firstMatch
+    try wait("the workout in History") { workout.exists }
     try tap(workout, "the workout in History") { text("Bench press").exists }
   }
 

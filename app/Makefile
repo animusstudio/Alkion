@@ -66,7 +66,8 @@ test-bundles-check:
 # leaves the app and its workout.
 # save, after test: the app as it is over that one, a backup saved with real
 # taps through the system's dialog (integration_test/ios_files/), to an empty
-# ALKION_OUTPUT.
+# ALKION_OUTPUT. The simulator must be in English, and old backups in its "On My
+# iPhone" can push the new one off the screen: erase it now and then.
 # start: the app as it is, freshly installed, for 30 seconds.
 # restore, after save and with its ALKION_OUTPUT: that backup in a fresh install.
 # The last three build the app first, unless IOS_APP names a built one.
