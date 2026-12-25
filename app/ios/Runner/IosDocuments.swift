@@ -354,8 +354,10 @@ private struct StagingFolder: Sendable {
   }
 
   func readBack(_ url: URL, _ outgoing: OutgoingDocument) throws -> DocumentReceipt {
-    // Only bytes outside the private folders prove that the person has a copy.
-    if let saved = canonicalPath(url.path), saved.hasPrefix("\(root)/") {
+    // Only bytes outside this app's own folder prove that the person has a copy.
+    if let saved = canonicalPath(url.path), let home = canonicalPath(NSHomeDirectory()),
+      saved.hasPrefix("\(home)/")
+    {
       throw DocumentRefusal("document_selection_invalid")
     }
     let receipt = try take(url, as: "readback", limit: outgoing.limit)
