@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-25 · [Sign-in and sync on iOS](../plans/2026-12-25-ios-sign-in-and-sync.md) · Proposed.
 2026-12-24 · [Files and backups on iOS](../plans/2026-12-24-ios-files-and-backups.md) · Done.
 2026-12-24 · [Alkion starts on the iOS simulator](../plans/2026-12-24-ios-first-start.md) · Done.
 2026-12-23 · [Four small features before launch](../plans/2026-12-23-small-features.md) · Done.
