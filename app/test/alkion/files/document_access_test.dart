@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:alkion/files/android_documents.dart';
+import 'package:alkion/files/platform_documents.dart';
 import 'package:alkion/files/document_access.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,10 +14,10 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late Directory root;
-  late AndroidDocuments documents;
+  late PlatformDocuments documents;
   setUp(() async {
     root = await linkFreeTemp('alkion-documents-test-');
-    documents = AndroidDocuments(channel: channel);
+    documents = PlatformDocuments(channel: channel);
   });
   tearDown(() async {
     messenger.setMockMethodCallHandler(channel, null);
@@ -171,15 +171,31 @@ void main() {
       final source = await File(
         '${root.path}/original.json',
       ).writeAsString('keep me', flush: true);
-      for (final response in ['cancel', 'changed', 'revoked', 'readback']) {
+      for (final response in [
+        'cancel',
+        'changed',
+        'the staged original',
+        'revoked',
+        'readback',
+      ]) {
         String? staged;
         messenger.setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'stage') {
             final directory = await root.createTemp('out-');
             return {'root': root.path, 'path': directory.path};
           }
-          staged = (call.arguments as Map)['sourcePath'] as String;
+          final given = call.arguments as Map;
+          staged = given['sourcePath'] as String;
           if (response == 'cancel') return null;
+          if (response == 'the staged original') {
+            return {
+              'root': root.path,
+              'path': staged,
+              'name': 'output.json',
+              'length': given['length'],
+              'sha256': given['sha256'],
+            };
+          }
           if (response == 'changed') return receipt([1]);
           throw PlatformException(
             code: response == 'revoked'

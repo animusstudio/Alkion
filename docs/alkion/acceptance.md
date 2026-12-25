@@ -6,6 +6,26 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Files and backups on the iOS simulator, 2026-12-24
+
+[Plan](../plans/2026-12-24-ios-files-and-backups.md) T1 to T4, branch `feat/ios-files-20261224`
+(baseline `8fba349b`, code `f783c935`).
+
+- `ios.yml` run 51687227212 (macOS 26 on Apple silicon, Xcode 26.6, iPhone 17 with iOS 26.5, debug): pass.
+  On the Mac itself, the file, identity, store, backup, restore and move-aside tests: 145 passed,
+  4 skipped as Linux-only. `F_FULLFSYNC` is accepted for a file and for a folder.
+- On the simulator, with real taps and synthetic data: a workout, a backup saved through the system's
+  dialog to "On My iPhone" and read back ("Copy saved and checked"), the app removed and installed
+  again, that file chosen on the first screen, the workout in History. The save dialog was cancelled
+  once and the open dialog swiped away once, both without an error. The six pictures were looked at.
+- `app-ci` on the same commit: `analyze` and the full suite pass. Nothing under `app/android` changed.
+- Tests seen to fail without the change: the folders behind a system link, the flush before a file gets
+  its name, a read-back that is the app's own copy.
+- The first run (51684929804) found a fault in the app: a check that the dialog had opened ran too early
+  and reported a failure behind the open dialog. The check is gone.
+- Not checked: a real iPhone with its `/var` link and a power cut, iCloud Drive and other storage apps,
+  the history export with real taps (same dialog, host tests only), Android on a phone.
+
 ## The iOS simulator: first start, 2026-12-24
 
 [Plan](../plans/2026-12-24-ios-first-start.md) T1 to T4, branch `feat/ios-first-start-20261224`

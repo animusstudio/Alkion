@@ -37,12 +37,14 @@ set saves no file.
 Delivery (`ExportDelivery`) never alters bytes. `DirectoryExportDelivery` writes a
 flushed temporary file and publishes it atomically without replacing any
 existing name. Android uses the min24 NDK `renameat2(RENAME_NOREPLACE)` shim,
-which consumes the temporary name; Linux retains libc `link(2)`. The caller
+which consumes the temporary name, and so does iOS with `renamex_np(RENAME_EXCL)`;
+Linux retains libc `link(2)`. The caller
 removes its temporary name only if it remains, fsyncs the directory, re-reads
 and compares the SHA-256; a failed write
-removes only its own temporary file. Linux uses the documents directory;
-other platforms write to the temporary directory and open the share sheet, and
-share success is not backup proof.
+removes only its own temporary file. Linux uses the documents directory. Android
+and iOS keep that file in the private `document-exports` folder and save a copy
+through the system's file dialog, which is read back and compared before it
+counts as saved.
 
 The app action is Profile → Data. The full-domain and Reps compatibility
 transfer exports, which had no app action, and original-byte export of imported

@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
 """Run a built app on one booted iOS simulator and judge it.
 
-flow   the app flow program (app_flow.dart): passes only on its own PASS and
-       with every picture there. No result, a crash or the time limit fails.
-start  the app itself, freshly installed: after 30 seconds it still runs, shows
-       the first start screen and has thrown nothing.
+flow     the app flow program (app_flow.dart): passes only on its own PASS and
+         with every picture there. No result, a crash or the time limit fails.
+         After a PASS it leaves the program and its workout for `save`.
+save     the app itself, installed over that program: real taps
+         (ios_files/FilesTaps.swift) save a backup to "On My iPhone".
+start    the app itself, freshly installed: after 30 seconds it still runs,
+         shows the first start screen and has thrown nothing.
+restore  the app itself, freshly installed: real taps choose the backup of
+         `save`, in the same output folder, and find the workout in History.
 
-Every command goes to `xcrun simctl` with the given id, which reaches booted
-simulators only, never a phone. It removes the app from that simulator.
+Every command goes to `xcrun simctl`, or for the taps to `xcodebuild`, with the
+given id, checked to be a booted simulator, never a phone. It removes the app
+from that simulator. A backup that `save` made stays in the simulator's files.
 """
 import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -23,6 +30,11 @@ PICTURES = ('1-first-screen', '2-today', '3-plan', '4-history', '5-progress',
             '6-profile')
 FLOW_SECONDS = 600
 START_SECONDS = 30
+TAPS = Path(__file__).resolve().parent / 'ios_files' / 'AlkionFiles.xcodeproj'
+TAPS_BUILD = Path(__file__).resolve().parents[1] / 'build' / 'ios_files'
+TAPS_SECONDS = 480
+SAVE_PICTURES = ('1-save-dialog', '2-save-on-my-iphone', '3-saved')
+RESTORE_PICTURES = ('4-open-dialog', '5-open-on-my-iphone', '6-restored')
 VM_PORT = 50127
 
 
@@ -46,12 +58,21 @@ class Simulator:
         self.id = identifier
 
     def start(self, app, *arguments):
-        """Install [app] with empty storage, start it, return its process id."""
-        simctl('uninstall', self.id, BUNDLE, check=False)
-        simctl('install', self.id, str(app))
+        """Install [app] with empty storage and start it."""
+        self.install(app, fresh=True)
         self.since = time.strftime('%Y-%m-%d %H:%M:%S')
         started = simctl('launch', self.id, BUNDLE, *arguments)
         self.pid = int(started.rsplit(':', 1)[1])
+
+    def has_app(self):
+        return bool(simctl('get_app_container', self.id, BUNDLE, 'data',
+                           check=False).strip())
+
+    def install(self, app, *, fresh):
+        """Install [app], over the installed one and its data unless [fresh]."""
+        if fresh:
+            self.remove()
+        simctl('install', self.id, str(app))
 
     def alive(self):
         try:
@@ -68,14 +89,24 @@ class Simulator:
                       '--info', '--debug', '--style', 'compact',
                       '--predicate', f'processID == {self.pid}')
 
-    def remove(self):
+    def stop(self):
         simctl('terminate', self.id, BUNDLE, check=False)
+
+    def remove(self):
+        self.stop()
         simctl('uninstall', self.id, BUNDLE, check=False)
+
+
+def missing(pictures, output):
+    return [name for name in pictures
+            if not (output / f'{name}.png').is_file()
+            or not (output / f'{name}.png').stat().st_size]
 
 
 def flow(simulator, app, output):
     if any(output.iterdir()):
         sys.exit(f'{output} is not empty.')
+    passed = False
     result = output / 'result.txt'
     simulator.start(app)
     try:
@@ -89,11 +120,9 @@ def flow(simulator, app, output):
         text = result.read_text()
         if text != 'PASS\n':
             raise Failed(text)
-        missing = [name for name in PICTURES
-                   if not (output / f'{name}.png').is_file()
-                   or not (output / f'{name}.png').stat().st_size]
-        if missing:
-            raise Failed(f'Pictures missing: {", ".join(missing)}')
+        if absent := missing(PICTURES, output):
+            raise Failed(f'Pictures missing: {", ".join(absent)}')
+        passed = True
     except Failed:
         steps = output / 'steps.txt'
         print('Steps begun:', steps.read_text().split('\n')[:-1]
@@ -107,7 +136,10 @@ def flow(simulator, app, output):
         print('\n'.join(said[:60]))
         raise
     finally:
-        simulator.remove()
+        if passed:
+            simulator.stop()
+        else:
+            simulator.remove()
 
 
 def widgets():
@@ -151,9 +183,81 @@ def start(simulator, app, output):
         simulator.remove()
 
 
+def xcodebuild(simulator, action, log, *arguments):
+    """Run the project of the taps; its whole output goes to [log]."""
+    with log.open('w') as file:
+        try:
+            code = subprocess.run(
+                ['xcodebuild', action, '-project', str(TAPS),
+                 '-scheme', 'AlkionFiles',
+                 '-destination', f'platform=iOS Simulator,id={simulator.id}',
+                 '-derivedDataPath', str(TAPS_BUILD), *arguments],
+                stdout=file, stderr=subprocess.STDOUT, timeout=TAPS_SECONDS,
+                # xcodebuild hands it to the tests as OUTPUT.
+                env={**os.environ, 'TEST_RUNNER_OUTPUT': str(log.parent)},
+            ).returncode
+        except subprocess.TimeoutExpired:
+            code = f'no end after {TAPS_SECONDS} seconds'
+    if code != 0:
+        lines = log.read_text(errors='replace').splitlines()
+        print('\n'.join([line for line in lines if 'error:' in line][:20]
+                        + ['...'] + lines[-20:]))
+        raise Failed(f'xcodebuild {action}: {code}; see {log.name} and, where '
+                     'the test got that far, the at-the-failure files.')
+
+
+def taps(simulator, app, output, half, test, pictures, *, fresh):
+    # Nothing of an earlier run may pass for this one.
+    for name in pictures:
+        (output / f'{name}.png').unlink(missing_ok=True)
+    for file in output.glob('at-the-failure*'):
+        file.unlink()
+    result = output / f'{half}.xcresult'
+    shutil.rmtree(result, ignore_errors=True)
+    # Before anything is removed: a mistake in the taps keeps the workout.
+    xcodebuild(simulator, 'build-for-testing', output / f'{half}-build.log')
+    try:
+        simulator.install(app, fresh=fresh)
+        try:
+            xcodebuild(simulator, 'test-without-building',
+                       output / f'{half}.log',
+                       f'-only-testing:AlkionFiles/FilesTaps/{test}',
+                       '-resultBundlePath', str(result),
+                       # A second test device would be a copy without the app.
+                       '-parallel-testing-enabled', 'NO',
+                       # Else a failure first collects system logs for minutes.
+                       '-collect-test-diagnostics', 'never')
+        except Failed:
+            simulator.picture(output / f'{half}-at-the-end.png')
+            raise
+        # The last one is taken at the end, so a test that did not run fails.
+        if absent := missing(pictures, output):
+            raise Failed(f'Pictures missing: {", ".join(absent)}')
+    finally:
+        simulator.remove()
+
+
+def save(simulator, app, output):
+    if any(output.iterdir()):
+        sys.exit(f'{output} is not empty.')
+    if not simulator.has_app():
+        raise Failed('The app is not there: `flow` leaves it, with its workout.')
+    taps(simulator, app, output, 'save', 'testSave', SAVE_PICTURES, fresh=False)
+
+
+def restore(simulator, app, output):
+    if not (output / 'backup.txt').is_file():
+        raise Failed(f'{output} holds no backup.txt: `save` writes it.')
+    taps(simulator, app, output, 'restore', 'testRestore', RESTORE_PICTURES,
+         fresh=True)
+
+
+CHECKS = {'flow': flow, 'save': save, 'start': start, 'restore': restore}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('check', choices=('flow', 'start'))
+    parser.add_argument('check', choices=CHECKS)
     parser.add_argument('--simulator', required=True)
     parser.add_argument('--app', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
@@ -162,8 +266,7 @@ def main():
     output = arguments.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     try:
-        (flow if arguments.check == 'flow' else start)(
-            simulator, arguments.app, output)
+        CHECKS[arguments.check](simulator, arguments.app, output)
     except Failed as failure:
         sys.exit(f'FAIL: {failure}')
     print('PASS')

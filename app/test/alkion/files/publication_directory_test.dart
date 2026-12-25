@@ -6,6 +6,7 @@ import 'package:alkion/files/publication_directory.dart';
 import 'package:alkion/identity/alkion_flutter_identity.dart';
 import 'package:alkion/identity/alkion_identity.dart';
 import 'package:alkion/main.dart';
+import 'package:alkion/store/local_store.dart' show StoreException;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -157,4 +158,76 @@ void main() {
       expect(outside.listSync(), isEmpty);
     },
   );
+
+  test(
+    'iOS publishes in the support folder behind a system link; a link below it is refused',
+    () async {
+      Future<Directory> onIOS(String child) => platformPublicationDirectory(
+        child,
+        supportDirectory: () async => supplied,
+        isIOS: true,
+      );
+      final runtime = await AlkionRuntime.open(
+        Directory('${files.path}/${AlkionIdentity.applicationId}'),
+      );
+      try {
+        final backups = await onIOS('document-backups');
+        expect(backups.path, '${files.path}/document-backups');
+        expect(backups.statSync().mode & 0x1ff, 0x1c0); // 0700.
+        RuntimeRecoveryHost host(Future<Directory> Function() directory) =>
+            RuntimeRecoveryHost(
+              runtime,
+              relaunch: () async {},
+              backupDirectory: directory,
+            );
+        // As the system hands it out, the folder is behind a link.
+        await expectLater(
+          host(
+            () async => Directory('${supplied.path}/document-backups'),
+          ).createBackup(),
+          throwsA(isA<StoreException>()),
+        );
+        final backup = await host(
+          () => onIOS('document-backups'),
+        ).createBackup();
+        expect(backups.listSync().map((entry) => entry.path), [backup.path]);
+        final documents = FakeDocuments(temporary);
+        await DocumentExportDelivery(
+          documents,
+          publicationDirectory: () => onIOS('document-exports'),
+        ).deliver(Uint8List.fromList([0, 255, 10]), 'synthetic.bin');
+        expect(
+          documents.sources.single,
+          startsWith('${files.path}/document-exports/'),
+        );
+
+        final outside = await Directory('${temporary.path}/outside').create();
+        for (final child in ['document-backups', 'document-exports']) {
+          await Directory('${files.path}/$child').delete(recursive: true);
+          await Link('${files.path}/$child').create(outside.path);
+          await expectLater(onIOS(child), throwsA(isA<DocumentException>()));
+        }
+        expect(outside.listSync(), isEmpty);
+      } finally {
+        await runtime.close();
+      }
+    },
+  );
+
+  test('development keeps backups in the documents folder', () async {
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(
+      paths,
+      (call) async => call.method == 'getApplicationDocumentsDirectory'
+          ? '${temporary.path}/documents'
+          : files.path,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+    final backups = await platformPublicationDirectory('document-backups');
+    expect(backups.path, '${temporary.path}/documents');
+    expect(backups.existsSync(), isFalse);
+    final exports = await platformPublicationDirectory('document-exports');
+    expect(exports.path, '${files.path}/document-exports');
+    expect(exports.existsSync(), isTrue);
+  });
 }

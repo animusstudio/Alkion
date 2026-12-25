@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 
 import '../../session/session_manager_test.dart' show FakeWorkoutNotification;
 import '../../support/backup_proof.dart' as proof;
+import '../../support/link_free_temp.dart';
 import 'kept_generation_fixtures.dart';
 
 // Store follow-ups spec D1 (kept-generation adoption), F1, F3 and F5–F9 at
@@ -45,7 +46,7 @@ void main() {
   late Directory temp;
   final opened = <AlkionRuntime>[];
   setUp(() async {
-    temp = await Directory.systemTemp.createTemp('alkion-kept-generation-');
+    temp = await linkFreeTemp('alkion-kept-generation-');
   });
   tearDown(() async {
     try {

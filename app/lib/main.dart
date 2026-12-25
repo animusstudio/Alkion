@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path/path.dart' as paths;
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'data/active_session_draft.dart';
@@ -626,24 +625,17 @@ Future<void> startAlkion({
 Future<void> _launchStarted(Directory root, StartedCatalogLoad? catalog) =>
     launchAlkion(root, startedCatalog: catalog);
 
-/// Identity is checked before even asking the platform for a storage directory.
-///
-/// An iPhone hands out a folder under `/var`, a link of the system's own to
-/// `/private/var`. On iOS that folder alone is resolved, before anything is
-/// added to it; a link below it is still refused when the profile opens.
-/// [isIOS] lets host tests exercise that.
+/// The profile's folder in the [checkedSupportDirectory]. Creates nothing.
 Future<Directory> checkedAlkionSupportRoot({
   Future<AlkionAndroidStorage?> Function()? verifyIdentity,
   Future<Directory> Function()? supportDirectory,
   bool? isIOS,
 }) async {
-  final storage =
-      await (verifyIdentity ?? AlkionFlutterIdentity.verifyPlatformIdentity)();
-  var supplied = await (supportDirectory ?? getApplicationSupportDirectory)();
-  if (isIOS ?? Platform.isIOS) {
-    supplied = Directory(await supplied.resolveSymbolicLinks());
-  }
-  final support = storage?.checkedSupportDirectory(supplied) ?? supplied;
+  final support = await checkedSupportDirectory(
+    verifyIdentity: verifyIdentity,
+    supportDirectory: supportDirectory,
+    isIOS: isIOS,
+  );
   return paths.basename(support.path) == AlkionIdentity.applicationId
       ? support
       : Directory(paths.join(support.path, AlkionIdentity.applicationId));
@@ -879,10 +871,8 @@ final class RuntimeRecoveryHost implements RecoveryHost {
   /// Test seam for [AlkionRuntime.close]'s store step; null in the app.
   final Future<void> Function()? closeStore;
 
-  static Future<Directory> _privateBackupDirectory() async {
-    if (!Platform.isAndroid) return getApplicationDocumentsDirectory();
-    return checkedAndroidPublicationDirectory('document-backups');
-  }
+  static Future<Directory> _privateBackupDirectory() =>
+      platformPublicationDirectory('document-backups');
 
   @override
   String get profileId => runtime.store.profileId;

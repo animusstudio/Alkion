@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import '../../support/backup_proof.dart' as proof;
+import '../../support/link_free_temp.dart';
 import '../../support/move_aside_fixtures.dart';
 import '../../support/recording_notification.dart';
 
@@ -93,7 +94,7 @@ void main() {
   late Directory temp;
   setUp(() async {
     // The crash child refuses any root outside an `alkion-move-aside-` temp.
-    temp = await Directory.systemTemp.createTemp('alkion-move-aside-');
+    temp = await linkFreeTemp('alkion-move-aside-');
   });
   tearDown(() => temp.delete(recursive: true));
 
@@ -462,15 +463,24 @@ void main() {
           () async {
             final (root, rootBefore, preparationBefore, journals) =
                 await layoutFixture(layout, 'kill-${layout.name}-$cut');
+            // A second makefile, not --eval: the make of macOS (3.81) has none.
+            final rule = File(p.join(temp.path, 'crash.mk'))
+              ..writeAsStringSync(
+                r'move-aside-crash:;$(DART) run test/support/profile_move_aside_crash.dart "$$MA_ROOT" "$$MA_CUT"'
+                '\n',
+              );
             final result = await Process.run(
               'make',
               [
                 '--no-print-directory',
                 '-C',
                 Directory.current.path,
+                '-f',
+                'Makefile',
+                '-f',
+                rule.path,
                 if (Platform.environment['ALKION_TEST_DART'] case final dart?)
                   'DART=$dart',
-                r'--eval=move-aside-crash:;$(DART) run test/support/profile_move_aside_crash.dart "$$MA_ROOT" "$$MA_CUT"',
                 'move-aside-crash',
               ],
               environment: {'MA_ROOT': root.path, 'MA_CUT': cut},
@@ -777,12 +787,17 @@ void main() {
     test('a socket inside the profile is refused before anything is '
         'written', () async {
       final root = await legacyProfile(caseRoot('copy-socket'));
-      final path = p.join(root.path, 's.sock');
+      // Bound on a short path, of which macOS takes 104 bytes, then moved in.
+      final short = caseRoot('x');
       final server = await ServerSocket.bind(
-        InternetAddress(path, type: InternetAddressType.unix),
+        InternetAddress(
+          p.join(short.path, 's'),
+          type: InternetAddressType.unix,
+        ),
         0,
       );
       try {
+        final path = p.join(short.renameSync(p.join(root.path, 'x')).path, 's');
         expect(
           FileSystemEntity.typeSync(path, followLinks: false),
           FileSystemEntityType.unixDomainSock,

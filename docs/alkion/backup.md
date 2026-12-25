@@ -82,7 +82,8 @@ lifecycle flush barrier. The writer:
    file and flushes it;
 4. publishes it atomically without replacing an existing name: Android uses the
    min24 NDK `renameat2(RENAME_NOREPLACE)` shim, which consumes the temporary
-   name; Linux retains libc `link(2)` and removes its remaining temporary name.
+   name; iOS uses `renamex_np(RENAME_EXCL)`, after a full flush of the file;
+   Linux retains libc `link(2)` and removes its remaining temporary name.
    The writer then fsyncs the directory;
 5. re-reads and verifies the published file like any received copy.
 
@@ -103,7 +104,7 @@ writable profile metadata, and finally that profile, schema and the complete
 recomputed inventory equal the manifest (`backup_inventory_mismatch`). The
 check screen reports a verified backup of another profile under its own title,
 "Backup from another profile", with the steps to use it (back up this profile,
-clear Alkion's storage in Android settings, choose Restore backup at first
+clear Alkion's storage in Android settings or delete the app on iOS, choose Restore backup at first
 start); there is no in-app replace. Verification evidence and restore evidence
 are separate.
 
@@ -246,7 +247,7 @@ next open. A replace restore over a legacy-refused profile is refused with
 
 ## Backup screen
 
-- **One pick.** On Android, *Choose backup file* (or the first Check or
+- **One pick.** On Android and iOS, *Choose backup file* (or the first Check or
   Restore) opens the Files picker once; the private copy's name and size are
   shown and reused by Check and Restore until another file is chosen. A
   cancelled picker changes nothing. Linux development keeps the path field.
@@ -265,7 +266,7 @@ next open. A replace restore over a legacy-refused profile is refused with
   device and checked there.
 - **Stored copies.** A read-only section lists the sizes of the private
   backups (only Alkion backup names and the writer's leftovers count, since the
-  Linux backup directory is the documents folder), exports and, on Android,
+  Linux backup directory is the documents folder), exports and, on a phone,
   picked and saved document staging. A size Dart cannot read is omitted, links
   are never followed and nothing is deleted.
 - **Errors.** Every failure goes through the shared error mapper: a localized

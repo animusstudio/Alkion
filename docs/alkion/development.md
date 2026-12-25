@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-24 · [Files and backups on iOS](../plans/2026-12-24-ios-files-and-backups.md) · Done.
 2026-12-24 · [Alkion starts on the iOS simulator](../plans/2026-12-24-ios-first-start.md) · Done.
 2026-12-23 · [Four small features before launch](../plans/2026-12-23-small-features.md) · Done.
 2026-12-23 · [Start after a large save](../plans/2026-12-23-start-after-large-save.md) · Done.
@@ -444,16 +445,25 @@ Profile close waits for the running cycle before the store closes.
 A development app ("Alkion Dev", `dev.animusstudio.alkion.dev`, iPhone, iOS 15 or newer, no signing)
 in `app/ios/`. `.github/workflows/ios.yml` builds it on a GitHub Mac and uses it on a simulator for
 every pull request that touches `app/`: the native file functions on the Mac itself, then first
-start, a workout, History, close and open again, the five tabs, and the plain app for 30 seconds.
-On a Mac, `make -C app test-ios-simulator` and `start-ios-simulator` do the last two. They take
-`SIMULATOR`, the id of a booted simulator, and `ALKION_OUTPUT`, the full path of an empty folder, and
-**remove the app and its data from that simulator**. Never run `app_flow.dart` on a phone.
+start, a workout, History, close and open again, the five tabs, the plain app for 30 seconds, and a
+backup saved and restored in a new installation with real taps through the system's file dialogs.
+On a Mac, `make -C app` runs these with `test-ios-simulator`, `save-ios-backup`, `start-ios-simulator`
+and `restore-ios-backup`. They take `SIMULATOR`, the id of a booted simulator, and `ALKION_OUTPUT`, the
+full path of an empty folder (for the restore, the folder of the save), and **remove the app and its
+data from that simulator**. Never run `app_flow.dart` on a phone.
 
 - Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
   functions (`open`, `fcntl`) must be declared with `VarArgs` there.
 - Add no Flutter plugin as a dev dependency, `integration_test` included: `pub get` writes it into
   Android's plugin list, while the `--no-pub` release build leaves the plugin itself out, so it should
   fail to compile (found by reading, not by a build). `app-ci` builds no APK.
+- The file dialogs are `ios/Runner/IosDocuments.swift`, with the same channel, receipts and error names
+  as `AndroidDocuments.kt`. They open later than the call that presents them, so do not read right
+  after it whether they did. iOS lets the app read back the file it just exported (seen on iOS 26.5,
+  "On My iPhone" only).
+- The taps (`integration_test/ios_files/`) use Apple's own screens: the save dialog opens on the list of
+  places and goes on by itself, and only that list has Cancel. After an iOS or Xcode change look at the
+  run's pictures first. The dialogs follow the simulator's language, which must be English.
 - Dart gives an app on iOS an empty `Platform.environment`; pass values in with a Dart define.
 - Flutter 3.44.0 does not build with Xcode 27.1 (trial 2026-12-24, run 51660095593: `Exited with
   status code 255`, no cause given). The App Store is reported to need the iOS 27 SDK from April 2027,
@@ -463,14 +473,12 @@ On a Mac, `make -C app test-ios-simulator` and `start-ios-simulator` do the last
 
 Missing, in likely order:
 
-1. Files. There is no picker, so the first screen asks for a typed backup path. On a real iPhone
-   creating a backup is refused: `_privateBackupDirectory` in `lib/main.dart` hands out the Documents
-   folder behind the system's `/var` link. A restore's side connections, and the one that writes a
-   backup, lack `fullfsync`. No test notices if `F_FULLFSYNC` stops working.
-2. Sign-in and sync: the secret store refuses iOS, and the sign-in takes it for Linux.
-3. The body figure: its renderer can run in `WKWebView`; until then "Artwork unavailable" shows.
-4. The workout notification, the screen staying on, the frame rate and battery saver.
-5. A real iPhone, signing, the `supported` variant, speed. All of it is unproven.
+1. Sign-in and sync: the secret store refuses iOS, and the sign-in takes it for Linux.
+2. The body figure: its renderer can run in `WKWebView`; until then "Artwork unavailable" shows.
+3. The workout notification, the screen staying on, the frame rate and battery saver.
+4. A real iPhone, signing, the `supported` variant, speed, iCloud Drive. All of it is unproven. To decide
+   before: whether the phone's own iCloud backup includes Alkion's data. iOS includes it unless told
+   otherwise, Android is told not to, and a copied phone would share the installation identity.
 
 ## Current standalone development
 

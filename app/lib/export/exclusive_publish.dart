@@ -3,12 +3,14 @@ import 'dart:ffi';
 import 'dart:io';
 
 import '../files/native_libc.dart';
+import '../identity/directory_durability.dart';
 
 /// Atomically publishes the closed owned temporary [from] under [to] without
 /// replacing any existing name. Returns false on collision; other errors throw.
 /// Android consumes [from] with renameat2(RENAME_NOREPLACE), Apple systems with
 /// renamex_np(RENAME_EXCL); Linux retains it with link(2). Callers may remove
 /// only their own temporary if it still exists.
+/// The writer has flushed [from]; [flushFile] adds what Apple systems need.
 /// Directory flush and final-byte verification remain the caller's obligation.
 bool publishExclusive(String from, String to) {
   if (!hasNativeFileCalls) {
@@ -53,6 +55,7 @@ bool publishExclusive(String from, String to) {
     return pointer;
   }
 
+  flushFile(from);
   final source = cString(from);
   try {
     final target = cString(to);

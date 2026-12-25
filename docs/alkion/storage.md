@@ -27,8 +27,12 @@ owner lock stays `profiles/<profile>/.store-owner.lock` for every generation.
 SDK `dart:ffi` calls libc `flock(LOCK_EX|LOCK_NB)`. Its open-file-description
 semantics refuse a competing handle in the same isolate, another isolate in the
 same process and another process. No new dependency/plugin is introduced.
-Directory fsync and flock are implemented for Linux/Android libc; Linux is the
-qualified scope. Other platforms fail visibly. Android installation, filesystem,
+Directory fsync and flock are implemented for Linux, Android and Apple systems;
+Linux is the qualified scope. Other platforms fail visibly. On Apple systems a
+plain fsync leaves bytes in the drive's cache, so every SQLite connection that
+writes sets `fullfsync` and `checkpoint_fullfsync` (`store/writing_connection.dart`),
+folders are flushed with `F_FULLFSYNC`, and so is a new file before it gets its
+name (`flushFile`). Android installation, filesystem,
 background and power-loss behavior remain unqualified. These are cooperative
 local ownership locks, not a global offline-device writer barrier. An unrelated
 program ignoring the lock is outside that barrier.

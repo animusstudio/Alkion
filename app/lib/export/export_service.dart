@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../domain/evidence.dart';
-import '../files/android_documents.dart';
+import '../files/platform_documents.dart';
 import '../files/document_access.dart';
 import '../files/publication_directory.dart';
 import '../identity/directory_durability.dart';
@@ -80,14 +80,15 @@ final class DirectoryExportDelivery implements ExportDelivery {
   }
 }
 
-/// Linux saves into the documents directory; other platforms share a file.
+/// Android and iOS save through the system's file dialog and Linux into the
+/// documents directory; other platforms share a file.
 final class PlatformExportDelivery implements ExportDelivery {
   const PlatformExportDelivery();
   @override
   Future<ExportResult> deliver(Uint8List bytes, String filename) async {
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       return DocumentExportDelivery(
-        AndroidDocuments.instance,
+        PlatformDocuments.instance,
       ).deliver(bytes, filename);
     }
     if (Platform.isLinux) {
@@ -124,14 +125,8 @@ final class DocumentExportDelivery implements ExportDelivery {
   final Directory? directory;
   final Future<Directory> Function()? publicationDirectory;
 
-  static Future<Directory> _defaultPublicationDirectory() async {
-    if (Platform.isAndroid) {
-      return checkedAndroidPublicationDirectory('document-exports');
-    }
-    return Directory(
-      p.join((await getApplicationSupportDirectory()).path, 'document-exports'),
-    ).create(recursive: true);
-  }
+  static Future<Directory> _defaultPublicationDirectory() =>
+      platformPublicationDirectory('document-exports');
 
   @override
   Future<ExportResult> deliver(Uint8List bytes, String filename) async {

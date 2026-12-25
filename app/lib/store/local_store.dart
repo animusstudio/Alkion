@@ -13,11 +13,11 @@ import 'package:sqlite_async/sqlite_async.dart';
 
 import '../domain/evidence.dart';
 import '../domain/local_action.dart';
-import '../files/native_libc.dart';
 import '../identity/alkion_profile.dart';
 import '../identity/directory_durability.dart';
 import 'schema.dart';
 import 'sync_tables.dart';
+import 'writing_connection.dart';
 
 final class StoreException implements Exception {
   const StoreException(this.category);
@@ -120,12 +120,8 @@ final class _StoreOpenFactory extends NativeSqliteOpenFactory {
       );
   @override
   List<String> pragmaStatements(SqliteOpenOptions options) => [
-    // First, so they cover the switch to WAL: a plain fsync on Apple systems
-    // leaves the bytes in the drive's own cache.
-    if (isApple) ...[
-      'PRAGMA fullfsync = ON',
-      'PRAGMA checkpoint_fullfsync = ON',
-    ],
+    // First, so they cover the switch to WAL.
+    ...fullFlushPragmas,
     ...super.pragmaStatements(options),
     'PRAGMA foreign_keys = ON',
     if (options.primaryConnection) 'PRAGMA wal_autocheckpoint = 1000',
@@ -1263,7 +1259,7 @@ Future<void> _preflightOffUiIsolate(
 /// destination string may be captured, never a store Future/pool/owner.
 Future<void> _nativeBackup(SqliteReadContext reader, String destination) =>
     reader.computeWithDatabase((source) async {
-      final output = sqlite.sqlite3.open(destination);
+      final output = openSideWriter(destination);
       try {
         output.execute('PRAGMA synchronous=FULL');
         await (source as sqlite.Database)

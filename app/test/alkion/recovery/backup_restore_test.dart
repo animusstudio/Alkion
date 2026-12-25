@@ -26,6 +26,7 @@ import 'package:path/path.dart' as p;
 
 import '../../../tool/alkion_verify_backup.dart';
 import '../../support/finished_catalog_workout.dart';
+import '../../support/link_free_temp.dart';
 import '../../support/recording_notification.dart';
 import '../../support/synthetic_catalog.dart';
 
@@ -53,7 +54,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   setUp(() async {
-    temp = await Directory.systemTemp.createTemp('alkion-recovery-test-');
+    temp = await linkFreeTemp('alkion-recovery-test-');
   });
   tearDown(() => temp.delete(recursive: true));
 

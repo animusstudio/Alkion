@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/workflow_state_quarantine.dart';
 import '../../l10n/app_localizations.dart';
-import '../../files/android_documents.dart';
+import '../../files/platform_documents.dart';
 import '../../files/document_access.dart';
 import '../../recovery/backup.dart';
 import '../../recovery/recovery_host.dart';
@@ -206,7 +206,7 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
       if (mounted) {
         setState(() {
           _lastDigest = receipt.verified.containerSha256.substring(0, 16);
-          // The private path is a desktop receipt only; never on Android.
+          // The private path is a desktop receipt only; never on a phone.
           _lastPath = documents == null ? receipt.path : null;
         });
       }

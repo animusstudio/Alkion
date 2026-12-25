@@ -17,6 +17,7 @@ import '../identity/directory_durability.dart';
 import '../store/local_store.dart';
 import '../store/schema.dart';
 import '../store/sync_tables.dart';
+import '../store/writing_connection.dart';
 
 /// Manual Alkion backup container, version 3 (readers also accept 1 and 2).
 ///
@@ -884,7 +885,7 @@ Future<(Uint8List, String)> _snapshotContainer(
   String profileId,
   String createdAt,
 ) async {
-  final raw = sqlite.sqlite3.open(snapshot);
+  final raw = openSideWriter(snapshot);
   try {
     if (raw.select('PRAGMA journal_mode=DELETE').single.values.single !=
         'delete') {

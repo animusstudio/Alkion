@@ -17,6 +17,7 @@ import '../store/generation_selection.dart';
 import '../store/local_store.dart';
 import '../store/schema.dart';
 import '../store/sync_tables.dart';
+import '../store/writing_connection.dart';
 import 'backup.dart';
 
 const restoreIntentFormat = 'alkion-restore-intent/1';
@@ -633,6 +634,7 @@ final class RestoreService {
     final database = p.join(directory.path, generationDatabaseName);
     final partial = File('$database.partial');
     await partial.writeAsBytes(verified.databaseBytes, flush: true);
+    flushFile(partial.path);
     await partial.rename(database);
     flushDirectory(directory.path);
     flushDirectory(generations.path);
@@ -1078,7 +1080,7 @@ Future<_Staged> _stageDatabase(_Staging staging) async {
     :now,
     :previous,
   ) = staging;
-  final db = sqlite.sqlite3.open(database);
+  final db = openSideWriter(database);
   late final Map<String, Object?> reconciliation;
   late final String stagedInventory;
   late final Map<String, Object?> described;
@@ -1326,7 +1328,7 @@ Future<String> _journalAbandon(
   String stagedPath,
 ) async {
   var markerReason = reason;
-  final db = sqlite.sqlite3.open(path);
+  final db = openSideWriter(path);
   try {
     db.execute('PRAGMA foreign_keys = ON');
     db.execute('PRAGMA synchronous = FULL');
@@ -1432,7 +1434,7 @@ Future<String> _journalAbandon(
 /// state is exactly the reconciliation boundary. Repeating it is a no-op.
 /// Runs on a worker isolate ([_fenceOffUi]).
 Future<void> _fence(String path, String coveredSha256, int generation) async {
-  final db = sqlite.sqlite3.open(path);
+  final db = openSideWriter(path);
   try {
     db.execute('PRAGMA foreign_keys = ON');
     db.execute('PRAGMA synchronous = FULL');
@@ -1723,6 +1725,7 @@ String _newRestoreId() =>
 Future<void> _writeDurable(File file, Uint8List bytes) async {
   final temporary = File('${file.path}.tmp');
   await temporary.writeAsBytes(bytes, flush: true);
+  flushFile(temporary.path);
   await temporary.rename(file.path);
   flushDirectory(file.parent.path);
 }

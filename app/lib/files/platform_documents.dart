@@ -6,15 +6,16 @@ import 'package:path/path.dart' as p;
 import 'document_access.dart';
 
 DocumentAccess? platformDocumentAccess() =>
-    Platform.isAndroid ? AndroidDocuments.instance : null;
+    Platform.isAndroid || Platform.isIOS ? PlatformDocuments.instance : null;
 
-/// Native SAF streams only. Both sides validate bounded private receipts;
-/// callers never turn a content URI into a filesystem path.
-final class AndroidDocuments implements DocumentAccess {
-  AndroidDocuments({MethodChannel? channel})
+/// The system's file dialogs on Android (`AndroidDocuments.kt`) and iOS
+/// (`IosDocuments.swift`), behind one channel. Both sides validate bounded
+/// private receipts; callers never turn a content URI into a filesystem path.
+final class PlatformDocuments implements DocumentAccess {
+  PlatformDocuments({MethodChannel? channel})
     : _channel =
           channel ?? const MethodChannel('dev.animusstudio.alkion/documents');
-  static final instance = AndroidDocuments();
+  static final instance = PlatformDocuments();
   final MethodChannel _channel;
   bool _busy = false;
 
@@ -127,6 +128,10 @@ final class AndroidDocuments implements DocumentAccess {
           });
       if (receipt == null) return null;
       final readback = await _receipt(receipt, maxBytes);
+      // The original proves nothing about the copy outside the app.
+      if (readback.path == original.path) {
+        throw const DocumentException('document_receipt_invalid');
+      }
       if (readback.length != original.length ||
           readback.sha256 != original.sha256) {
         throw const DocumentException('document_readback_mismatch');
