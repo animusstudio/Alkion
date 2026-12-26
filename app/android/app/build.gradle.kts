@@ -148,6 +148,14 @@ val storeKey = storeTask?.let { task ->
     signingKey(if (storeBuild == "bundle") "upload" else "app")
 }
 
+// Built in the same folder after the APK, the bundle lacked the x86_64 compiled
+// code: this task called itself up to date although Flutter had added files.
+if (storeKey != null) {
+    tasks.configureEach {
+        if (name == "mergeSupportedReleaseJniLibFolders") outputs.upToDateWhen { false }
+    }
+}
+
 gradle.taskGraph.whenReady {
     // AGP includes empty lifecycle helpers of the other flavor in a graph.
     val otherFlavor = if (storeTask != null) "Dev" else "Supported"
