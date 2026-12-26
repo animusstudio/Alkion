@@ -200,8 +200,15 @@ final class _Flow {
     runApp(const SizedBox.shrink());
     await pumpUntilGone(tester, find.byType(app.AlkionApp));
     await closed.close().timeout(_patience);
+    if (Platform.isIOS) {
+      await _keychain(
+        'the entry before opening again',
+        () => _alkionKeychain.write(key: _earlierKey, value: 'kept'),
+      );
+    }
     await app.main();
     await _waitFor(find.byType(TodayScreen), 'Today after opening again');
+    if (Platform.isIOS) await _expectSignInKept();
     expect(_runtime, isNot(same(closed)));
     await _expectInHistory(workout, name);
 
@@ -239,6 +246,15 @@ final class _Flow {
   /// The app's own entries in the Keychain, and one that is not its sign-in.
   static const _alkionKeychain = FlutterSecureStorage(
     iOptions: OsSyncSecretStore.iosOptions,
+  );
+
+  /// The same entries, if they could move to another phone: a read finds only
+  /// what was kept the way it asks for.
+  static const _movableKeychain = FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accountName: 'alkion_sync_v1',
+      accessibility: KeychainAccessibility.first_unlock,
+    ),
   );
   static const _otherKeychain = FlutterSecureStorage(
     iOptions: IOSOptions(accountName: 'alkion_app_flow'),
@@ -282,6 +298,11 @@ final class _Flow {
         await _alkionKeychain.write(key: _earlierKey, value: 'earlier');
         await _otherKeychain.write(key: _earlierKey, value: 'other');
         expect(await _alkionKeychain.read(key: _earlierKey), 'earlier');
+        expect(
+          await _movableKeychain.read(key: _earlierKey),
+          isNull,
+          reason: 'a sign-in is not bound to this phone',
+        );
       });
 
   Future<void> _expectSignInsForgotten() =>
@@ -297,6 +318,17 @@ final class _Flow {
           reason: "the start deleted more than Alkion's sign-ins",
         );
         await _otherKeychain.delete(key: _earlierKey);
+      });
+
+  /// With a profile there, a start deletes no sign-in.
+  Future<void> _expectSignInKept() =>
+      _keychain('the entry after opening again', () async {
+        expect(
+          await _alkionKeychain.read(key: _earlierKey),
+          'kept',
+          reason: 'opening again deleted a sign-in of the profile',
+        );
+        await _alkionKeychain.delete(key: _earlierKey);
       });
 
   /// A refusal in the Keychain's own words, with its status, such as -34018.

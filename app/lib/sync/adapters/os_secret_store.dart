@@ -37,6 +37,10 @@ final class OsSyncSecretStore implements SyncSecretStore {
   /// Readable from the first unlock after a restart, so a renewal that ends as
   /// the phone locks keeps its new token. Never in iCloud and never on another
   /// phone. [IOSOptions.accountName] is the Keychain's service name.
+  ///
+  /// The plugin finds an entry only with the accessibility it was written with:
+  /// a later change here hides the sign-ins of earlier versions. It overwrites
+  /// by deleting and adding, so an app killed between the two signs in again.
   static const iosOptions = IOSOptions(
     accountName: 'alkion_sync_v1',
     accessibility: KeychainAccessibility.first_unlock_this_device,
