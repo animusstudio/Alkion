@@ -14,7 +14,8 @@ import '../util/power_save.dart';
 /// The silent film of an exercise over its [still], in a loop. It starts by
 /// itself, but with reduced motion or battery saver only on a tap; a tap
 /// pauses it and the next one goes on. It also pauses while its route is not
-/// the current one. Where no film can play, the still is all there is.
+/// the current one and while the app is in the background. Where no film can
+/// play, the still is all there is.
 class ExerciseFilm extends StatefulWidget {
   const ExerciseFilm({
     super.key,
@@ -37,7 +38,8 @@ class ExerciseFilm extends StatefulWidget {
   State<ExerciseFilm> createState() => _ExerciseFilmState();
 }
 
-class _ExerciseFilmState extends State<ExerciseFilm> {
+class _ExerciseFilmState extends State<ExerciseFilm>
+    with WidgetsBindingObserver {
   /// Only the phones have a player.
   bool _failed = switch (defaultTargetPlatform) {
     TargetPlatform.android || TargetPlatform.iOS => false,
@@ -57,12 +59,21 @@ class _ExerciseFilmState extends State<ExerciseFilm> {
   /// Whether the page's route is the current one.
   bool _current = true;
 
+  /// Whether the app is not in the background.
+  bool _inFront = true;
+
   /// What the player was told last.
   bool _playing = false;
 
   /// Whether there is a film to pause or to go on with. One that starts by
   /// itself counts only once it can play.
   bool get _hasFilm => !_failed && (_ready || _onTap!);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
@@ -78,6 +89,14 @@ class _ExerciseFilmState extends State<ExerciseFilm> {
     _follow();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _inFront =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+    _follow();
+  }
+
   void _open() {
     if (_failed) return;
     final film = _film = VideoPlayerController.asset(
@@ -87,10 +106,13 @@ class _ExerciseFilmState extends State<ExerciseFilm> {
         // not keep the screen awake.
         mixWithOthers: true,
         preventsDisplaySleepDuringVideoPlayback: false,
+        // The background is up to [_follow]: the package's own way does not
+        // go on after a phone that was locked twice.
+        allowBackgroundPlayback: true,
       ),
     );
     // The package keeps the loop and the wish to play until it can follow
-    // them, and stops the film while the app is in the background.
+    // them.
     unawaited(_ask(film.setLooping(true)));
     film.addListener(_onChange);
     unawaited(_ask(film.initialize()));
@@ -98,7 +120,7 @@ class _ExerciseFilmState extends State<ExerciseFilm> {
 
   void _follow() {
     final film = _film;
-    final playing = !_paused && _current;
+    final playing = !_paused && _current && _inFront;
     if (film == null || playing == _playing) return;
     _playing = playing;
     unawaited(_ask(playing ? film.play() : film.pause()));
@@ -115,9 +137,6 @@ class _ExerciseFilmState extends State<ExerciseFilm> {
   void _onChange() {
     final film = _film!;
     if (film.value.hasError) return _fail();
-    // Back from the background, the package goes on with a film that has been
-    // paused since.
-    if (film.value.isPlaying && !_playing) unawaited(_ask(film.pause()));
     if (film.value.isInitialized && !_ready) setState(() => _ready = true);
   }
 
@@ -146,6 +165,7 @@ class _ExerciseFilmState extends State<ExerciseFilm> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _close();
     super.dispose();
   }

@@ -311,6 +311,23 @@ void main() {
     });
   }
 
+  testWidgets('a second tap while the film loads keeps it from starting', (
+    tester,
+  ) async {
+    await _open(tester, _app(reduced: true));
+    await _tap(tester);
+    expect(_sign, findsNothing);
+    await _tap(tester);
+    expect(_sign, findsOneWidget);
+    await _ready(tester, player);
+    expect(player.log, isNot(contains('play')));
+    expect(_sign, findsOneWidget);
+    await _tap(tester);
+    expect(player.told, 'play');
+    expect(player.count('create'), 1);
+    await _close(tester);
+  });
+
   testWidgets('what the phone saves is asked once, when the page opens', (
     tester,
   ) async {
@@ -389,6 +406,28 @@ void main() {
     await tester.pump();
     expect(player.told, 'pause');
     expect(_sign, findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('a phone locked twice in a row does not leave the film '
+      'stopped', (tester) async {
+    await _open(tester, _app());
+    await _ready(tester, player);
+    await _background(tester);
+    // The screen lights up over the lock and goes dark again.
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    expect(player.told, 'pause');
+    await _foreground(tester);
+    expect(player.told, 'play');
+    expect(_sign, findsNothing);
     await _close(tester);
   });
 
