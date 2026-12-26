@@ -6,7 +6,7 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
-## New exercise pictures and films: host, emulator and phone, 2026-12-26
+## New exercise pictures and films: host, emulators and phone, 2026-12-26
 
 [Plan](../plans/2026-12-26-exercise-films.md) T1 to T7, branch `feat/exercise-films-20261226`
 (baseline `6a9ae598`, code `f3161124`, stills and films `ea3e1ac4`).
@@ -23,12 +23,17 @@ observed: 2026-11-11
   go. "Show exercise" in a workout left a typed weight as it was. No error in the log.
 - Phone, the same APK over the version before it: films play, no crash and no error of the app in the
   log. The owner looked at it and approved the set and its publication the same day.
+- iOS simulator, `ios.yml` run 51963989795 at `5f518533` (macOS 26 on Apple silicon, Xcode 26.6, iPhone 17
+  with iOS 26.5, debug): pass. The exercise page opened from a workout and its film played there, with the
+  same colours and pattern as on Android. The pictures were looked at.
+- `app-ci` run 51963989797 on the same commit: `analyze` and the full suite pass.
 - Review found that a film stayed stopped on a phone locked twice in a row; fixed, with a test that fails
   without the fix.
 - Not measured, on the owner's decision: how soon a film starts, lost pictures, and scrolling next to the
   version before (A9).
-- Not checked: a phone whose films cannot go through the shader, a real iPhone, battery use. No automated
-  test covers the shader on a film, because it needs Impeller.
+- Not checked: a phone whose films cannot go through the shader, a real iPhone, battery use. On iOS the app
+  reads neither reduced motion nor Low Power Mode yet, so a film always starts there. No automated test
+  covers the shader on a film, because it needs Impeller.
 
 ## Sign-in and sync on the iOS simulator, 2026-12-26
 

@@ -73,7 +73,7 @@ At `0ae6f243`, with the set in the working copy:
 - The app itself on an emulator (OpenGL ES): the film takes over from the still without a flash or a jump and repeats. It pauses on a tap, under a dialog and in the background, also after two locks in a row, and goes on. With battery saver or reduced motion it waits for a tap. Fifteen players made, fifteen let go. A page scrolled halfway shows the same pattern, pixel for pixel. "Show exercise" leaves a typed weight as it was.
 - The release APK at `b13e60c9` went on the phone on 2026-12-26, over the version before it. That one was not measured first, so A9 is judged by use. The owner approved the set and its publication the same day.
 - One independent review of each task; findings fixed and checked again.
-- The iOS run opens the exercise page and waits for its film. Tried on Linux, where the still stays; the first run on iOS comes with the pull request.
+- The iOS run opens the exercise page and waits for its film. It played on the simulator at the first run (`ios.yml` 51963989795), in the same look.
 
 ## Risks
 
@@ -83,4 +83,4 @@ At `0ae6f243`, with the set in the working copy:
 
 ## Next
 
-The pull request, with the first run of the films on the iOS simulator.
+Nothing in this plan. Later, each on its own: a female figure, and reduced motion and Low Power Mode on iOS.
