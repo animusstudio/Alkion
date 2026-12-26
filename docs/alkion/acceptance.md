@@ -30,6 +30,30 @@ observed: 2026-11-11
 - Not checked: a phone whose films cannot go through the shader, a real iPhone, battery use. No automated
   test covers the shader on a film, because it needs Impeller.
 
+## Sign-in and sync on the iOS simulator, 2026-12-26
+
+[Plan](../plans/2026-12-25-ios-sign-in-and-sync.md) T1 to T4, branch `feat/ios-sign-in-20261225`
+(baseline `6a9ae598`, code `2c861725`).
+
+- `ios.yml` run 51952699871 (macOS 26 on Apple silicon, Xcode 26.6, iPhone 17 with iOS 26.5, debug): pass.
+- With real taps, synthetic data and stand-in servers on the Mac: sign in with name and password from
+  Profile, the workout arrives at the server, the app closed and opened is still signed in and syncs again.
+  Then a new installation: the system's sign-in window closed once without an error, opened again, its page
+  used, and the workout is in History. The pictures were looked at.
+- In the real Keychain: write, overwrite, read and delete; an entry of an earlier installation is gone after
+  the first screen and one under another name is not; with a profile there, an entry stays; a sign-in is not
+  found as one that may move to another phone.
+- `app-ci` run 51952699883 on the same commit: `analyze` and the full suite pass. Nothing under
+  `app/android` changed, and the secret-store options of Android and Linux are the same.
+- On the host, with a stand-in for the system's window: an answer after the time limit or to another
+  address is refused, and a Keychain that refuses ends in the "secure storage" message.
+- Two runs failed on the taps, not the app: they missed the window's close button, and asked whether a tab
+  was selected while the app was still loading.
+- Known: the Keychain package overwrites by deleting and adding. An app killed between the two has to
+  sign in again.
+- Not checked: a real iPhone, a locked phone, the question about the local network, a phone set up from
+  another one's backup. The cover in the app switcher was only reviewed; no check sees it.
+
 ## Files and backups on the iOS simulator, 2026-12-24
 
 [Plan](../plans/2026-12-24-ios-files-and-backups.md) T1 to T4, branch `feat/ios-files-20261224`

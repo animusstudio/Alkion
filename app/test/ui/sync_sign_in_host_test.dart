@@ -603,14 +603,20 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     try {
       await const AnimusPlatformSecureWindow().setSecure(true);
-      expect(calls, isEmpty, reason: 'not Android');
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      await const AnimusPlatformSecureWindow().setSecure(true);
-      await const AnimusPlatformSecureWindow().setSecure(false);
+      expect(calls, isEmpty, reason: 'neither Android nor iOS');
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        debugDefaultTargetPlatformOverride = platform;
+        await const AnimusPlatformSecureWindow().setSecure(true);
+        await const AnimusPlatformSecureWindow().setSecure(false);
+        expect(calls, [
+          'setSecure:true',
+          'setSecure:false',
+        ], reason: platform.name);
+        calls.clear();
+      }
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
-    expect(calls, ['setSecure:true', 'setSecure:false']);
   });
 
   testWidgets('typed secrets stay out of semantics and logs', (tester) async {

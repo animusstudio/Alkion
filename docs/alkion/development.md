@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-25 · [Sign-in and sync on iOS](../plans/2026-12-25-ios-sign-in-and-sync.md) · Done.
 2026-12-24 · [Files and backups on iOS](../plans/2026-12-24-ios-files-and-backups.md) · Done.
 2026-12-24 · [Alkion starts on the iOS simulator](../plans/2026-12-24-ios-first-start.md) · Done.
 2026-12-23 · [Four small features before launch](../plans/2026-12-23-small-features.md) · Done.
@@ -446,12 +447,15 @@ A development app ("Alkion Dev", `dev.animusstudio.alkion.dev`, iPhone, iOS 15 o
 in `app/ios/`. `.github/workflows/ios.yml` builds it on a GitHub Mac and uses it on a simulator for
 every pull request that touches `app/`: the native file functions on the Mac itself, then first
 start, a workout, the exercise page with its film, History, close and open again, the five tabs, the
-plain app for 30 seconds, and a backup saved and restored in a new installation with real taps through
-the system's file dialogs.
-On a Mac, `make -C app` runs these with `test-ios-simulator`, `save-ios-backup`, `start-ios-simulator`
-and `restore-ios-backup`. They take `SIMULATOR`, the id of a booted simulator, and `ALKION_OUTPUT`, the
-full path of an empty folder (for the restore, the folder of the save), and **remove the app and its
-data from that simulator**. Never run `app_flow.dart` on a phone.
+plain app for 30 seconds, a backup saved and restored in a new installation with real taps through the
+system's file dialogs, and two sign-ins with real taps against stand-in servers on the Mac: in the app,
+and in the system's window.
+On a Mac, `make -C app` runs these with `test-ios-simulator`, `save-ios-backup`, `start-ios-simulator`,
+`restore-ios-backup`, `sign-in-ios-simulator` and `browser-sign-in-ios-simulator`, in this order. They take
+`SIMULATOR`, the id of a booted simulator, and `ALKION_OUTPUT`, the full path of an empty folder (for the
+restore, the folder of the save; for the browser, that of the sign-in), and **remove the app and its
+data from that simulator**; only the restore leaves them, for the sign-in. Never run `app_flow.dart` on a
+phone.
 
 - Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
   functions (`open`, `fcntl`) must be declared with `VarArgs` there.
@@ -462,9 +466,17 @@ data from that simulator**. Never run `app_flow.dart` on a phone.
   as `AndroidDocuments.kt`. They open later than the call that presents them, so do not read right
   after it whether they did. iOS lets the app read back the file it just exported (seen on iOS 26.5,
   "On My iPhone" only).
+- Sign-ins are in the Keychain under the name `alkion_sync_v1`, readable from the first unlock after a
+  restart, never in iCloud or on another phone. iOS keeps them when the app is removed, so a start
+  that finds no profile deletes them. It works on an unsigned simulator build, without entitlements.
+- The browser sign-in is `ASWebAuthenticationSession` in a private window: no cookies are kept or reused.
+  Its return address needs no entry in `Info.plist`.
+- iOS has no switch against screenshots: while a password or code is asked for, the cover of
+  `ios/Runner/IosSecureWindow.swift` hides the screen only in the app switcher.
 - The taps (`integration_test/ios_files/`) use Apple's own screens: the save dialog opens on the list of
   places and goes on by itself, and only that list has Cancel. After an iOS or Xcode change look at the
-  run's pictures first. The dialogs follow the simulator's language, which must be English.
+  run's pictures first. The dialogs follow the simulator's language, which must be English. Ask an element
+  whether it exists before anything else: XCTest ends the test over one that is not there yet.
 - Dart gives an app on iOS an empty `Platform.environment`; pass values in with a Dart define.
 - Flutter 3.44.0 does not build with Xcode 27.1 (trial 2026-12-24, run 51660095593: `Exited with
   status code 255`, no cause given). The App Store is reported to need the iOS 27 SDK from April 2027,
@@ -474,10 +486,10 @@ data from that simulator**. Never run `app_flow.dart` on a phone.
 
 Missing, in likely order:
 
-1. Sign-in and sync: the secret store refuses iOS, and the sign-in takes it for Linux.
-2. The body figure: its renderer can run in `WKWebView`; until then "Artwork unavailable" shows.
-3. The workout notification, the screen staying on, the frame rate and battery saver.
-4. A real iPhone, signing, the `supported` variant, speed, iCloud Drive. All of it is unproven. To decide
+1. The body figure: its renderer can run in `WKWebView`; until then "Artwork unavailable" shows.
+2. The workout notification, the screen staying on, the frame rate and battery saver.
+3. A real iPhone, signing, the `supported` variant, speed, iCloud Drive, the question about the local
+   network, sign-in on a locked phone. All of it is unproven. To decide
    before: whether the phone's own iCloud backup includes Alkion's data. iOS includes it unless told
    otherwise, Android is told not to, and a copied phone would share the installation identity.
 

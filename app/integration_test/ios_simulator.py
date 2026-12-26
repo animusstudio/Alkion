@@ -10,16 +10,30 @@ start    the app itself, freshly installed: after 30 seconds it still runs,
          shows the first start screen and has thrown nothing.
 restore  the app itself, freshly installed: real taps choose the backup of
          `save`, in the same output folder, and find the workout in History.
+         After a PASS it leaves the app and the workout for `sign-in`.
+sign-in  the app with its workout: real taps (ios_files/SignInTaps.swift) sign in
+         from Profile with name and password. The workout arrives at the
+         reference server, and the app is still signed in after opening again.
+browser  the app itself, freshly installed: real taps sign in through the
+         system's sign-in window, to a server with the data of `sign-in`, in the
+         same output folder, and find the workout in History.
+
+The two sign-in checks run their server on this machine, whose addresses the
+simulator shares, and stop it. The user and the password are made up.
 
 Every command goes to `xcrun simctl`, or for the taps to `xcodebuild`, with the
 given id, checked to be a booted simulator, never a phone. It removes the app
 from that simulator. A backup that `save` made stays in the simulator's files.
 """
 import argparse
+import contextlib
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -30,11 +44,19 @@ PICTURES = ('1-first-screen', '2-today', '3-plan', '4-history', '5-progress',
             '6-profile', '7-exercise')
 FLOW_SECONDS = 600
 START_SECONDS = 30
+APP_FOLDER = Path(__file__).resolve().parents[1]
 TAPS = Path(__file__).resolve().parent / 'ios_files' / 'AlkionFiles.xcodeproj'
-TAPS_BUILD = Path(__file__).resolve().parents[1] / 'build' / 'ios_files'
+TAPS_BUILD = APP_FOLDER / 'build' / 'ios_files'
 TAPS_SECONDS = 480
 SAVE_PICTURES = ('1-save-dialog', '2-save-on-my-iphone', '3-saved')
 RESTORE_PICTURES = ('4-open-dialog', '5-open-on-my-iphone', '6-restored')
+SIGN_IN_PICTURES = ('1-name-and-password', '2-connected', '3-synced',
+                    '4-still-signed-in')
+BROWSER_PICTURES = ('1-sign-in-window', '2-window-closed', '3-connected',
+                    '4-workout-in-history')
+SERVER_DATA = 'server-data.json'
+SERVER_SECONDS = 120
+USER, PASSWORD = 'sam', 'synthetic26'
 VM_PORT = 50127
 
 
@@ -183,8 +205,11 @@ def start(simulator, app, output):
         simulator.remove()
 
 
-def xcodebuild(simulator, action, log, *arguments):
-    """Run the project of the taps; its whole output goes to [log]."""
+def xcodebuild(simulator, action, log, *arguments, given=None):
+    """Run the project of the taps; its whole output goes to [log].
+
+    [given] are names and values for the tests, beside OUTPUT.
+    """
     with log.open('w') as file:
         try:
             code = subprocess.run(
@@ -193,8 +218,10 @@ def xcodebuild(simulator, action, log, *arguments):
                  '-destination', f'platform=iOS Simulator,id={simulator.id}',
                  '-derivedDataPath', str(TAPS_BUILD), *arguments],
                 stdout=file, stderr=subprocess.STDOUT, timeout=TAPS_SECONDS,
-                # xcodebuild hands it to the tests as OUTPUT.
-                env={**os.environ, 'TEST_RUNNER_OUTPUT': str(log.parent)},
+                # xcodebuild hands them to the tests without the prefix.
+                env={**os.environ, 'TEST_RUNNER_OUTPUT': str(log.parent),
+                     **{f'TEST_RUNNER_{name}': value
+                        for name, value in (given or {}).items()}},
             ).returncode
         except subprocess.TimeoutExpired:
             code = f'no end after {TAPS_SECONDS} seconds'
@@ -206,7 +233,10 @@ def xcodebuild(simulator, action, log, *arguments):
                      'the test got that far, the at-the-failure files.')
 
 
-def taps(simulator, app, output, half, test, pictures, *, fresh):
+def taps(simulator, app, output, half, test, pictures, *, fresh, leave=False,
+         given=None):
+    """Run one test of the taps; [leave] keeps the app after it passed."""
+    passed = False
     # Nothing of an earlier run may pass for this one.
     for name in pictures:
         (output / f'{name}.png').unlink(missing_ok=True)
@@ -221,20 +251,23 @@ def taps(simulator, app, output, half, test, pictures, *, fresh):
         try:
             xcodebuild(simulator, 'test-without-building',
                        output / f'{half}.log',
-                       f'-only-testing:AlkionFiles/FilesTaps/{test}',
+                       f'-only-testing:AlkionFiles/{test}',
                        '-resultBundlePath', str(result),
                        # A second test device would be a copy without the app.
                        '-parallel-testing-enabled', 'NO',
                        # Else a failure first collects system logs for minutes.
-                       '-collect-test-diagnostics', 'never')
+                       '-collect-test-diagnostics', 'never',
+                       given=given)
         except Failed:
             simulator.picture(output / f'{half}-at-the-end.png')
             raise
         # The last one is taken at the end, so a test that did not run fails.
         if absent := missing(pictures, output):
             raise Failed(f'Pictures missing: {", ".join(absent)}')
+        passed = True
     finally:
-        simulator.remove()
+        if not (passed and leave):
+            simulator.remove()
 
 
 def save(simulator, app, output):
@@ -242,31 +275,116 @@ def save(simulator, app, output):
         sys.exit(f'{output} is not empty.')
     if not simulator.has_app():
         raise Failed('The app is not there: `flow` leaves it, with its workout.')
-    taps(simulator, app, output, 'save', 'testSave', SAVE_PICTURES, fresh=False)
+    taps(simulator, app, output, 'save', 'FilesTaps/testSave', SAVE_PICTURES,
+         fresh=False)
 
 
 def restore(simulator, app, output):
     if not (output / 'backup.txt').is_file():
         raise Failed(f'{output} holds no backup.txt: `save` writes it.')
-    taps(simulator, app, output, 'restore', 'testRestore', RESTORE_PICTURES,
-         fresh=True)
+    taps(simulator, app, output, 'restore', 'FilesTaps/testRestore',
+         RESTORE_PICTURES, fresh=True, leave=True)
+
+
+@contextlib.contextmanager
+def serving(dart, log, *command):
+    """The address of a server program of app/tool, while the block runs.
+
+    The program picks a free port and says its address; its output goes to
+    [log].
+    """
+    with log.open('w') as file:
+        process = subprocess.Popen(
+            [*shlex.split(dart), *command], cwd=APP_FOLDER,
+            stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT,
+            # A group of its own, so that stopping it reaches a wrapper's child.
+            start_new_session=True)
+    try:
+        yield answering(process, log)
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+
+
+def answering(process, log):
+    """Wait until the server of [process] answers; return its address."""
+    end = time.monotonic() + SERVER_SECONDS
+    while time.monotonic() < end:
+        said = re.search(r' at (http://127\.0\.0\.1:\d+)$',
+                         log.read_text(errors='replace'), re.MULTILINE)
+        if said:
+            with contextlib.suppress(OSError):
+                with urllib.request.urlopen(
+                        f'{said[1]}/.well-known/alkion-sync', timeout=10):
+                    return said[1]
+        if process.poll() is not None:
+            break
+        time.sleep(0.5)
+    raise Failed(f'The server does not answer; see {log.name}:\n'
+                 + log.read_text(errors='replace')[-2000:])
+
+
+def has_workout(data):
+    """Whether the reference server's file [data] holds a workout."""
+    return data.is_file() and any(
+        record['collection'] == 'workouts' and not record['deleted']
+        for record in json.loads(data.read_text())['records'])
+
+
+def sign_in(simulator, app, output, dart):
+    if any(output.iterdir()):
+        sys.exit(f'{output} is not empty.')
+    if not simulator.has_app():
+        raise Failed('The app is not there: `restore` leaves it, with its workout.')
+    data = output / SERVER_DATA
+    with serving(dart, output / 'reference-server.log',
+                 'tool/sync_reference/main.dart', '--port', '0',
+                 '--policy', 'merge', '--sign-in', 'credentials',
+                 '--user', USER, '--password', PASSWORD,
+                 '--data', str(data)) as address:
+        taps(simulator, app, output, 'sign-in', 'SignInTaps/testSignIn',
+             SIGN_IN_PICTURES, fresh=False,
+             given={'SERVER': address, 'SERVER_USER': USER,
+                    'SERVER_PASSWORD': PASSWORD})
+    if not has_workout(data):
+        raise Failed(f'The workout did not arrive: {SERVER_DATA} holds none.')
+
+
+def browser(simulator, app, output, dart):
+    data = output / SERVER_DATA
+    if not has_workout(data):
+        raise Failed(f'{data} holds no workout: `sign-in` leaves it.')
+    with serving(dart, output / 'browser-server.log',
+                 'tool/oidc_code_stand_in.dart', '--data', str(data)) as address:
+        taps(simulator, app, output, 'browser', 'SignInTaps/testBrowser',
+             BROWSER_PICTURES, fresh=True, given={'SERVER': address})
 
 
 CHECKS = {'flow': flow, 'save': save, 'start': start, 'restore': restore}
+# These also start a server, a Dart program.
+SERVER_CHECKS = {'sign-in': sign_in, 'browser': browser}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('check', choices=CHECKS)
+    parser.add_argument('check', choices=[*CHECKS, *SERVER_CHECKS])
     parser.add_argument('--simulator', required=True)
     parser.add_argument('--app', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--dart', default='dart', help='the Dart command')
     arguments = parser.parse_args()
     simulator = Simulator(arguments.simulator)
     output = arguments.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    # A stopped CI step still stops the servers it started.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit('Stopped.'))
     try:
-        CHECKS[arguments.check](simulator, arguments.app, output)
+        if arguments.check in SERVER_CHECKS:
+            SERVER_CHECKS[arguments.check](simulator, arguments.app, output,
+                                           arguments.dart)
+        else:
+            CHECKS[arguments.check](simulator, arguments.app, output)
     except Failed as failure:
         sys.exit(f'FAIL: {failure}')
     print('PASS')

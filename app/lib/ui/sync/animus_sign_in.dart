@@ -8,7 +8,8 @@ import '../../sync/signin/sign_in_presenter.dart';
 import 'animus_sign_in_screen.dart';
 
 /// Turns screenshots and the recent-apps snapshot off while the sign-in route
-/// is visible (Android `FLAG_SECURE`, held by the native runtime).
+/// is visible (Android `FLAG_SECURE`, held by the native runtime). iOS cannot
+/// turn screenshots off: it only covers the app in the app switcher.
 abstract interface class AnimusSecureWindow {
   Future<void> setSecure(bool secure);
 }
@@ -22,7 +23,11 @@ final class AnimusPlatformSecureWindow implements AnimusSecureWindow {
 
   @override
   Future<void> setSecure(bool secure) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
     try {
       await _channel.invokeMethod<void>('setSecure', secure);
     } on Object {
@@ -134,9 +139,9 @@ abstract interface class AnimusSignInActions {
 /// The app's in-app sign-in screens. While mounted it is the registered
 /// [AnimusSignInPresenter]: the native port asks it for each screen and the
 /// sign-in reports the outcome of the code exchange. It owns the one route it
-/// pushes on the root navigator and every value typed there. A ceremony that
-/// ends without a callback closes the route; the screen that started it shows
-/// how it ended.
+/// pushes on the root navigator and every value typed there. A sign-in that
+/// ends without tokens closes the route; the screen that started it shows how
+/// it ended.
 class AnimusSignInHost extends StatefulWidget {
   const AnimusSignInHost({
     super.key,
