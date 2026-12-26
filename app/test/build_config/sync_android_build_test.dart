@@ -122,8 +122,8 @@ void main() {
   });
 
   group('the Makefile guards its inputs', () {
-    test('a store build stops without a signing file and with a server '
-        'address', () {
+    test('a store build stops without a signing file, with a server address '
+        'and in a home folder', () {
       final dir = Directory.systemTemp.createTempSync('alkion-store-guard');
       addTearDown(() => dir.deleteSync(recursive: true));
       final file = File('${dir.path}/signing.properties')..createSync();
@@ -140,6 +140,13 @@ void main() {
               'ALKION_SYNC_DEFAULT_SERVER': 'https://sync.example.org',
             },
             'Unset ALKION_SYNC_DEFAULT_SERVER',
+          ),
+          (
+            {
+              'ALKION_SIGNING_PROPERTIES': file.path,
+              'HOME': Directory.current.parent.path,
+            },
+            'This checkout lies in a home folder',
           ),
         ]) {
           final r = _make(target, env);

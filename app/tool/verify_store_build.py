@@ -3,15 +3,18 @@
 
 Checks the application ID and version, that nothing in the manifest carries
 another app's name, the permissions, the ABIs, the 16 KB page alignment, the
-bundled license notices, and that the file is signed with the key the signing
-file names (README, "Store build"). Only reads; no password is printed or put
-into the arguments of a process.
+bundled license notices, that nothing names a personal folder of the computer
+that built it, and that the file is signed with the key the signing file names
+(README, "Store build"). Only reads; no password is printed or put into the
+arguments of a process.
 """
 import argparse
 import base64
+import gzip
 import hashlib
 import os
 from pathlib import Path
+import pwd
 import re
 import struct
 import subprocess
@@ -33,6 +36,11 @@ ABIS = {'apk': {'arm64-v8a'}, 'bundle': {'arm64-v8a', 'x86_64'}}
 PAGE = 16 * 1024
 NOTICES = 'assets/flutter_assets/assets/licenses/'
 SIGNATURE = re.compile(r'META-INF/[^/]+\.(RSA|DSA|EC)$', re.IGNORECASE)
+# A folder below somebody's home, on any computer. The libraries of a store build
+# name none (Flutter's debug library has examples in comments); one that turns
+# up and is harmless would be listed here on purpose.
+HOMES = (b'/home/', b'/Users/', b'\\Users\\')
+PERSONAL = re.compile(rb'(?:/home/|/Users/|\\Users\\+)[^/\\\s\x00-\x1f"\'<>|:*?]+[/\\]')
 DIGEST = re.compile(r'^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$', re.MULTILINE)
 
 
@@ -143,6 +151,47 @@ def check_notices(archive, root, source=APP / 'assets/licenses'):
         raise ValueError('the license notices differ from assets/licenses')
 
 
+def own_homes():
+    """The home folders of who runs this, as bytes that end with a slash."""
+    homes = {os.path.expanduser('~'), pwd.getpwuid(os.getuid()).pw_dir}
+    homes |= {os.path.realpath(home) for home in homes}
+    return {f'{home}/'.encode() for home in homes if len(home) > 1}
+
+
+def personal_folder(data, homes):
+    """The first path in `data` that lies in one of `homes` or in any
+    /home/<name>/, /Users/<name>/ or C:\\Users\\<name>\\, else None. Without its
+    zero bytes, a text of two-byte characters reads like any other."""
+    for text in (data, data.replace(b'\0', b'')) if b'\0' in data else (data,):
+        found = [text.find(home) for home in homes if home in text]
+        if any(home in text for home in HOMES):
+            found += [match.start() for match in [PERSONAL.search(text)] if match]
+        if found:
+            path = re.match(rb'[^\x00-\x1f"\'<>]*', text[min(found):min(found) + 120])
+            return path[0].decode(errors='replace')
+    return None
+
+
+def check_folders(path, archive, homes):
+    """Whoever gets the file must not learn who built it and where: the
+    compiled code names the folder of the checkout. Reads every entry unpacked,
+    then the file as it is."""
+    def contents():
+        for name in archive.namelist():
+            data = archive.read(name)
+            yield name, data
+            if data.startswith(b'\x1f\x8b'):
+                yield name, gzip.decompress(data)
+        yield path.name, path.read_bytes()
+    for name, data in contents():
+        folder = personal_folder(data, homes)
+        if folder:
+            raise ValueError(
+                f'{name} names a personal folder: {folder}\n'
+                'Do not publish this file. Build it again from a clone in a neutral folder, '
+                'such as /tmp/alkion (README, "Store build").')
+
+
 def signing_entries(text):
     """name=value lines, the value as written; android/app/build.gradle.kts
     reads the same format and checks it before the build."""
@@ -219,6 +268,7 @@ def verify(path, kind, signing_file, sdk):
             app_version((APP / 'pubspec.yaml').read_text()))
         check_libraries(archive, root, ABIS[kind])
         check_notices(archive, root)
+        check_folders(path, archive, own_homes())
         if kind == 'bundle':
             check_bundle_config(archive.read('BundleConfig.pb'))
             english = '-J-Duser.language=en'

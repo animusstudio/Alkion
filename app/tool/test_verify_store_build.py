@@ -1,12 +1,13 @@
 """Synthetic texts and files only: no key, no built app."""
 import base64
+import gzip
 import hashlib
 import io
 from pathlib import Path
 import struct
 import tempfile
 import unittest
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import verify_store_build as store
 
@@ -111,6 +112,41 @@ class VerifyStoreBuildTest(unittest.TestCase):
                 with self.subTest(members=members):
                     self.refused('license notices', store.check_notices,
                                  archive(**members), 'base/', source)
+
+    def test_no_file_names_a_personal_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, 'app.apk')
+
+            def check(members):
+                with ZipFile(path, 'w', ZIP_DEFLATED) as file:
+                    for name, data in members.items():
+                        file.writestr(name, data)
+                with ZipFile(path) as file:
+                    store.check_folders(path, file, {b'/srv/ann/'})
+
+            code = library(1 << 14) + b'\0' * 9
+            check({'lib/arm64-v8a/libapp.so': code + b'file:///tmp/alkion/app/a.dart\0',
+                   'assets/a.txt': '/home/ and /Users/ alone, /srv/anna/b, https://a.org/home/b',
+                   'assets/NOTICES.Z': gzip.compress(b'a license')})
+            for name, data in (
+                    ('lib/arm64-v8a/libapp.so', code + b'file:///home/ann/alkion/a.dart\0'),
+                    ('lib/arm64-v8a/libsqlite3.so', code + b'/Users/ann/.pub-cache/a.c\0'),
+                    ('assets/a.json', rb'"C:\\Users\\ann\\alkion\\a.dart"'),
+                    ('assets/b.json', rb'C:\Users\ann\a.dart'),
+                    ('assets/c.txt', b'/srv/ann/alkion/app'),
+                    ('resources.arsc', '/home/ann/a.png'.encode('utf-16-le')),
+                    ('assets/NOTICES.Z', gzip.compress(b'see /home/ann/LICENSE'))):
+                with self.subTest(name=name):
+                    self.refused(f'^{name} names a personal folder: .*ann[^$]*neutral folder',
+                                 check, {'assets/a.txt': 'a', name: data})
+            # Also what is no entry's content, such as an entry's name.
+            self.refused('^app.apk names', check, {'/home/ann/a.txt': ''})
+
+    def test_knows_the_home_of_who_builds(self):
+        homes = store.own_homes()
+        self.assertIn(f'{Path.home()}/'.encode(), homes)
+        for home in homes:
+            self.assertIn(home.decode(), store.personal_folder(b'\0file://' + home + b'a\0', homes))
 
     def test_reads_values_as_written(self):
         self.assertEqual(

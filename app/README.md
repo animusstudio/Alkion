@@ -82,12 +82,16 @@ profile task without the opt-in. The two opt-ins exclude each other.
 ### Store build
 
 One command makes the signed app bundle for a store, another the signed APK of
-the same version (`com.animusbase.alkion`):
+the same version (`com.animusbase.alkion`). Build from a clean clone in a neutral
+folder: the compiled code names the folder it was built in, and a home folder
+holds a user name.
 
 ```sh
+git clone https://github.com/animusstudio/Alkion.git /tmp/alkion
+make -C /tmp/alkion/app get
 export ALKION_SIGNING_PROPERTIES=/full/path/outside/the/repository/signing.properties
-make -C app build-store-bundle   # build/app/outputs/bundle/supportedRelease/
-make -C app build-store-apk      # build/app/outputs/flutter-apk/
+make -C /tmp/alkion/app build-store-bundle   # build/app/outputs/bundle/supportedRelease/
+make -C /tmp/alkion/app build-store-apk      # build/app/outputs/flutter-apk/
 ```
 
 They need `ANDROID_HOME`, Java 21 and the Flutter-pinned NDK (from the SDK, or
@@ -129,9 +133,12 @@ keytool -genkeypair -storetype PKCS12 -keystore /full/path/app.p12 -alias app \
   never tested; it can be added later, while an ABI can hardly be taken away.
 - Afterwards the catalog, body figure and Android library checks run on the
   file, and `tool/verify_store_build.py` checks ID, version, permissions, 16 KB
-  alignment, license notices and the signature, and prints size and SHA-256.
-- The compiled code names the folder it was built in. For a file that goes to
-  other people, build in a clean clone in a neutral folder, such as `/tmp/alkion`.
+  alignment, license notices, personal folders and the signature, and prints size
+  and SHA-256.
+- The targets stop in a checkout below a home folder. The check of the made file
+  fails when anything in it names the home folder of who built it, or any
+  `/home/<name>/`, `/Users/<name>/` or `C:\Users\<name>\`. The pub cache and the
+  SDKs may lie in a home folder: a release build does not name them.
 
 `make -C app test-release-guards` checks what Gradle lets run, with throwaway
 keys and without building; `test-store-build` tests the check of the made file.

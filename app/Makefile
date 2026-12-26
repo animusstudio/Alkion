@@ -182,6 +182,7 @@ STORE_BUILD_OPTIONS := --release --no-pub --flavor supported --target-platform
 define STORE_CHECK
 @test -f "$${ALKION_SIGNING_PROPERTIES}" || (echo 'Set ALKION_SIGNING_PROPERTIES to the full path of the signing file (README, "Store build").' >&2; exit 2)
 @test -z "$${ALKION_SYNC_DEFAULT_SERVER}" || (echo 'Unset ALKION_SYNC_DEFAULT_SERVER: the server address of a store build is empty.' >&2; exit 2)
+@case "$(CURDIR)" in /home/*|/Users/*|"$${HOME:-/home}"/*) echo 'This checkout lies in a home folder, and the made file would name it. Build from a clone in a neutral folder, such as /tmp/alkion (README, "Store build").' >&2; exit 2;; esac
 @test -d "$${ANDROID_HOME}/build-tools" || (echo 'Set ANDROID_HOME to the Android SDK.' >&2; exit 2)
 $(MAKE) verify-catalog-bundle
 $(MAKE) verify-body-models
