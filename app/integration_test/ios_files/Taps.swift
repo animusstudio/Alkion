@@ -29,7 +29,7 @@ class Taps: XCTestCase {
   /// The one workout of app_flow.dart: a single exercise, Bench press.
   @MainActor func findWorkoutInHistory() throws {
     let history = button("History")
-    try tap(history, "the History tab") { history.isSelected }
+    try tap(history, "the History tab") { isSelected(history) }
     let workout = app.buttons.matching(
       NSPredicate(format: "label CONTAINS %@", "1\u{00A0}exercise")
     ).firstMatch
@@ -40,7 +40,7 @@ class Taps: XCTestCase {
   /// Profile, scrolled until [entry] can take a tap.
   @MainActor func openProfile(at entry: XCUIElement) throws {
     let profile = button("Profile")
-    try tap(profile, "the Profile tab") { profile.isSelected }
+    try tap(profile, "the Profile tab") { isSelected(profile) }
     for _ in 0..<10 where !(isReady(entry) && entry.frame.maxY < profile.frame.minY) {
       app.swipeUp(velocity: .slow)
     }
@@ -67,6 +67,12 @@ class Taps: XCTestCase {
 
   @MainActor func isReady(_ element: XCUIElement) -> Bool {
     element.exists && element.isEnabled && element.isHittable
+  }
+
+  /// XCTest ends the test when it is asked this about something not there yet, as
+  /// a tab while the app still loads.
+  @MainActor func isSelected(_ element: XCUIElement) -> Bool {
+    element.exists && element.isSelected
   }
 
   @MainActor func firstReady(_ elements: [XCUIElement]) -> XCUIElement? {
