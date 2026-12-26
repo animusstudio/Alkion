@@ -51,7 +51,10 @@ ANDROID_USER_HOME=/tmp/alkion-debug-user make -C app build-apk
 The default flavor is `dev` (`dev.animusstudio.alkion.dev`, Alkion Dev);
 `ALKION_FLAVOR=supported` selects the store version, `com.animusbase.alkion`
 (Alkion). Both can be installed side by side. These commands build only. They do
-not select a device, install or launch an app.
+not select a device, install or launch an app. **Don't install a `supported` debug
+build on a phone that is to get the store version:** it takes the same ID with a
+debug signature, and the store version installs only after it is uninstalled,
+with its data.
 
 For an optimized, private release-mode test APK (dev package, arm64 only), reuse
 the **same disposable Android user directory and debug certificate** as the
@@ -90,9 +93,13 @@ holds a user name.
 git clone https://github.com/animusstudio/Alkion.git /tmp/alkion
 make -C /tmp/alkion/app get
 export ALKION_SIGNING_PROPERTIES=/full/path/outside/the/repository/signing.properties
-make -C /tmp/alkion/app build-store-bundle   # build/app/outputs/bundle/supportedRelease/
-make -C /tmp/alkion/app build-store-apk      # build/app/outputs/flutter-apk/
+make -C /tmp/alkion/app build-store-bundle   # app/build/store/alkion-<version>-<build>.aab
+make -C /tmp/alkion/app build-store-apk      # app/build/store/alkion-<version>-<build>.apk
 ```
+
+Publish only a file from `app/build/store/`: it passed every check. A failed one is
+deleted. A direct `flutter build` or `gradlew` with `ALKION_STORE_BUILD` set runs
+no check of the made file, so its result is never for publishing.
 
 They need `ANDROID_HOME`, Java 21 and the Flutter-pinned NDK (from the SDK, or
 `ANDROID_NDK_DIR`). The signing file has one `name=value` per line; the value is
@@ -135,10 +142,11 @@ keytool -genkeypair -storetype PKCS12 -keystore /full/path/app.p12 -alias app \
   file, and `tool/verify_store_build.py` checks ID, version, permissions, 16 KB
   alignment, license notices, personal folders and the signature, and prints size
   and SHA-256.
-- The targets stop in a checkout below a home folder. The check of the made file
-  fails when anything in it names the home folder of who built it, or any
-  `/home/<name>/`, `/Users/<name>/` or `C:\Users\<name>\`. The pub cache and the
-  SDKs may lie in a home folder: a release build does not name them.
+- The targets stop in a checkout below a home folder, on a mounted disk
+  (`/media/<name>/`, `/run/media/<name>/`) or with your login name anywhere in its
+  path. The check of the made file fails when anything in it names such a folder.
+  The pub cache and the SDKs may lie in a home folder: a release build does not
+  name them.
 
 `make -C app test-release-guards` checks what Gradle lets run, with throwaway
 keys and without building; `test-store-build` tests the check of the made file.
