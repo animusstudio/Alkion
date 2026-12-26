@@ -28,8 +28,8 @@ Free and open source. Works offline. No account, no ads.
 
 ## What it does
 
-- **Log it.** Weight and reps in a few taps, with last time's numbers beside them. Warm-ups, drop sets, supersets and reps in reserve.
-- **Rest.** The timer starts with the set you log, and your phone vibrates when it is over.
+- **Log it.** Weight and reps in a few taps, with last time's numbers beside them. Warm-ups, drop sets and supersets. Reps in reserve, if you turn them on.
+- **Rest.** The timer starts by itself after your working sets, and your phone vibrates when it is over.
 - **See it.** Top sets, estimated max, volume and records for each exercise. Sets for each muscle on a 3D figure. Your bodyweight, and your year at a glance.
 - **Plan it.** Training days that take turns, with sets and rep ranges. Weekly targets for each muscle, if you like.
 - **Find it.** 453 exercises with pictures. Search, tap a muscle, or add your own.
@@ -50,9 +50,9 @@ You need Android 7 or newer on a 64-bit (arm64) phone.
 1. Open the [newest release](https://github.com/animusstudio/Alkion/releases/latest) on your phone and tap the file that ends in `.apk`.
 2. Open it. Android asks once whether your browser may install apps: allow it.
 3. Tap **Install**.
-4. On Android 14 and newer, allow **Alarms & reminders** in the app's Android settings. Without it the rest alert can come a minute or more late while the screen is off.
+4. For rest alerts with the screen off, allow notifications when Alkion asks. On Android 14 and newer, also allow **Alarms & reminders** in Android's settings for Alkion. Otherwise they can come late.
 
-A newer version goes over the old one, and your data stays. Google Play and the App Store come later.
+A newer Alkion goes over the old one, and your data stays. Google Play and the App Store come later.
 
 Something wrong or missing? [Tell us](https://github.com/animusstudio/Alkion/issues).
 
