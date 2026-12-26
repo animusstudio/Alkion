@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:alkion/sync/adapters/linux_secret_service_guard.dart';
 import 'package:alkion/sync/adapters/os_secret_store.dart';
 import 'package:alkion/sync/core/secret_store.dart';
 import 'package:alkion/sync/core/server_address.dart';
 import 'package:alkion/sync/core/server_identity.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +91,123 @@ void main() {
     expect(options['storageNamespace'], isNot('alkion_animus_v1'));
     expect(options['resetOnError'], 'false');
     expect(options['migrateOnAlgorithmChange'], 'false');
+    // Changed only by these three: another option could lose what is stored.
+    expect(
+      options,
+      const AndroidOptions(
+        storageNamespace: 'alkion_sync_v1',
+        resetOnError: false,
+        migrateOnAlgorithmChange: false,
+      ).toMap(),
+    );
+  });
+
+  group('iOS', () {
+    final key = SyncSecretKey(server, 'default');
+    late _Keychain keychain;
+    setUp(() => keychain = _Keychain()..install());
+
+    test(
+      'the Keychain entry stays on this phone, under its own name',
+      () async {
+        final store = OsSyncSecretStore(isIOS: true);
+        await store.write(key, 'synthetic-tokens');
+        await store.write(key, 'synthetic-tokens-2');
+        expect(await store.read(key), 'synthetic-tokens-2');
+        expect(keychain.entries, {
+          'alkion_sync_v1': {key.storageKey: 'synthetic-tokens-2'},
+        });
+        await store.delete(key);
+        expect(await store.read(key), isNull);
+        await store.delete(key);
+        for (final options in keychain.options) {
+          expect(options['accountName'], 'alkion_sync_v1');
+          expect(options['accessibility'], 'first_unlock_this_device');
+          expect(options['synchronizable'], 'false');
+          expect(options['useSecureEnclave'], 'false');
+          expect(options, isNot(contains('groupId')));
+        }
+      },
+    );
+
+    test(
+      'A5: what the Keychain refuses is unavailable, with no detail',
+      () async {
+        final store = OsSyncSecretStore(isIOS: true);
+        for (final refusal in [
+          PlatformException(
+            code: 'Unexpected security result code',
+            message: 'Code: -34018, Message: private-detail',
+            details: -34018,
+          ),
+          MissingPluginException('private-detail'),
+        ]) {
+          keychain.refusal = refusal;
+          for (final operation in <Future<Object?> Function()>[
+            () => store.read(key),
+            () => store.write(key, 'synthetic-tokens'),
+            () => store.delete(key),
+          ]) {
+            await expectLater(
+              operation(),
+              throwsA(
+                isA<SyncSecretStoreUnavailable>().having(
+                  (e) => '$e',
+                  'text',
+                  'Sync secure storage unavailable',
+                ),
+              ),
+            );
+          }
+        }
+        expect(keychain.entries, isEmpty);
+      },
+    );
+
+    test(
+      'A4: an earlier installation loses its sign-ins, and only those',
+      () async {
+        keychain.entries
+          ..['alkion_sync_v1'] = {key.storageKey: 'earlier', 'other': 'earlier'}
+          ..['another_name'] = {key.storageKey: 'kept'};
+        await OsSyncSecretStore(isIOS: true).forgetEarlierInstallation();
+        expect(keychain.entries, {
+          'another_name': {key.storageKey: 'kept'},
+        });
+        expect(keychain.methods, ['deleteAll']);
+      },
+    );
+
+    testWidgets(
+      'A4: a Keychain that refuses or hangs does not hold the start',
+      (tester) async {
+        final store = OsSyncSecretStore(isIOS: true);
+        keychain.refusal = PlatformException(code: 'private-detail');
+        await store.forgetEarlierInstallation();
+
+        keychain
+          ..refusal = null
+          ..hang = Completer<void>();
+        var started = false;
+        unawaited(
+          store.forgetEarlierInstallation().then((_) => started = true),
+        );
+        await tester.pump(const Duration(seconds: 2));
+        expect(started, isFalse);
+        await tester.pump(const Duration(seconds: 1));
+        expect(started, isTrue);
+        // Its late answer, here a failure, disturbs nothing.
+        keychain.refusal = PlatformException(code: 'private-detail');
+        keychain.hang!.complete();
+        await tester.pump();
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
+
+    test('elsewhere nothing is forgotten', () async {
+      await OsSyncSecretStore(isIOS: false).forgetEarlierInstallation();
+      expect(keychain.methods, isEmpty);
+    });
   });
 
   test(
@@ -131,6 +251,55 @@ void main() {
       expect(empty.calls, 0);
     },
   );
+}
+
+/// The Keychain behind the plugin's own channel, so the options that reach it
+/// are the real ones: name, then key, then value.
+final class _Keychain {
+  final entries = <String, Map<String, String>>{};
+  final options = <Map<Object?, Object?>>[];
+  final methods = <String>[];
+  Exception? refusal;
+  Completer<void>? hang;
+
+  void install() {
+    const channel = MethodChannel(
+      'plugins.it_nomads.com/flutter_secure_storage',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          ..setMockMethodCallHandler(channel, _answer);
+    // The plugin picks its options by the platform Flutter reports.
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+  }
+
+  Future<Object?> _answer(MethodCall call) async {
+    final arguments = call.arguments as Map<Object?, Object?>;
+    final options = arguments['options']! as Map<Object?, Object?>;
+    methods.add(call.method);
+    this.options.add(options);
+    await hang?.future;
+    if (refusal case final refusal?) throw refusal;
+    final name = options['accountName']! as String;
+    final key = arguments['key'] as String?;
+    switch (call.method) {
+      case 'read':
+        return entries[name]?[key];
+      case 'write':
+        (entries[name] ??= {})[key!] = arguments['value']! as String;
+      case 'delete':
+        entries[name]?.remove(key);
+      case 'deleteAll':
+        entries.remove(name);
+      default:
+        throw MissingPluginException();
+    }
+    return null;
+  }
 }
 
 OsSyncSecretStore _store(FlutterSecureStorage storage) => OsSyncSecretStore(

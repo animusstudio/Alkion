@@ -8,7 +8,8 @@ import '../../sync/signin/sign_in_presenter.dart';
 import 'animus_sign_in_screen.dart';
 
 /// Turns screenshots and the recent-apps snapshot off while the sign-in route
-/// is visible (Android `FLAG_SECURE`, held by the native runtime).
+/// is visible (Android `FLAG_SECURE`, held by the native runtime). iOS cannot
+/// turn screenshots off: it only covers the app in the app switcher.
 abstract interface class AnimusSecureWindow {
   Future<void> setSecure(bool secure);
 }
@@ -22,7 +23,11 @@ final class AnimusPlatformSecureWindow implements AnimusSecureWindow {
 
   @override
   Future<void> setSecure(bool secure) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
     try {
       await _channel.invokeMethod<void>('setSecure', secure);
     } on Object {

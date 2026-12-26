@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:oidc/oidc.dart';
 
 import 'signin/auth_browser.dart';
@@ -35,13 +36,16 @@ final class OidcSyncSignIn implements SyncOidcPort {
     SyncTransport Function(ServerAddress origin)? transportFor,
     AnimusSignInPresenter? Function()? presenter,
     DateTime Function()? now,
+    @visibleForTesting bool? isIOS,
   }) : _browserFor = browserFor,
-       _redirectUri = redirectUri ?? publishedRedirectUri,
+       _isIOS = isIOS ?? Platform.isIOS,
+       _redirectUri = redirectUri ?? (() => publishedRedirectUri(isIOS: isIOS)),
        _transportFor = transportFor ?? SyncTransport.new,
        _presenter = presenter ?? (() => animusSignInPresenters.current),
        _now = now ?? DateTime.now;
 
   final AnimusBrowserPort Function(Uri issuer)? _browserFor;
+  final bool _isIOS;
   final Future<Uri> Function() _redirectUri;
   final SyncTransport Function(ServerAddress origin) _transportFor;
   final AnimusSignInPresenter? Function() _presenter;
@@ -52,9 +56,12 @@ final class OidcSyncSignIn implements SyncOidcPort {
   int _epoch = 0;
 
   /// Sync protocol section 4.3: the release and development Android builds
-  /// have their own scheme; Linux uses an RFC 8252 loopback port.
-  static Future<Uri> publishedRedirectUri() async {
-    if (Platform.isAndroid) {
+  /// have their own scheme, and iOS development builds use the latter; Linux
+  /// uses an RFC 8252 loopback port.
+  static Future<Uri> publishedRedirectUri({
+    @visibleForTesting bool? isIOS,
+  }) async {
+    if (Platform.isAndroid || (isIOS ?? Platform.isIOS)) {
       return Uri.parse('${AlkionIdentity.applicationId}:/oauth2redirect');
     }
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -92,7 +99,9 @@ final class OidcSyncSignIn implements SyncOidcPort {
         custom?.call(oidc.issuer) ??
         CompositeAnimusBrowser(
           browser: SystemAnimusBrowser(
-            platform: Platform.isAndroid
+            platform: _isIOS
+                ? AnimusPlatform.ios
+                : Platform.isAndroid
                 ? AnimusPlatform.android
                 : AnimusPlatform.linux,
           ),
