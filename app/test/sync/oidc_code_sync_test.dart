@@ -16,9 +16,13 @@ import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/sync/oidc_sign_in.dart';
 import 'package:alkion/sync/profile_sync.dart';
 import 'package:alkion/sync/scheduler.dart';
+import 'package:alkion/sync/signin/composite_browser.dart';
+import 'package:alkion/sync/signin/native_sign_in.dart';
+import 'package:alkion/sync/signin/sign_in_presenter.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/oidc_code_stand_in.dart';
 import '../../tool/sync_reference/reference_server.dart';
 import 'engine/engine_support.dart';
 import 'oidc_code_support.dart';
@@ -27,6 +31,30 @@ import 'sign_in_support.dart';
 // `oidc_code` (sync protocol section 4.6) with real cycles: the engine over a
 // real store, the stand-in sign-in in front of the in-process reference
 // server. Body formats are the stand-ins of engine_support.dart.
+
+/// The in-app screens, for a server they cannot show.
+final class _UnusedScreens implements AnimusSignInPresenter {
+  final ends = <AnimusSignInEnd>[];
+  @override
+  Future<AnimusSignInAnswer> ask(AnimusSignInStep step) =>
+      throw StateError('asked for $step');
+  @override
+  void progress(void Function() abort) {}
+  @override
+  void finish(AnimusSignInEnd end) => ends.add(end);
+  @override
+  void succeeded() => throw StateError('signed in with the in-app screens');
+}
+
+Future<(int, String)> _get(Uri uri) async {
+  final client = HttpClient();
+  try {
+    final response = await (await client.getUrl(uri)).close();
+    return (response.statusCode, await utf8.decodeStream(response));
+  } finally {
+    client.close(force: true);
+  }
+}
 
 void main() {
   late Directory root;
@@ -87,22 +115,25 @@ void main() {
     expect(done(), isTrue, reason: reason);
   }
 
-  SyncConnectionController controller() {
+  SyncConnectionController controller([SyncOidcPort? oidc]) {
     final c = SyncConnectionController(
       secrets: secrets,
       records: LocalSyncConnectionRecords(store),
-      oidc: OidcSyncSignIn(
-        browserFor: (_) =>
-            FakeBrowser((uri, _, _) async => issuer.authorize(uri)),
-        redirectUri: () async => Uri.parse('http://127.0.0.1:43219/callback'),
-      ),
+      oidc:
+          oidc ??
+          OidcSyncSignIn(
+            browserFor: (_) =>
+                FakeBrowser((uri, _, _) async => issuer.authorize(uri)),
+            redirectUri: () async =>
+                Uri.parse('http://127.0.0.1:43219/callback'),
+          ),
     );
     closers.add(c.close);
     return c;
   }
 
-  Future<void> signIn(SyncConnectionController c) async {
-    await c.connect(server.address);
+  Future<void> signIn(SyncConnectionController c, {String? address}) async {
+    await c.connect(address ?? server.address);
     c.acceptHttpWarning();
     await c.chooseMethod(c.server!.methods.single);
     expect(c.phase, SyncConnectionPhase.connected, reason: '${c.error}');
@@ -200,6 +231,69 @@ void main() {
     expect(server.tokenRequests, hasLength(2));
     expect(server.sessions, everyElement(startsWith('da-')));
     expect(issuer.received, hasLength(1), reason: 'the metadata, once');
+  });
+
+  test('the runnable stand-in: the in-app screens give way to the browser, '
+      'the page\'s link signs in, and the reference server\'s data '
+      'arrives', () async {
+    final other = await Phone.open(reference);
+    closers.add(other.close);
+    await other.serverPut(ex, wire('back'), targetBody('back', 8));
+    await reference.close();
+
+    final log = <String>[];
+    final standIn = await OidcCodeStandIn.start(
+      dataFile: dataFile,
+      log: log.add,
+    );
+    closers.add(standIn.close);
+    final screens = _UnusedScreens();
+    Uri? asked;
+    final c = controller(
+      OidcSyncSignIn(
+        presenter: () => screens,
+        redirectUri: () async => Uri.parse(standInRedirect),
+        browserFor: (issuer) => CompositeAnimusBrowser(
+          native: NativeAnimusSignIn(issuer: issuer, presenter: () => screens),
+          // What the system's window and a tap do.
+          browser: FakeBrowser((uri, _, _) async {
+            asked = uri;
+            final (status, page) = await _get(uri);
+            expect(status, 200);
+            return Uri.parse(
+              RegExp(
+                'href="([^"]*)"',
+              ).allMatches(page).single[1]!.replaceAll('&amp;', '&'),
+            );
+          }),
+        ),
+      ),
+    );
+    final h = host(c);
+    await signIn(c, address: standIn.address);
+    expect((await settled(h))!.outcome, SyncCycleOutcome.completed);
+    expect(screens.ends, [AnimusSignInEnd.unsupported]);
+    expect(await onPhone(), {'back': 8});
+    await target('legs', 6);
+    expect(await syncNow(h), SyncCycleOutcome.completed);
+    expect(onServer(), {'back': 8, 'legs': 6});
+
+    // Another return address gets no link.
+    final (status, page) = await _get(
+      asked!.replace(
+        queryParameters: {
+          ...asked!.queryParameters,
+          'redirect_uri': 'http://127.0.0.1:43219/callback',
+        },
+      ),
+    );
+    expect(status, 400);
+    expect(page, isNot(contains('href')));
+    expect(log, [
+      'Sign-in page: shown, asked by Alkion',
+      startsWith('Sign-in page: shown, asked by Dart'),
+      startsWith('Sign-in page: refused, asked by Dart'),
+    ]);
   });
 
   test('a cycle during a Disconnect that fails does not pause sync', () async {
