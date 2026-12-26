@@ -56,7 +56,8 @@ and, in a live workout, from the exercise menu ("Show exercise").
 The film plays on the exercise page, in the place of the still:
 
 - It starts by itself, silent and in a loop. Music of other apps goes on.
-- With reduced motion or battery saver it does not start; a tap starts it.
+- With reduced motion or battery saver it does not start; a tap starts it. The app
+  reads these two settings on Android only so far, so on iOS it always starts.
 - A tap pauses it, another continues it.
 - It stops when the page is closed or covered, or the app is in the background.
 
