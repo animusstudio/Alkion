@@ -49,8 +49,9 @@ ANDROID_USER_HOME=/tmp/alkion-debug-user make -C app build-apk
 ```
 
 The default flavor is `dev` (`dev.animusstudio.alkion.dev`, Alkion Dev);
-`ALKION_FLAVOR=supported` selects `dev.animusstudio.alkion`. These commands build
-only. They do not select a device, install or launch an app.
+`ALKION_FLAVOR=supported` selects the store version, `com.animusbase.alkion`
+(Alkion). Both can be installed side by side. These commands build only. They do
+not select a device, install or launch an app.
 
 For an optimized, private release-mode test APK (dev package, arm64 only), reuse
 the **same disposable Android user directory and debug certificate** as the
@@ -63,10 +64,9 @@ ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_LOCAL_RELEASE_TEST=1 \
 ```
 
 This opt-in uses release-mode compilation with disposable debug signing.
-Gradle permits only `assembleDevRelease` for this route;
-supported-flavor release builds and bundles remain blocked. Without the opt-in,
-all release tasks remain blocked. Builds never read inherited `key.properties`;
-final release identity/signing remain separate owner decisions.
+Gradle permits only `assembleDevRelease` for this route. Apart from it and the
+[store build](#store-build), all release tasks remain blocked. Builds never read
+an inherited `key.properties`.
 
 For Flutter's profile mode (the same dev package, arm64 only, signed like a
 debug build with the same disposable certificate), use the separate opt-in:
@@ -78,6 +78,63 @@ ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_LOCAL_PROFILE_TEST=1 \
 
 Gradle permits only `assembleDevProfile` for this route and blocks every
 profile task without the opt-in. The two opt-ins exclude each other.
+
+### Store build
+
+One command makes the signed app bundle for a store, another the signed APK of
+the same version (`com.animusbase.alkion`):
+
+```sh
+export ALKION_SIGNING_PROPERTIES=/full/path/outside/the/repository/signing.properties
+make -C app build-store-bundle   # build/app/outputs/bundle/supportedRelease/
+make -C app build-store-apk      # build/app/outputs/flutter-apk/
+```
+
+They need `ANDROID_HOME`, Java 21 and the Flutter-pinned NDK (from the SDK, or
+`ANDROID_NDK_DIR`). The signing file has one `name=value` per line; the value is
+everything after the first `=`, as written, with no quotes and no escapes:
+
+```properties
+# The app key signs the APK.
+app.storeFile=/full/path/app.p12
+app.storePassword=...
+app.keyAlias=app
+app.keyPassword=...
+# The upload key signs the bundle; the store signs the app itself.
+upload.storeFile=/full/path/upload.p12
+upload.storePassword=...
+upload.keyAlias=upload
+upload.keyPassword=...
+```
+
+Each build needs only its own four entries. `keytool` makes a key and asks for
+the password (a PKCS12 file uses the same one for the key):
+
+```sh
+keytool -genkeypair -storetype PKCS12 -keystore /full/path/app.p12 -alias app \
+  -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=Alkion"
+```
+
+- Keep the files readable for yourself only, and keep a copy of the app key: with
+  a lost key, installed apps can never be updated. The APK and the app from a
+  store replace each other only when the store signs with the same app key.
+- `android/app/build.gradle.kts` stops the build when the signing file or a key
+  file is missing or inside the repository, when a password or a name is wrong,
+  and for the Android debug certificate. It names the entry, never a value.
+- The two targets run alone: not with the private test routes above, not with
+  `ALKION_SYNC_DEFAULT_SERVER` (the server address of a store build is empty) and
+  not with another Dart define.
+- The bundle holds arm64 and x86_64 (Chromebooks, emulators): a store sends each
+  device only its own. The APK holds arm64. 32-bit ARM is left out because it was
+  never tested; it can be added later, while an ABI can hardly be taken away.
+- Afterwards the catalog, body figure and Android library checks run on the
+  file, and `tool/verify_store_build.py` checks ID, version, permissions, 16 KB
+  alignment, license notices and the signature, and prints size and SHA-256.
+- The compiled code names the folder it was built in. For a file that goes to
+  other people, build in a clean clone in a neutral folder, such as `/tmp/alkion`.
+
+`make -C app test-release-guards` checks what Gradle lets run, with throwaway
+keys and without building; `test-store-build` tests the check of the made file.
 
 The sync connection is compiled into every build; there is no build flag.
 The optional `ALKION_SYNC_DEFAULT_SERVER=<address>`, set on the command line or

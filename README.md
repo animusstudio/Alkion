@@ -21,8 +21,8 @@ makes no request, and sync is not a backup. First use offers Start on this
 phone, Sign in or Restore a backup; existing profiles open directly. The earlier
 manual send of one workout to an Animus connection is retired
 ([disposition](docs/alkion/legacy-retirement.md)). OTA updates remain separate
-work. Final release identity and signing remain open; this repository does not
-publish signed APKs or backend images automatically.
+work. A [store build](app/README.md#store-build) is signed with keys outside this
+repository, which does not publish signed APKs or backend images automatically.
 
 ## Development
 
