@@ -13,7 +13,7 @@
     "redirect_uri": {
       "description": "One of the app's published redirect addresses.",
       "type": "string",
-      "pattern": "^(dev\\.animusstudio\\.alkion(\\.dev)?:/oauth2redirect|http://127\\.0\\.0\\.1:[0-9]{1,5}/callback)$"
+      "pattern": "^((com\\.animusbase\\.alkion|dev\\.animusstudio\\.alkion\\.dev):/oauth2redirect|http://127\\.0\\.0\\.1:[0-9]{1,5}/callback)$"
     },
     "refresh_token": { "type": "string", "minLength": 1, "maxLength": 8192 }
   },

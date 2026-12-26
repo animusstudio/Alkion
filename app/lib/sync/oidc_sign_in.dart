@@ -53,14 +53,15 @@ final class OidcSyncSignIn implements SyncOidcPort {
   /// Sync protocol section 4.3: the release and development Android builds
   /// have their own scheme; Linux uses an RFC 8252 loopback port.
   static Future<Uri> publishedRedirectUri() async {
-    if (Platform.isAndroid) {
-      return Uri.parse('${AlkionIdentity.applicationId}:/oauth2redirect');
-    }
+    if (Platform.isAndroid) return androidRedirectUri(AlkionIdentity.current);
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = socket.port;
     await socket.close();
     return Uri.parse('http://127.0.0.1:$port/callback');
   }
+
+  static Uri androidRedirectUri(AlkionVariant variant) =>
+      Uri.parse('${variant.applicationId}:/oauth2redirect');
 
   @override
   Future<SyncTokens?> signIn(OidcSignIn oidc) async {

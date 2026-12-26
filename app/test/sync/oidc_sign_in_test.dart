@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:alkion/sync/signin/browser_port.dart';
 import 'package:alkion/sync/core/discovery.dart';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:alkion/identity/alkion_identity.dart';
 import 'package:alkion/sync/core/tokens.dart';
 import 'package:alkion/sync/oidc_sign_in.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +29,46 @@ void main() {
   );
   Matcher fails(SyncOidcFailureKind kind) =>
       throwsA(isA<SyncOidcFailure>().having((f) => f.kind, 'kind', kind));
+
+  test('both Android builds return to the address the protocol publishes', () {
+    const docs = '../docs/alkion/sync-protocol';
+    final page = File('$docs.md').readAsStringSync();
+    final schema =
+        jsonDecode(
+              File(
+                '$docs/schemas/oidc-code-token-request.schema.json',
+              ).readAsStringSync(),
+            )
+            as Map;
+    final address = RegExp(
+      ((schema['properties'] as Map)['redirect_uri'] as Map)['pattern']
+          as String,
+    );
+    for (final (variant, build, uri) in [
+      (
+        AlkionVariant.supported,
+        'release builds',
+        'com.animusbase.alkion:/oauth2redirect',
+      ),
+      (
+        AlkionVariant.dev,
+        'development builds',
+        'dev.animusstudio.alkion.dev:/oauth2redirect',
+      ),
+    ]) {
+      expect('${OidcSyncSignIn.androidRedirectUri(variant)}', uri);
+      expect(page, contains('| Android, $build | `$uri` |'));
+      expect(address.hasMatch(uri), isTrue);
+    }
+    expect(address.hasMatch('http://127.0.0.1:43219/callback'), isTrue);
+    for (final other in [
+      'dev.animusstudio.alkion:/oauth2redirect',
+      'com.animusbase.alkion.dev:/oauth2redirect',
+      'comXanimusbase.alkion:/oauth2redirect',
+    ]) {
+      expect(address.hasMatch(other), isFalse, reason: other);
+    }
+  });
 
   test('authorization code with PKCE against the discovery issuer', () async {
     final browser = FakeBrowser((uri, _, _) async => issuer.authorize(uri));

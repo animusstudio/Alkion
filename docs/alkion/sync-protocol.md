@@ -226,9 +226,13 @@ to the sync server; with `oidc_code` (section 4.6) it holds the server's.
 
 | Build | Redirect address |
 | --- | --- |
-| Android, release builds | `dev.animusstudio.alkion:/oauth2redirect` |
+| Android, release builds | `com.animusbase.alkion:/oauth2redirect` |
 | Android, development builds | `dev.animusstudio.alkion.dev:/oauth2redirect` |
 | Desktop development builds (Linux) | `http://127.0.0.1:<port>/callback`, any port (RFC 8252 loopback) |
+
+Changed on 2026-12-26, before the first release: until then this table gave
+release builds `dev.animusstudio.alkion:/oauth2redirect`. No released app used
+it, so an operator who registered it replaces it.
 
 - The app sends the access token to the API as a bearer token. How the server
   checks it (signature, audience, scopes) is its business.
