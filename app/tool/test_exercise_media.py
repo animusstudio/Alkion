@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 import exercise_media as media
 
-LICENSE = b'Synthetic, CC BY-NC-ND 4.0'
+CREDIT = b'Synthetic psychonaut0, CC BY-NC-ND 4.0, BodyParts3D, CC BY 4.0'
 STILL = 'stills/a_press.webp'
 FILM = 'films/a_press.mp4'
 
@@ -21,7 +21,7 @@ def chunk(name, body):
     return name + len(body).to_bytes(4, 'little') + body + b'\0' * (len(body) % 2)
 
 
-def still(side=960, flags=4, rights=LICENSE, extra=b''):
+def still(side=960, flags=4, rights=CREDIT, extra=b''):
     size = (side - 1).to_bytes(3, 'little')
     body = b'WEBP' + chunk(b'VP8X', bytes([flags, 0, 0, 0]) + size + size)
     body += chunk(b'VP8 ', b'synthetic') + extra
@@ -45,7 +45,7 @@ def track(kind=b'vide', coding=b'avc1', side=960, profile=77, level=32):
         box(b'minf', box(b'stbl', box(b'stsd', bytes(7), b'\1', box(coding, sample, config))))))
 
 
-def film(*tracks, rights=LICENSE):
+def film(*tracks, rights=CREDIT):
     notice = box(b'udta', box(b'meta', bytes(4), box(b'ilst', box(
         b'cprt', box(b'data', bytes(8), rights))))) if rights else b''
     return (box(b'ftyp', b'isom') + box(b'moov', *(tracks or [track()]), notice)
@@ -159,8 +159,11 @@ class ExerciseMediaTest(unittest.TestCase):
                 content = self.files.pop(name)
                 self.refuses(f'{name}: missing')
                 self.files[name] = content
-        self.files['films/c_curl.mp4'] = film()
-        self.refuses('films/c_curl.mp4: not in the manifest')
+        for name in ('films/c_curl.mp4', 'films/.a_press.mp4', 'manifest-old.json', 'work/a.txt'):
+            with self.subTest(name):
+                self.files[name] = film()
+                self.refuses(f'{name}: not in the manifest')
+                del self.files[name]
 
     def test_rejects_a_missing_noise_or_notice(self):
         for name in media.EXTRAS:
@@ -170,8 +173,8 @@ class ExerciseMediaTest(unittest.TestCase):
                 self.files[name] = content
 
     def test_rejects_changed_bytes(self):
-        for name, content in ((STILL, still(rights=LICENSE + b'!')),
-                              (FILM, film(rights=LICENSE + b'!'))):
+        for name, content in ((STILL, still(rights=CREDIT + b'!')),
+                              (FILM, film(rights=CREDIT + b'!'))):
             with self.subTest(name):
                 before = self.files[name]
                 self.files[name] = content
@@ -185,9 +188,10 @@ class ExerciseMediaTest(unittest.TestCase):
                 (still(side=640), '640 x 640, not 960 x 960'),
                 (still(flags=6), 'animated'),
                 (still(extra=chunk(b'ANMF', b'frame')), 'animated'),
-                (still(rights=b''), 'no copyright'),
-                (still(rights=b'Synthetic, CC BY-SA 4.0'), 'no copyright')):
-            with self.subTest(message):
+                (still(rights=b''), 'no full credit'),
+                *((still(rights=CREDIT.replace(part, b'x')), 'no full credit')
+                  for part in media.CREDIT)):
+            with self.subTest(content):
                 self.replace(STILL, content)
                 self.refuses(f'{STILL}: {message}')
 
@@ -201,8 +205,10 @@ class ExerciseMediaTest(unittest.TestCase):
                 (film(track(side=640)), '640 x 640, not 960 x 960'),
                 (film(track(profile=100)), 'not the Main profile'),
                 (film(track(level=40)), 'level above 3.2'),
-                (film(rights=b''), 'no copyright')):
-            with self.subTest(message):
+                (film(rights=b''), 'no full credit'),
+                *((film(rights=CREDIT.replace(part, b'x')), 'no full credit')
+                  for part in media.CREDIT)):
+            with self.subTest(content):
                 self.replace(FILM, content)
                 self.refuses(f'{FILM}: {message}')
 
@@ -225,8 +231,8 @@ class ExerciseMediaTest(unittest.TestCase):
         self.catalog['catalog_revision'] = 'synthetic.2'
         self.refuses('another catalog revision')
 
-    def write_apk(self, files, *others):
-        root = 'assets/flutter_assets/assets/exercise_media/'
+    def write_apk(self, files, *others, module=''):
+        root = module + 'assets/flutter_assets/assets/exercise_media/'
         with warnings.catch_warnings(), ZipFile(self.apk, 'w') as apk:
             warnings.simplefilter('ignore')  # A name that is there twice.
             for name, content in [*((root + name, body) for name, body in files), *others]:
@@ -250,6 +256,14 @@ class ExerciseMediaTest(unittest.TestCase):
                 self.write_apk(files, *others)
                 with self.assertRaisesRegex(ValueError, message):
                     media.verify_apk(self.apk, self.media)
+
+    def test_a_bundle_holds_them_in_its_base_module(self):
+        good, config = list(self.files.items()), ('BundleConfig.pb', b'x')
+        self.write_apk(good, config, module='base/')
+        self.assertEqual(media.verify_apk(self.apk, self.media), 2)
+        self.write_apk(good, config)
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            media.verify_apk(self.apk, self.media)
 
 
 if __name__ == '__main__':

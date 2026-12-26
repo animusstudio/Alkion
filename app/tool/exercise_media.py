@@ -3,8 +3,8 @@
 
 Without an option: assets/exercise_media/ against its manifest, the bundled
 catalog and the committed Dart table. With --write, the same checks and then
-the table is written. With --apk, the same files inside that APK are checked
-against the manifest instead.
+the table is written. With --apk, the same files inside that APK or app bundle
+are checked against the manifest instead.
 """
 import argparse
 from collections import Counter
@@ -28,7 +28,9 @@ EXTRAS = ('NOTICE.md', 'noise.png')
 SIDE = 960
 MAIN_PROFILE = 77
 MAX_LEVEL = 32
-LICENSE = b'CC BY-NC-ND 4.0'
+# Every file names its licensor, its license and the source of the muscles,
+# whose own license asks for that credit.
+CREDIT = (b'psychonaut0', b'CC BY-NC-ND 4.0', b'BodyParts3D', b'CC BY 4.0')
 # Everything the Dart table repeats from the manifest is one of these.
 NAME = re.compile(r'[a-z0-9]+(_[a-z0-9]+)*')
 SHA256 = re.compile(r'[0-9a-f]{64}')
@@ -115,8 +117,12 @@ def check_catalog(manifest, catalog):
                 raise ValueError(f'{key}: {field} differs from the catalog')
 
 
+def credited(text):
+    return all(part in text for part in CREDIT)
+
+
 def check_still(content):
-    """One WebP picture of 960 x 960 that names its license."""
+    """One WebP picture of 960 x 960 with its credit."""
     if content[:4] != b'RIFF' or content[8:12] != b'WEBP':
         raise ValueError('not a WebP')
     chunks, at = {}, 12
@@ -130,7 +136,7 @@ def check_still(content):
     # A WebP without it cannot hold metadata.
     header = chunks.get(b'VP8X', b'')
     if len(header) != 10:
-        raise ValueError('no copyright')
+        raise ValueError('no full credit')
     if header[0] & 2 or b'ANIM' in chunks or b'ANMF' in chunks:
         raise ValueError('animated')
     width, height = (int.from_bytes(header[start:start + 3], 'little') + 1 for start in (4, 7))
@@ -138,8 +144,8 @@ def check_still(content):
         raise ValueError(f'{width} x {height}, not {SIDE} x {SIDE}')
     if b'VP8 ' not in chunks and b'VP8L' not in chunks:
         raise ValueError('no picture')
-    if not any(LICENSE in chunks.get(name, b'') for name in (b'XMP ', b'EXIF')):
-        raise ValueError('no copyright')
+    if not any(credited(chunks.get(name, b'')) for name in (b'XMP ', b'EXIF')):
+        raise ValueError('no full credit')
 
 
 def boxes(content):
@@ -168,7 +174,7 @@ def box(content, *path):
 
 
 def check_film(content):
-    """One silent H.264 film of 960 x 960 that names its license."""
+    """One silent H.264 film of 960 x 960 with its credit."""
     if content[4:8] != b'ftyp':
         raise ValueError('not an MP4')
     movie = box(content, b'moov')
@@ -191,8 +197,8 @@ def check_film(content):
         raise ValueError('not the Main profile')
     if not 0 < int.from_bytes(config[3:4], 'big') <= MAX_LEVEL:
         raise ValueError(f'level above {MAX_LEVEL / 10}')
-    if LICENSE not in box(movie, b'udta', b'meta', b'ilst', b'cprt', b'data'):
-        raise ValueError('no copyright')
+    if not credited(box(movie, b'udta', b'meta', b'ilst', b'cprt', b'data')):
+        raise ValueError('no full credit')
 
 
 def dart_table(manifest):
@@ -217,12 +223,10 @@ def verify(media=MEDIA, catalog=CATALOG, table=TABLE, write=False):
     manifest = read_manifest((media / 'manifest.json').read_bytes())
     check_catalog(manifest, json.loads(catalog.read_bytes()))
     files = media_files(manifest)
+    # The whole folder, so that no working file gets into the repository.
     check_names((path.relative_to(media).as_posix()
-                 for folder in ('stills', 'films') if (media / folder).is_dir()
-                 for path in (media / folder).iterdir()), files.keys())
-    for name in EXTRAS:
-        if not (media / name).is_file():
-            raise ValueError(f'{name}: missing')
+                 for path in media.rglob('*') if not path.is_dir()),
+                {'manifest.json', *EXTRAS, *files})
     for name, expected in files.items():
         content = (media / name).read_bytes()
         check_bytes(name, content, expected)
@@ -239,16 +243,18 @@ def verify(media=MEDIA, catalog=CATALOG, table=TABLE, write=False):
 
 
 def verify_apk(apk_path, media=MEDIA):
-    """Check the files inside an APK and return how many exercises it holds."""
+    """Check the files inside an APK or bundle and return how many exercises it holds."""
     manifest = read_manifest((media / 'manifest.json').read_bytes())
     files = media_files(manifest)
     for name in EXTRAS:
         files[name] = hashlib.sha256((media / name).read_bytes()).hexdigest()
     with ZipFile(apk_path) as apk:
         names = apk.namelist()
-        root = APK_ASSETS + 'exercise_media/'
+        # A bundle keeps the files of the APK in its base module.
+        assets = ('base/' if 'BundleConfig.pb' in names else '') + APK_ASSETS
+        root = assets + 'exercise_media/'
         for name in names:
-            if name.startswith(APK_ASSETS + 'exercise_artwork/'):
+            if name.startswith(assets + 'exercise_artwork/'):
                 raise ValueError(f'{name}: an earlier picture')
         check_names((name[len(root):] for name in names if name.startswith(root)), files.keys())
         for name, expected in files.items():
