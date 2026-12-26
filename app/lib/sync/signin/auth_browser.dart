@@ -15,12 +15,14 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
   SystemAnimusBrowser({
     required this.platform,
     OidcAndroidHostApi? android,
+    OidcAppleHostApi? apple,
     Future<bool> Function(Uri)? launch,
     this.flowTimeout = maxFlowTimeout,
     @visibleForTesting DateTime Function()? wallClock,
     @visibleForTesting Duration Function()? monotonicClock,
   }) : assert(flowTimeout > Duration.zero && flowTimeout <= maxFlowTimeout),
        _android = android ?? OidcAndroidHostApi(),
+       _apple = apple ?? OidcAppleHostApi(),
        _launch = launch,
        _wallClock = wallClock ?? DateTime.now,
        _monotonicClock = monotonicClock ?? animusMonotonicNow;
@@ -31,6 +33,7 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
 
   final AnimusPlatform platform;
   final OidcAndroidHostApi _android;
+  final OidcAppleHostApi _apple;
   final Future<bool> Function(Uri)? _launch;
   final Duration flowTimeout;
   final DateTime Function() _wallClock;
@@ -76,22 +79,17 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
     int epoch,
     AnimusSignInWindow window,
   ) async {
-    if (platform == AnimusPlatform.android) {
+    if (_nativeWindow) {
       // The plugin reports its own flow timeout as USER_CANCELLED. Alkion owns
       // the bound: this timer fires first (the plugin arms its copy only after
       // opening the tab), and the elapsed check covers a plugin-first race.
       final timer = Timer(flowTimeout, () {
         window.timerFired = true;
-        unawaited(_android.cancel().catchError((Object _) {}));
+        unawaited(_closeNative().catchError((Object _) {}));
       });
       bool expired() => _expired(window);
       try {
-        final value = await _android.authorize(
-          authorizationUri.toString(),
-          redirectUri.toString(),
-          redirectUri.scheme,
-          {'flowTimeoutSeconds': flowTimeout.inSeconds},
-        );
+        final value = await _openNative(authorizationUri, redirectUri);
         if (_closed || epoch != _epoch) return null;
         // A callback after the bound is never exchanged.
         if (expired()) throw const AnimusBrowserTimedOut();
@@ -191,6 +189,28 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
     }
   }
 
+  bool get _nativeWindow => platform != AnimusPlatform.linux;
+
+  /// The plugin's own window: a browser tab on Android, the system's sign-in
+  /// window on iOS. The latter is private: it keeps and reuses no cookies.
+  /// Closing either ends in USER_CANCELLED.
+  Future<String?> _openNative(Uri authorizationUri, Uri redirectUri) {
+    final uri = authorizationUri.toString(), redirect = redirectUri.toString();
+    final options = {'flowTimeoutSeconds': flowTimeout.inSeconds};
+    return platform == AnimusPlatform.ios
+        ? _apple.authorizeApple(
+            uri,
+            redirect,
+            redirectUri.scheme,
+            true,
+            options,
+          )
+        : _android.authorize(uri, redirect, redirectUri.scheme, options);
+  }
+
+  Future<void> _closeNative() =>
+      platform == AnimusPlatform.ios ? _apple.cancelApple() : _android.cancel();
+
   @override
   Future<void> cancel() async {
     _epoch++;
@@ -199,7 +219,7 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
     final server = _server;
     _server = null;
     if (server != null) await server.close(force: true);
-    if (platform == AnimusPlatform.android) await _android.cancel();
+    if (_nativeWindow) await _closeNative();
   }
 
   @override
