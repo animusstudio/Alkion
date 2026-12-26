@@ -77,13 +77,19 @@ migration, READY, deployment or a release.
 
 New owner-controlled software is licensed under [AGPL-3.0-only](LICENSE), with
 prior public MIT permissions preserved in [the legacy notice](LICENSES/MIT-legacy.txt).
-The 1,542 owner exercise illustrations, in both editions, are separately licensed
-[CC BY-SA 4.0](app/assets/exercise_artwork/NOTICE.md). The 3D body figure is
-also [CC BY-SA 4.0](app/android/app/src/main/assets/body_models/NOTICE.md). Workout Guide assets
+The 453 exercise stills and 453 exercise films, by psychonaut0, are separately
+licensed [CC BY-NC-ND 4.0](app/assets/exercise_media/NOTICE.md): no commercial
+use and no sharing of changed versions. Anyone who distributes Alkion
+commercially must take them out first or get separate written permission. Their
+muscles come from BodyParts3D, © The Database Center for Life Science, CC BY 4.0.
+The exercise illustrations of earlier published versions stay under CC BY-SA 4.0
+in those versions. The 3D body figure is
+[CC BY-SA 4.0](app/android/app/src/main/assets/body_models/NOTICE.md). Workout Guide assets
 (kept in source, not bundled in the app), bundled fonts and other third-party
 material retain their own terms and notices.
 
-Both licenses permit compliant commercial reuse without payment or mandatory
-project affiliation. Separate terms may be discussed only for rights the owner
-controls. See [scope and notices](NOTICE.md), [licensing and commercial options](docs/alkion/licensing.md)
+The AGPL-3.0-only and CC BY-SA 4.0 licenses permit compliant commercial reuse
+without payment or mandatory project affiliation. The license of the exercise
+stills and films does not permit commercial use. Separate terms may be discussed
+only for rights the owner controls. See [scope and notices](NOTICE.md), [licensing and commercial options](docs/alkion/licensing.md)
 and [exercise media attribution](docs/alkion/exercise-media.md).

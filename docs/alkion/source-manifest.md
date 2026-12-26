@@ -2,9 +2,10 @@
 
 Pre-1.0 development source; final application ID, signing and release remain
 open. The [current licensing contract](licensing.md) covers new owner-controlled
-software under AGPL-3.0-only and the 771 owner exercise WebPs, with the
-771 of the female edition, under CC BY-SA 4.0,
-with retained legacy MIT and third-party/font permissions. A publication snapshot
+software under AGPL-3.0-only, with retained legacy MIT and third-party/font
+permissions, and the 453 exercise stills and 453 films under CC BY-NC-ND 4.0. The
+exercise illustrations of earlier published versions stay under CC BY-SA 4.0 in
+those versions. A publication snapshot
 is being prepared after public base `9366452b51e8d9f43a96ed361241ba90337dbc33`;
 original unpublished history must be preserved privately before local-main
 replacement. Dated source/qualification SHAs below remain historical evidence,

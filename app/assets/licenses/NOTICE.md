@@ -21,16 +21,21 @@ and associated software documentation, subject to that legacy boundary and
 separately identified terms. It does not replace third-party licenses or grant
 rights in every file in this repository:
 
-- The 771 owner exercise illustrations in
-  `app/assets/exercise_artwork/images/*.webp` and the 771 of the female edition in
-  `app/assets/exercise_artwork/female/*.webp` have the separate
-  [CC BY-SA 4.0 artwork notice](app/assets/exercise_artwork/NOTICE.md).
+- The 453 exercise stills in `app/assets/exercise_media/stills/` and the 453
+  films in `app/assets/exercise_media/films/`, by psychonaut0, have the separate
+  [CC BY-NC-ND 4.0 notice](app/assets/exercise_media/NOTICE.md)
+  ([licence text](LICENSES/CC-BY-NC-ND-4.0.txt)): no commercial use and no
+  sharing of changed versions. Anyone who distributes Alkion commercially must
+  take them out first or get separate written permission. Their muscles come from
+  BodyParts3D, © The Database Center for Life Science, CC BY 4.0. `noise.png`
+  beside them is part of the software (AGPL-3.0-only). The exercise illustrations
+  of earlier published versions stay under CC BY-SA 4.0 in those versions.
 - The exercise catalog data in `app/assets/catalog/` (exercises, search terms,
   browse groups, muscle profiles and their schemas) is by psychonaut0 and is
   licensed under **CC BY-SA 4.0** to the extent rights exist in that data. It is
-  separate from this software grant and from the artwork. An application may
-  display or bundle unchanged copies of it, with its notices intact, without that
-  application's code becoming subject to ShareAlike. See the
+  separate from this software grant and from the exercise stills and films. An
+  application may display or bundle unchanged copies of it, with its notices
+  intact, without that application's code becoming subject to ShareAlike. See the
   [catalog data notice](app/assets/catalog/NOTICE.md),
   [provenance](app/assets/catalog/PROVENANCE.md) and
   [licence text](app/assets/catalog/LICENSE.txt). Much of it is unreviewed
@@ -51,12 +56,10 @@ rights in every file in this repository:
 - Bundled fonts retain their accompanying OFL notices. Other third-party
   software, study material and assets retain their own terms and notices.
 - Brand/launcher artwork, names and trademarks, distinct non-software artwork
-  and external source content beyond the licensed illustrations and body figure
-  are outside this new software/artwork grant; their existing
-  rights and permissions are unchanged. The bundled catalog data has its own
-  grant, above. Rights in the licensed illustrations
-  continue across copies, media, formats and permitted adaptations. Private
-  source files are not supplied; CC BY-SA does not require publishing them.
+  and external source content are outside the new software grant unless a licence
+  above covers them; their existing rights and permissions are unchanged. The
+  bundled catalog data has its own grant, above. The working files of the stills
+  and films are not part of this repository.
 
 Keep these scope notices, the applicable license texts and third-party notices
 with source redistribution. The [licensing guide](docs/alkion/licensing.md)

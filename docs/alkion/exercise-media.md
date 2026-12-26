@@ -1,251 +1,111 @@
 # Offline exercise media
 
-Exercise media is bundled for local recognition. It does not establish muscle
-evidence, validate technique, or make coaching or medical claims. There is no
-network media lookup or automatic playback. A missing or incompatible media
-registration leaves the exercise usable without an image.
+Exercise media is bundled for local recognition: one still and one short film for
+each exercise of the bundled catalog. It does not establish muscle evidence,
+validate technique, or make coaching or medical claims. There is no network media
+lookup. Only the film of the open exercise page plays by itself. An exercise
+without media stays fully usable.
 
-## Owner exercise artwork
+## Exercise stills and films
 
-The primary catalog image is one reviewed owner illustration for each of the
-771 variants in the catalog revision recorded by
-`app/assets/exercise_artwork/manifest.json`. The manifest records the stable
-variant key, revision, equipment, complete facets, selected illustration,
-source-sheet digest, extraction details, output digest and review status. The
-images are opaque, single-still, 640 × 640 lossless WebP files. The published
-tree contains no source-sheet paths. The coverage report is generated from the
-manifest and, when supplied, an explicit catalog; variant identity does not by
-itself establish visual correctness.
+`app/assets/exercise_media/` holds:
 
-The [owner artwork notice](../../app/assets/exercise_artwork/NOTICE.md) grants
-CC BY-SA 4.0 for those 771 WebPs and the 771 of the female edition, with psychonaut0 attribution, source/license
-links, change marking and the applicable ShareAlike conditions. Commercial reuse
-is permitted. The [licensing guide](licensing.md) separates this grant from
-AGPL-covered software, retained MIT material and other asset terms. Private
-source-sheet originals are not supplied, and CC BY-SA does not require publishing
-them. Rights in the licensed illustrations continue across copies, media,
-formats and permitted adaptations; distinct private content remains outside the
-grant. Extraction and visual review are not evidence of anatomical correctness;
-licensing does not authorize a public push or establish muscle evidence.
+- `stills/KEY.webp`: 453 pictures, 960 x 960, of the app's own 3D figure;
+- `films/KEY.mp4`: 453 silent H.264 films of the movements, 960 x 960;
+- `manifest.json`: the catalog revision and, for each exercise, its variant key,
+  revision, equipment, facets, the person's place in the still and the SHA-256 of
+  both files;
+- `noise.png`: the noise the fine pattern is drawn with;
+- `NOTICE.md`: the license and the credits.
 
-`app/lib/catalog/catalog_artwork.dart` resolves an image only when the catalog
-variant has the exact registered key, revision, equipment and complete facet
-map in the selected artwork edition. Settings → Artwork reuses the existing
-Male/Female preference; it describes the illustrations, not profile gender.
-Rows, navigation previews and an already open details sheet update when it
-changes, preserving exercise choices, favorites and history. A missing selected
-edition never substitutes an image from the other edition.
+The stills and films are licensed CC BY-NC-ND 4.0, without commercial use or
+shared changed versions; `noise.png` is part of the software (AGPL-3.0-only). The
+[notice](../../app/assets/exercise_media/NOTICE.md) and the
+[licensing guide](licensing.md#exercise-pictures-and-films) give the terms. There
+is one set for everybody.
 
-Missing or additional facets, changed equipment or revision, unknown
-variants, and custom choices fail closed; names, family IDs and fuzzy matches
-do not participate. The catalog still supplies exercise identity and behavior.
+### How an exercise finds its files
 
-The catalog result row shows a decorative 52 × 56 thumbnail, and the details
-sheet shows the same single still. Both use a black background and contain-fit
-display, preserving the silver stipple and coral overlays without theme tint.
-Images decode lazily at a device-pixel-ratio-adjusted size capped at 192 × 192
-for thumbnails and 1024 × 1024 for details. The thumbnail does not duplicate
-the spoken exercise label; details expose the image semantics. The single still
-has no position selector or playback. Image failures show a fallback while
-preserving exercise selection and detail actions.
+`app/lib/catalog/catalog_artwork.dart` gives a catalog variant its still and film
+only when the variant has the exact registered key, revision, equipment and
+complete facet map. A changed revision or equipment, a missing or additional
+facet, an unknown variant and a custom exercise get none; names, family IDs and
+fuzzy matches take no part. The catalog still supplies exercise identity and
+behavior.
 
-The preparation tool uses Pillow only outside the app runtime and does not
-download sources or modify images. From the Alkion repository root, verify the
-male/female manifests, files and generated registrations with:
+A family or a collection in navigation has no execution of its own. One table in
+the same file names the exercise whose still stands for each of them, whatever the
+locale or sort order. It registers nothing and changes no identity. The table of
+exercises, `catalog_artwork_data.dart`, is generated from the manifest.
 
-```sh
-python3 app/tool/prepare_exercise_artwork.py
-```
+### How they are drawn
 
-Both editions are bundled for offline use. Their separate generated Dart tables
-contain reviewed registrations only. Regenerate both with `--write`;
-`--manifest app/assets/exercise_artwork/female-manifest.json` limits validation
-and generation to that edition. The default validates both editions before
-writing either table. To reconcile against an explicit
-catalog file and write a coverage receipt, use:
+The files hold light and the share of the worked muscle, no colour. The phone
+draws the ink, the accent colour chosen in Profile for the worked muscle, and a
+fine pattern (`app/shaders/exercise.frag`). Where the shader cannot draw, a colour
+matrix gives the same colours without the pattern.
 
-```sh
-python3 app/tool/prepare_exercise_artwork.py \
-  --catalog /path/to/catalog.json \
-  --receipt /tmp/exercise-artwork-coverage.json
-```
+Lists cut the still to the person, using the place in the manifest. The exercise
+page shows the whole picture. The page opens from Library, the picker, the plan
+and, in a live workout, from the exercise menu ("Show exercise").
 
-The catalog argument is an explicit external input; the tool does not discover
-catalogs or owner data. The receipt contains counts and unresolved semantic
-keys, not local source paths. Verification checks manifest semantics, image
-digests, lossless WebP format, dimensions, opaque still-image properties, exact
-asset inventory and generated registrations. These checks do not grant artwork
-rights or qualify visual appearance on a device.
+### The film
 
-## Numbered local review library
+The film plays on the exercise page, in the place of the still:
 
-Open [`tools/artwork-library/index.html`](../../tools/artwork-library/index.html)
-directly in a browser. It works offline through `file://`; no CDN or app setting
-is required. The page uses the bundled fonts and
-selected image files. Search by exact library number (with an optional `#`) or
-part of an English catalog name. Select an image to inspect it, switch editions,
-or open its full-size file. Escape closes inspection; Previous/Next and the left
-and right arrow keys move through the displayed results in their current order.
+- It starts by itself, silent and in a loop. Music of other apps goes on.
+- With reduced motion or battery saver it does not start; a tap starts it.
+- A tap pauses it, another continues it.
+- It stops when the page is closed or covered, or the app is in the background.
 
-**Show → Latest regenerated** limits the current edition to the reviewed
-regeneration cohort (source illustrations 2021–2360: 77 male and 93 female
-selections). **Order → Newest artwork first** sorts by descending source
-illustration, with exercise number breaking ties. The default remains all images
-in exercise-number order. Search composes with both controls. Edition comparison
-keeps the selected exercise; navigation is disabled when its counterpart is
-outside the filtered results. The URL preserves edition, Show, Order, search and
-inspection, including a [latest/newest view](../../tools/artwork-library/index.html#edition=male&scope=latest&order=newest).
+### Without a file or a player
 
-Use **Mark for regen** on a card or in inspection to flag the current edition.
-Male and female marks are separate; pressing a marked control removes its mark.
-To save each change automatically to a JSON file, run the local helper from the
-repository root with an explicit queue path outside this public repository
-(the parent directory must already exist):
+Linux has no video player and keeps the still, and so does a film that cannot
+play. A missing still shows the unavailable-picture sign. The exercise, its
+selection and its actions stay usable in every case.
+
+### What the tool checks
+
+`app/tool/exercise_media.py` needs Python's standard library only.
 
 ```sh
-python3 app/tool/serve_artwork_library.py --queue /path/to/regeneration-queue.json --port 8766
+make -C app verify-exercise-media
+make -C app test-exercise-media
 ```
 
-Open `http://127.0.0.1:8766/tools/artwork-library/`. The helper binds only to
-loopback and initializes an empty file only when absent. **Saved in queue file**
-confirms the latest acknowledged file contents; failures show **Save not
-confirmed** and a Retry action. A lost response may have followed a successful
-write: the viewer reconciles the file, and retrying the same desired change is
-idempotent. Concurrent tabs update one mark at a time without replacing each
-other's entries. Unknown, corrupt or newer queue files are preserved and block
-writes until the owner resolves them. A regular static HTTP server can display
-the gallery, but marking requires this helper; its unavailable API shows Retry.
+It checks the manifest; that its revision and every exercise's key, revision,
+equipment and facets equal the bundled catalog, with none missing or left over;
+that the folder holds exactly the files above; every still's and film's SHA-256,
+format and size, and the credit inside the file; that a film is one silent H.264
+track the phones can play; and that the committed Dart table equals the manifest.
+The APK builds run it before the build, and again with `--apk` to check the files
+inside the result and that no earlier picture is in it. These checks grant no
+rights and do not show how a picture looks on a device.
 
-The queue format is `alkion-artwork-regeneration-v1`, with an `entries` array.
-Each entry records the stable `number`, `variant_key`, `edition`, catalog variant
-`revision`, image `sha256`, source `illustration`, `source_sheet_sha256` and
-`source_cell`. These are the selected image's provenance at marking time.
-Later artwork revisions retain that snapshot and stable identity; retired
-reserved identities remain in the queue. Removing then marking again captures
-the new selection. No source-sheet paths or image generation are included.
+### Bringing in a new set
 
-Through `file://`, marks persist in this browser's local storage and the status
-says **Browser only**. **Download regen JSON** requests a file download; save it
-through the browser, and download again after changing marks. The viewer cannot
-confirm the browser's final save location. Browser-only marks are separate from
-the helper's file and are not automatically imported. The same download button
-also provides a backup of the last confirmed helper queue. Neither mode starts
-regeneration or changes the artwork.
-
-The permanent number comes from
-`app/assets/exercise_artwork/library-numbers.json`. Both editions share it;
-renames, source replacements and catalog ordering do not change it. Retired
-keys keep their reservations and new keys append after the registry high-water
-mark. The source illustration number is separate and appears only in inspection
-provenance. A link such as `index.html#edition=female&exercise=1` reopens that
-exercise and edition. Switching editions keeps the selected exercise and grid
-position.
-
-Artwork revisions and source replacements **do not rewrite the registry**. For
-an approved catalog addition, first save the existing public reservations, then
-use the preparation module’s pure `reconcile_registry` helper with the complete
-current catalog key list. It retains retired keys and appends genuinely new keys
-above the high-water mark:
+The tool does not make pictures or films, and the working files are not part of
+this repository. A new set, or a new catalog revision, replaces `stills/`,
+`films/` and `manifest.json` together. Then, from the repository root:
 
 ```sh
-cp app/assets/exercise_artwork/library-numbers.json /tmp/library-numbers.previous.json
-python3 - <<'PYTHON'
-import json
-from pathlib import Path
-import sys
-sys.path.insert(0, "app/tool")
-from prepare_exercise_artwork import reconcile_registry
-
-path = Path("app/assets/exercise_artwork/library-numbers.json")
-previous = json.loads(Path("/tmp/library-numbers.previous.json").read_text())
-catalog = json.loads(Path("app/assets/catalog/catalog.json").read_text())
-updated = reconcile_registry(previous, [v["key"] for v in catalog["variants"]], previous=previous)
-if updated != previous:
-    path.write_text(json.dumps(updated, indent=2) + "\n")
-PYTHON
+python3 app/tool/exercise_media.py --write
+make -C app verify-exercise-media
 ```
 
-After updating the approved manifests and selected assets for those keys, verify
-both editions against that saved registry. The existing `--previous-registry`
-option rejects removed/reassigned reservations, compaction and a decreased
-high-water mark:
+`--write` runs the same checks and then writes the Dart table. A group added to or
+removed from the catalog also needs its line in the table of representatives. Look
+at the pictures and films in the app before publishing them.
 
-```sh
-python3 app/tool/prepare_exercise_artwork.py \
-  --catalog app/assets/catalog/catalog.json \
-  --previous-registry /tmp/library-numbers.previous.json
-python3 app/tool/prepare_exercise_artwork.py \
-  --manifest app/assets/exercise_artwork/female-manifest.json \
-  --catalog app/assets/catalog/catalog.json \
-  --previous-registry /tmp/library-numbers.previous.json
-```
-
-The page consumes `manifest.json` and `female-manifest.json` through one generated
-`data.js`. The generator reuses the app preparation validator, requires exact
-catalog revision/equipment/facet admission and complete current coverage in both
-editions, and checks each number against the registry. An unavailable edition
-never substitutes the other edition. Review flags remain visible: **Agreed
-defect**, **Needs manual review**, and **Secondary review cleared**. An unflagged
-image is not a certification of technique or anatomical correctness.
-
-From the repository root, regenerate after an approved selection/catalog change:
-
-```sh
-python3 app/tool/prepare_artwork_library.py --write
-python3 app/tool/prepare_artwork_library.py
-```
-
-The default catalog is the bundled public
-`app/assets/catalog/catalog.json`; use `--catalog /path/to/catalog.json`
-for another explicit input. The page data is public metadata only; it contains no
-source-sheet paths. Verification fails on missing or mismatched assets, identities,
-numbers, flags or coverage. The explicit
-`tools/artwork-library/latest-regeneration.json` declares the cohort id, label,
-source illustration bounds and expected edition counts. The generator publishes
-it into page data and rejects inconsistent counts or invalid metadata. Update it
-only with an approved regeneration; queue marks never determine membership.
-An explicit `--latest-regeneration /path/to/metadata.json` can select another
-declaration for verification. No artwork is copied or changed by this generator.
-
-Generated image URLs include the full selected SHA-256 as `?v=…`, so replacing
-an image at the same filename requests its new revision for thumbnails,
-inspection and full-size links. The local helper sends `Cache-Control: no-cache`
-for review HTML, data, scripts and styles, allowing revalidation on reload;
-queue API responses remain `no-store`. After updating this helper code, restart
-the helper and reload the page to receive those headers.
-
-These selections are a **local review candidate**. Existing asset notices retain
-their existing scope; the review page does not broaden any license grant or
-approve publication of newly selected artwork. Its footer links to the existing
-media and asset notices.
-
-Focused checks:
-
-```sh
-python3 -m unittest discover -s app/tool -p test_prepare_artwork_library.py
-python3 -m unittest discover -s app/tool -p test_serve_artwork_library.py
-node tools/artwork-library/test-library.cjs
-node tools/artwork-library/test-regeneration.cjs
-```
-
-The browser check requires an existing Playwright installation with Chromium;
-installing it is optional development setup, not a gallery dependency. If needed,
-set `NODE_PATH` to that installation's module directory and `BROWSER_EXECUTABLE`
-to an explicitly selected Chromium executable. It opens a disposable `file://`
-fixture using the catalog names and baseline files, with synthetic edition URLs;
-it checks controls and error handling, not final artwork correctness. It retains
-its fixture and desktop/narrow screenshots in a temporary directory for review.
-The regeneration check starts a fresh loopback helper on an available port and
-uses only a temporary queue. It verifies real file persistence, edition-specific
-reload/unmark, concurrent tabs, provenance snapshots, idempotent retry after
-failed/lost responses, JSON download, corrupt-file preservation and narrow UI.
+The generated illustrations used before, and the numbered review library that went
+with them, are no longer in the source tree; Git history holds them.
 
 ## Workout Guide movement frames (source only)
 
 Since 2026-11-08 (owner decision, [polish plan](../plans/2026-11-08-alkion-polish.md)
 T3b) the app no longer shows Workout Guide frames: the exercise details page
-dropped its movement-frames disclosure, and owner artwork is the only exercise
-image. The app bundle no longer declares or ships them, and the generated
+dropped its movement-frames disclosure, so the app's own exercise media is the
+only one it shows. The app bundle no longer declares or ships them, and the generated
 resolver (`lib/catalog/catalog_media.dart`) and its strings are removed. The
 reviewed subset stays in `app/assets/workout_guide/` as source only, with its
 [notice](../../app/assets/workout_guide/NOTICE.md). The rest of this section
@@ -279,7 +139,8 @@ metadata is omitted.
 While the frames were shown, the app displayed creator/source/license credit
 for them, including on image failure. Any redistribution or later adaptation must retain applicable
 credit, indicate changes, and follow the CC BY-SA terms. This guide-specific
-notice covers only the guide assets; owner artwork has its own CC BY-SA grant.
+notice covers only the guide assets; the app's own exercise media has its own
+license, above.
 
 The pinned upstream contains 302 exercises, 906 SVGs (25,898,785 bytes) and 906
 retained PNGs (30,985,307 bytes). Each SVG uses one white even-odd path on a
