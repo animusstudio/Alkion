@@ -94,7 +94,7 @@ Alkion grew out of Reps, a workout tracker with an optional server. [Reps 0.18.1
 ## License
 
 - **Code:** [AGPL-3.0-only](LICENSE). What was published under MIT before [stays under MIT](LICENSES/MIT-legacy.txt).
-- **Exercise pictures and films:** [CC BY-NC-ND 4.0](app/assets/exercise_media/NOTICE.md), by psychonaut0. Pass them on unchanged and with the credits, but not commercially.
+- **Exercise pictures and films:** [CC BY-NC-ND 4.0](app/assets/exercise_media/NOTICE.md), by psychonaut0, in the screens above too. Pass them on unchanged and with the credits, but not commercially.
 - **Exercise data and the 3D figure:** CC BY-SA 4.0, in the screens above too. Credits are in the [notices](NOTICE.md).
 - **Fonts, icons and other parts from others:** their own terms, listed there too.
 - **Name and logo:** not part of these licenses.
