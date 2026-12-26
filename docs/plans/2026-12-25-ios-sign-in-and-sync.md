@@ -1,6 +1,6 @@
 # Sign-in and sync on iOS
 
-Date: 2026-12-25. Lane: **Standard, with a security review**. Status: **Proposed**, waits for the owner.
+Date: 2026-12-25. Lane: **Standard, with a security review**. Status: **Approved** by the owner on 2026-12-26, in progress.
 Parent: [development](../alkion/development.md#ios).
 Related: [files and backups on iOS](2026-12-24-ios-files-and-backups.md),
 [sync protocol](../alkion/sync-protocol.md), [reference server](../alkion/sync-reference-server.md).
@@ -109,4 +109,4 @@ One review for each of T1, T2 and T3; the tests of a task run once, by its imple
 
 ## Next
 
-The owner's approval, then T1.
+T1, with T2 and the host part of T3 beside it.
