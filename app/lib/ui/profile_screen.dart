@@ -414,29 +414,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _pickBodyStyle(SettingsService settings) async {
-    final l = AppLocalizations.of(context);
-    final choice = await showWActionSheet<String>(
-      context,
-      title: l.bodyArtworkStyle,
-      actions: [
-        WSheetAction(
-          label: l.bodyMaleArtwork,
-          value: 'male',
-          selected: settings.bodyStyle == 'male',
-        ),
-        WSheetAction(
-          label: l.bodyFemaleArtwork,
-          value: 'female',
-          selected: settings.bodyStyle == 'female',
-        ),
-      ],
-    );
-    if (choice != null && mounted) {
-      showWriteFailures(context, settings.setBodyStyle(choice));
-    }
-  }
-
   // ── Bodyweight goal picker ──────────────────────────────────────────────
 
   String _goalLabel(AppLocalizations l, BodyweightGoal g) => switch (g) {
@@ -603,16 +580,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // sheet, so a change there does not rebuild the page.
     context.select<
       SettingsService,
-      (String, String, Color, String, BodyweightGoal, String?)
+      (String, String, Color, BodyweightGoal, String?)
     >(
-      (s) => (
-        s.profileName,
-        s.mode,
-        s.accent,
-        s.bodyStyle,
-        s.bodyweightGoal,
-        s.localeOverride,
-      ),
+      (s) =>
+          (s.profileName, s.mode, s.accent, s.bodyweightGoal, s.localeOverride),
     );
     final settings = Provider.of<SettingsService>(context, listen: false);
     final unitService = context.watch<UnitService>();
@@ -723,15 +694,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               _buildAccent(settings, tokens),
-              ProfileRow(
-                key: const Key('profile-body-style'),
-                title: l.bodyArtworkStyle,
-                value: settings.bodyStyle == 'female'
-                    ? l.bodyFemaleArtwork
-                    : l.bodyMaleArtwork,
-                opens: true,
-                onTap: () => _pickBodyStyle(settings),
-              ),
               ProfileRow(
                 key: const Key('profile-language'),
                 title: l.settingsLanguage,

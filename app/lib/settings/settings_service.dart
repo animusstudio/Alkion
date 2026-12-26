@@ -306,6 +306,9 @@ class SettingsService extends ChangeNotifier {
   Map<String, dynamic> _loaded = {};
   RepEntry get repEntry => _repEntry;
   RirControls get rirControls => _rirControls;
+
+  /// Which body the figures show. No screen sets it while there is only one
+  /// body; a stored or synced value is kept.
   String get bodyStyle => _bodyStyle;
   BodyweightGoal _bodyweightGoal = BodyweightGoal.maintain;
   String get mode => _mode;
@@ -433,14 +436,6 @@ class SettingsService extends ChangeNotifier {
 
   Future<void> setRirControls(RirControls value) {
     _rirControls = value;
-    return _save();
-  }
-
-  Future<void> setBodyStyle(String value) {
-    if (value != 'male' && value != 'female') {
-      throw const StoreException('malformed_value');
-    }
-    _bodyStyle = value;
     return _save();
   }
 

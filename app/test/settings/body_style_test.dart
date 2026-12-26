@@ -31,21 +31,16 @@ void main() {
     await database.close();
     await root.delete(recursive: true);
   });
-  test('artwork choice persists in existing settings snapshot', () async {
+  test('a stored choice stays stored when other settings are saved', () async {
+    await LocalPreferences(database, 'settings').save({'body_style': 'female'});
     final settings = SettingsService.local(database);
     await settings.load();
-    expect(settings.bodyStyle, 'male');
-    await settings.setBodyStyle('female');
     await settings.setProfileName('Synthetic');
     await settings.flushPersistence();
     final reopened = SettingsService.local(database);
     await reopened.load();
     expect(reopened.bodyStyle, 'female');
     expect(reopened.profileName, 'Synthetic');
-    expect(
-      () => reopened.setBodyStyle('unknown'),
-      throwsA(isA<StoreException>()),
-    );
   });
   test(
     'failed artwork read stays observable and can reload without rewriting',

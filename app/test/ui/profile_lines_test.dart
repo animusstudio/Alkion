@@ -144,7 +144,6 @@ void main() {
       await tester.pump();
       for (final key in const [
         Key('profile-goal'),
-        Key('profile-body-style'),
         Key('profile-language'),
         Key('profile-training-preferences'),
         Key('profile-backup'),
@@ -175,7 +174,7 @@ void main() {
       }
       if (offset >= position.maxScrollExtent) break;
     }
-    expect(rows, hasLength(6));
+    expect(rows, hasLength(5));
     await harness.unmount(tester);
   });
 
@@ -184,11 +183,9 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     await harness.open(tester);
-    await tester.runAsync(() => harness.settings.setBodyStyle('female'));
     await pumpProfile(tester);
     for (final (key, title, value) in const [
       (Key('profile-goal'), 'Goal', 'Maintain'),
-      (Key('profile-body-style'), 'Artwork style', 'Female artwork'),
       (Key('profile-language'), 'Language', 'System default'),
     ]) {
       final row = find.byKey(key);
