@@ -24,9 +24,7 @@ final class FilesTaps: Taps {
     try settleDialog()
     keep("1-save-dialog")
     XCTAssertFalse(refused.exists, "an error behind the open dialog")
-    // Only its first page, the list of places, has the button.
-    if !cancel.exists { try tap(back, "back to the list of places") { cancel.exists } }
-    try tap(cancel, "Cancel in the save dialog") { text("Save cancelled").exists }
+    try cancelDialog { text("Save cancelled").exists }
     XCTAssertFalse(refused.exists, "cancelling shows an error")
     try tap(button("OK"), "OK after cancelling") { !text("Save cancelled").exists }
 
@@ -101,6 +99,25 @@ final class FilesTaps: Taps {
       }
       return now[0] && (now[1] || now[2]) && Date().timeIntervalSince(since) > 4
     }
+  }
+
+  /// Only its first page, the list of places, has the button. A slow machine can
+  /// still go on to a place just before the tap: then back, and again.
+  @MainActor private func cancelDialog(until done: () -> Bool) throws {
+    for _ in 0..<6 {
+      try wait("Cancel in the save dialog, or the way back to it") {
+        done() || isReady(cancel) || isReady(back)
+      }
+      if done() { return }
+      if isReady(cancel) {
+        cancel.tap()
+        if poll(10, done) { return }
+      } else if isReady(back) {
+        back.tap()
+        _ = poll(5) { isReady(cancel) }
+      }
+    }
+    throw NotShown(what: "what follows Cancel in the save dialog")
   }
 
   @MainActor private var cancel: XCUIElement {
