@@ -27,6 +27,7 @@ import '../theme/press_feedback.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../units/unit_service.dart';
+import '../util/browser_launcher.dart';
 import '../util/dates.dart';
 import '../util/error_message.dart';
 import '../util/timing_log.dart';
@@ -45,6 +46,11 @@ import 'sync/sync_profile_section.dart';
 import 'licenses_page.dart';
 import 'profile_rows.dart';
 import 'training_preferences_sheet.dart';
+
+/// The privacy policy, on the web: the app shows no copy of its own.
+final Uri alkionPrivacyPolicy = Uri.parse(
+  'https://animusbase.com/alkion/privacy',
+);
 
 // ── Quick-stats band ──────────────────────────────────────────────────────────
 
@@ -251,6 +257,36 @@ UserMessage exportFailureMessage(AppLocalizations l, Object error) {
       : mapped;
 }
 
+/// A quiet link at the foot of the page.
+class _FooterLink extends StatelessWidget {
+  const _FooterLink({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Semantics(
+      button: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: AppSpacing.touch,
+          minHeight: AppSpacing.touch,
+        ),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            label,
+            style: WorkoutType.body(size: 12, color: context.tokens.dim),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Profile & Settings, the shell's Profile destination.
 ///
 /// Exposes:
@@ -272,6 +308,7 @@ class ProfileScreen extends StatefulWidget {
     @visibleForTesting this.statSessions,
     @visibleForTesting this.statBodyweight,
     @visibleForTesting this.exportDelivery,
+    @visibleForTesting this.openInBrowser = launchInBrowser,
   });
 
   /// Kept for the shell's call; Profile draws no back control of its own.
@@ -285,6 +322,9 @@ class ProfileScreen extends StatefulWidget {
 
   /// Replaces the platform's delivery of an exported file.
   final ExportDelivery? exportDelivery;
+
+  /// Opens the privacy policy; false when no browser could.
+  final Future<bool> Function(Uri url) openInBrowser;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -594,6 +634,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Opens the privacy policy in the browser, or shows its address.
+  Future<void> _openPrivacyPolicy() async {
+    var opened = false;
+    try {
+      opened = await widget.openInBrowser(alkionPrivacyPolicy);
+    } catch (e) {
+      debugPrint('privacy policy: $e');
+    }
+    if (opened || !mounted) return;
+    final l = AppLocalizations.of(context);
+    await showWDialog<bool>(
+      context,
+      title: l.privacyPolicyFailedTitle,
+      message: l.privacyPolicyFailedMessage('$alkionPrivacyPolicy'),
+      actions: [WDialogAction(label: l.commonOk, value: true)],
+    );
+  }
+
   // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
@@ -834,30 +892,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     style: WorkoutType.body(size: 12, color: tokens.dim),
                   ),
                 ),
-                InkWell(
+                _FooterLink(
                   key: const Key('profile-licenses'),
+                  label: l.licensesTitle,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const AlkionLicensesPage(),
                     ),
                   ),
-                  child: Semantics(
-                    button: true,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minWidth: AppSpacing.touch,
-                        minHeight: AppSpacing.touch,
-                      ),
-                      child: Center(
-                        widthFactor: 1,
-                        heightFactor: 1,
-                        child: Text(
-                          l.licensesTitle,
-                          style: WorkoutType.body(size: 12, color: tokens.dim),
-                        ),
-                      ),
-                    ),
-                  ),
+                ),
+                _FooterLink(
+                  key: const Key('profile-privacy-policy'),
+                  label: l.privacyPolicyTitle,
+                  onTap: _openPrivacyPolicy,
                 ),
               ],
             ),

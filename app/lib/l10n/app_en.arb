@@ -1831,6 +1831,23 @@
   "@licensesPackages": {
     "description": "Licenses page: opens the licenses of the software packages the app uses."
   },
+  "privacyPolicyTitle": "Privacy policy",
+  "@privacyPolicyTitle": {
+    "description": "Quiet link at the foot of Profile: opens the privacy policy in the browser."
+  },
+  "privacyPolicyFailedTitle": "Couldn’t open the browser",
+  "@privacyPolicyFailedTitle": {
+    "description": "Dialog title when no browser could open the privacy policy."
+  },
+  "privacyPolicyFailedMessage": "The privacy policy is at {address}",
+  "@privacyPolicyFailedMessage": {
+    "description": "Dialog text when no browser could open the privacy policy: the address to open by hand.",
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "plainProfileVersion": "Alkion v{version}",
   "@plainProfileVersion": {
     "description": "Profile footer: app name and version, in every build.",
