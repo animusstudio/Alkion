@@ -3,8 +3,11 @@ import base64
 import gzip
 import hashlib
 import io
+import os
 from pathlib import Path
+import shutil
 import struct
+import subprocess
 import tempfile
 import unittest
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -202,6 +205,78 @@ class VerifyStoreBuildTest(unittest.TestCase):
         for changed in (text.replace('signers: 1', 'signers: 2'), 'Number of signers: 1\n'):
             with self.subTest(text=changed):
                 self.refused('exactly one', store.apk_certificate, changed)
+
+
+class StoreTargetsTest(unittest.TestCase):
+    """The Make targets with stand-ins for Flutter, Gradle and every check."""
+
+    def make(self, target, fail=''):
+        return subprocess.run(
+            ['make', '-s', target, f'FLUTTER={self.app / "stand-in"} flutter'], cwd=self.app,
+            capture_output=True, text=True,
+            env={'PATH': os.environ['PATH'], 'HOME': os.environ.get('HOME', '/'), 'FAIL': fail,
+                 'ALKION_SIGNING_PROPERTIES': str(self.app / 'pubspec.yaml'),
+                 'ANDROID_HOME': str(self.app)})
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.app = Path(folder.name)
+        for name in ('tool', 'android', 'build-tools'):
+            self.app.joinpath(name).mkdir()
+        shutil.copy(store.APP / 'Makefile', self.app)
+        self.app.joinpath('pubspec.yaml').write_text('version: 1.2.3+45\n')
+        # Writes what Flutter and Gradle write; fails as the step $FAIL.
+        stand_in = self.app / 'stand-in'
+        stand_in.write_text(f'''#!/bin/sh
+cd "{self.app}/build/app/outputs" 2>/dev/null || mkdir -p "{self.app}/build/app/outputs"
+cd "{self.app}/build/app/outputs"
+case "$1 $3" in
+  "flutter appbundle") mkdir -p bundle/supportedRelease
+    echo new > bundle/supportedRelease/app-supported-release.aab;;
+  "flutter apk") mkdir -p flutter-apk apk/supported/release
+    for file in flutter-apk/app-supported-release.apk flutter-apk/app-supported-release.apk.sha1 \\
+      apk/supported/release/app-supported-release.apk; do echo new > "$file"; done;;
+esac
+test "$1" != "$FAIL"
+''')
+        stand_in.chmod(0o755)
+        shutil.copy(stand_in, self.app / 'android/gradlew')
+        for name in ('import_public_catalog', 'verify_body_models', 'verify_catalog_apk',
+                     'verify_android_libraries', 'verify_store_build'):
+            self.app.joinpath(f'tool/{name}.py').write_text(
+                'import os, sys\n'
+                "of_a_file = {'--apk', '--bundle'} & set(sys.argv)\n"
+                f"sys.exit(bool(of_a_file) and os.environ['FAIL'] == '{name}')\n")
+
+    def files(self):
+        return {str(path.relative_to(self.app / 'build')): path.read_text().strip()
+                for path in self.app.glob('build/**/*') if path.is_file()}
+
+    def test_only_a_checked_file_stays(self):
+        for target, name in (('build-store-bundle', 'store/alkion-1.2.3-45.aab'),
+                             ('build-store-apk', 'store/alkion-1.2.3-45.apk')):
+            with self.subTest(target=target):
+                shutil.rmtree(self.app / 'build', ignore_errors=True)
+                result = self.make(target)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.files(), {name: 'new'})
+                self.assertIn(f'For publishing: {self.app}/build/{name}', result.stdout)
+
+    def test_nothing_stays_after_a_failure(self):
+        for target, name in (('build-store-bundle', 'store/alkion-1.2.3-45.aab'),
+                             ('build-store-apk', 'store/alkion-1.2.3-45.apk')):
+            for step in ('flutter', 'verify_body_models', 'verify_catalog_apk',
+                         'verify_store_build'):
+                with self.subTest(target=target, step=step):
+                    # An older file of this version goes too, another version stays.
+                    self.app.joinpath('build/store').mkdir(parents=True, exist_ok=True)
+                    self.app.joinpath('build', name).write_text('old')
+                    self.app.joinpath('build/store/alkion-1.2.2-44.apk').write_text('old')
+                    result = self.make(target, fail=step)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(self.files(), {'store/alkion-1.2.2-44.apk': 'old'})
+                    self.assertNotIn('For publishing', result.stdout)
 
 
 if __name__ == '__main__':

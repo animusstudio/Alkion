@@ -175,9 +175,14 @@ build-apk-local-test-profile:
 # signed arm64 APK of the same version, supported flavor. The signing file that
 # ALKION_SIGNING_PROPERTIES names lies outside the repository;
 # android/app/build.gradle.kts checks it and lets no other task run.
-.PHONY: build-store-bundle build-store-apk test-store-build test-release-guards
+# A file that passed every check moves to build/store/ under a name with its
+# version. None stays at Flutter's and Gradle's own paths, also after a failure,
+# so that nobody takes an unchecked file for it.
+.PHONY: build-store-bundle build-store-apk store-bundle-steps store-apk-steps test-store-build test-release-guards
 STORE_BUNDLE := build/app/outputs/bundle/supportedRelease/app-supported-release.aab
 STORE_APK := build/app/outputs/flutter-apk/app-supported-release.apk
+STORE_UNCHECKED := $(STORE_BUNDLE) $(STORE_APK) $(STORE_APK).sha1 build/app/outputs/apk/supported/release/app-supported-release.apk
+STORE_CHECKED = build/store/alkion-$(shell sed -n 's/^version: \(.*\)+\(.*\)$$/\1-\2/p' pubspec.yaml)
 STORE_BUILD_OPTIONS := --release --no-pub --flavor supported --target-platform
 define STORE_CHECK
 @test -f "$${ALKION_SIGNING_PROPERTIES}" || (echo 'Set ALKION_SIGNING_PROPERTIES to the full path of the signing file (README, "Store build").' >&2; exit 2)
@@ -189,21 +194,32 @@ $(MAKE) verify-body-models
 endef
 STORE_VERIFY_CATALOG = python3 tool/verify_catalog_apk.py $(CATALOG_APPROVED_PAIR) --variant supportedRelease --generated-jni-dir build/app/intermediates/flutter/supportedRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR:-$${ANDROID_HOME}/ndk/28.2.13676358}" --apk
 STORE_VERIFY = python3 tool/verify_store_build.py --signing-file "$${ALKION_SIGNING_PROPERTIES}" --sdk-dir "$${ANDROID_HOME}"
-build-store-bundle:
+build-store-bundle: STORE_KIND := bundle
+build-store-bundle: STORE_FILE = $(STORE_CHECKED).aab
+build-store-apk: STORE_KIND := apk
+build-store-apk: STORE_FILE = $(STORE_CHECKED).apk
+build-store-bundle build-store-apk:
 	$(STORE_CHECK)
+	rm -f -- $(STORE_UNCHECKED) $(STORE_FILE)
+	$(MAKE) store-$(STORE_KIND)-steps; status=$$?; rm -f -- $(STORE_UNCHECKED); exit $$status
+	@echo 'For publishing: $(CURDIR)/$(STORE_FILE)'
+store-bundle-steps:
 	ALKION_STORE_BUILD=bundle $(FLUTTER) build appbundle $(STORE_BUILD_OPTIONS) android-arm64,android-x64
 	python3 tool/verify_body_models.py --apk $(STORE_BUNDLE)
 	$(STORE_VERIFY_CATALOG) $(STORE_BUNDLE) --platform android-arm64
 	$(STORE_VERIFY_CATALOG) $(STORE_BUNDLE) --platform android-x64
 	$(MAKE) verify-android-libraries ANDROID_LIBRARIES_OF=supportedRelease
 	$(STORE_VERIFY) --bundle $(STORE_BUNDLE)
-build-store-apk:
-	$(STORE_CHECK)
+	mkdir -p build/store
+	mv -- $(STORE_BUNDLE) $(STORE_CHECKED).aab
+store-apk-steps:
 	ALKION_STORE_BUILD=apk $(FLUTTER) build apk $(STORE_BUILD_OPTIONS) android-arm64
 	python3 tool/verify_body_models.py --apk $(STORE_APK)
 	$(STORE_VERIFY_CATALOG) $(STORE_APK) --platform android-arm64
 	$(MAKE) verify-android-libraries ANDROID_LIBRARIES_OF=supportedRelease
 	$(STORE_VERIFY) --apk $(STORE_APK)
+	mkdir -p build/store
+	mv -- $(STORE_APK) $(STORE_CHECKED).apk
 test-store-build:
 	python3 -m unittest discover -s tool -p test_verify_store_build.py
 # Which release and profile builds Gradle lets run, with throwaway keys and

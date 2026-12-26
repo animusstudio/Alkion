@@ -339,7 +339,7 @@ def main():
     except (ValueError, KeyError, OSError, BadZipFile) as error:
         sys.exit(f'Store build: {error}')
     print(f'Store build: {kind} {"+".join(app_version((APP / "pubspec.yaml").read_text()))} '
-          f'of {ID} verified\n  file    {path.resolve()}\n  size    {path.stat().st_size} bytes\n'
+          f'of {ID} verified\n  size    {path.stat().st_size} bytes\n'
           f'  SHA-256 {digest}\n  signer  {signer}')
 
 
