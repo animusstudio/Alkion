@@ -6,6 +6,30 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## New exercise pictures and films: host, emulator and phone, 2026-12-26
+
+[Plan](../plans/2026-12-26-exercise-films.md) T1 to T7, branch `feat/exercise-films-20261226`
+(baseline `6a9ae598`, code `f3161124`, stills and films `ea3e1ac4`).
+
+- The set fits the bundled catalog exactly: 453 stills and 453 films, checked against their table in
+  the source tree and again inside the APK. The cut of all 453 list pictures was looked at; the person
+  is whole in each.
+- `analyze` and `format`: clean. Full suite with the set in the working copy (`0ae6f243`): 6,645 passed,
+  5 skipped.
+- Release APK at `b13e60c9`: 121.5 MB instead of 317.4 MB, with the same permissions.
+- Android emulator with OpenGL ES, debug and release build: the film takes over from the still without a
+  flash or a jump and repeats. It pauses on a tap, under a dialog, in the background and with the screen
+  locked, and goes on. With battery saver or reduced motion it waits for a tap. Every player made was let
+  go. "Show exercise" in a workout left a typed weight as it was. No error in the log.
+- Phone, the same APK over the version before it: films play, no crash and no error of the app in the
+  log. The owner looked at it and approved the set and its publication the same day.
+- Review found that a film stayed stopped on a phone locked twice in a row; fixed, with a test that fails
+  without the fix.
+- Not measured, on the owner's decision: how soon a film starts, lost pictures, and scrolling next to the
+  version before (A9).
+- Not checked: a phone whose films cannot go through the shader, a real iPhone, battery use. No automated
+  test covers the shader on a film, because it needs Impeller.
+
 ## Files and backups on the iOS simulator, 2026-12-24
 
 [Plan](../plans/2026-12-24-ios-files-and-backups.md) T1 to T4, branch `feat/ios-files-20261224`

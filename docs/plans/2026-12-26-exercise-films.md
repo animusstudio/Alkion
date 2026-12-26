@@ -1,6 +1,6 @@
 # New exercise pictures and short films
 
-2026-12-26 · Standard lane · **Approved** by the owner 2026-12-26. Branch `feat/exercise-films-20261226` from `6a9ae598`. `lib/`, `tool/`, `test/` and `assets/` paths are relative to `app/`.
+2026-12-26 · Standard lane · **Done** 2026-12-26, approved by the owner the same day. Branch `feat/exercise-films-20261226` from `6a9ae598`. `lib/`, `tool/`, `test/` and `assets/` paths are relative to `app/`.
 Parent: [exercise media](../alkion/exercise-media.md). Contract: [licensing](../alkion/licensing.md). Related: [the new body figure](2026-12-23-body-figure-replacement.md).
 
 ## Outcome
@@ -46,15 +46,15 @@ A female figure; which muscles an exercise counts for; pictures for custom exerc
 
 | Task | Owns | Work class | State |
 | --- | --- | --- | --- |
-| **T1 Proof on the phone** (D3, D4, D5): a small separate test app with 12 exercises. Look, colours, black level, speed. Go if a film starts within half a second and loses fewer than 1 in 50 pictures, and the owner likes it | nothing in this repository | Standard code | Left out by the owner on 2026-12-26: the app itself went on the phone instead; their look at it is open |
+| **T1 Proof on the phone** (D3, D4, D5): a small separate test app with 12 exercises. Look, colours, black level, speed. Go if a film starts within half a second and loses fewer than 1 in 50 pictures, and the owner likes it | nothing in this repository | Standard code | Left out by the owner on 2026-12-26: the app itself went on the phone instead, and they approved it the same day |
 | **T2 Files and table** (A1, A10): stills, films, manifest with checksums and the person's place, one tool that writes the Dart table and checks source and APK. Removes both generated editions, their three tools and the artwork-library page | `assets/exercise_media/`, `tool/exercise_media.py`, `lib/catalog/catalog_artwork*.dart`, `pubspec.yaml`, `Makefile`, CI, `tools/artwork-library/` | Standard code | Done, reviewed |
 | **T3 Stills in the look** (A1–A3, A8): shader, lists and exercise page. The Profile row goes; the text for sync conflicts of its value stays | `shaders/`, `lib/catalog_ui/catalog_media_widgets.dart`, `catalog_artwork_edition.dart`, `lib/ui/slot_summary.dart`, `profile_screen.dart` | Standard code | Done, reviewed |
 | **T4 Film on the exercise page** (A4–A6, A8, A12) | `lib/catalog_ui/`, `pubspec.yaml`, `assets/licenses/android-libraries.md` | Standard code | Done, reviewed |
 | **T5 "Show exercise" in the workout** (A7, A12) | `lib/session/active_session_screen.dart`, `lib/l10n/` | Standard code | Done, reviewed |
 | **T6 Notices and documents** (A11): notice and licence text, root notice, README, licensing, media page, `AGENTS.md` | notices, `docs/alkion/`, `lib/ui/licenses_page.dart` | Docs | Done, reviewed |
-| **T7 Phone check and publication** (A9, A10): release build beside the numbers of today's build, the owner's look, range review, publication on the owner's word | `docs/alkion/acceptance.md` | Coordinator | Open |
+| **T7 Phone check and publication** (A9, A10): release build beside the numbers of today's build, the owner's look, range review, publication on the owner's word | `docs/alkion/acceptance.md` | Coordinator | Done; not measured (see [acceptance](../alkion/acceptance.md)) |
 
-The files of the set are not committed before the owner has seen the app on the phone and says go (D9), so until then the checks need the set in the working copy.
+The files of the set were committed once, after the owner had seen the app on the phone (D9).
 
 ## Checks
 
@@ -64,23 +64,23 @@ The files of the set are not committed before the owner has seen the app on the 
 - T5: the workout's menu tests, extended by typed values and a running timer.
 - Before publication: the full suite once, a release APK, one independent review of each task, the outgoing range check.
 
-## Results so far
+## Results
 
 At `0ae6f243`, with the set in the working copy:
 
 - `make -C app test` → 6,645 passed, 5 skipped.
 - Release APK at `c0bac9fd` → 121.5 MB, all 906 files checked, no new permission.
 - The app itself on an emulator (OpenGL ES): the film takes over from the still without a flash or a jump and repeats. It pauses on a tap, under a dialog and in the background, also after two locks in a row, and goes on. With battery saver or reduced motion it waits for a tap. Fifteen players made, fifteen let go. A page scrolled halfway shows the same pattern, pixel for pixel. "Show exercise" leaves a typed weight as it was.
-- The release APK at `b13e60c9` went on the phone on 2026-12-26, over the version before it. That one was not measured first, so A9 is judged by use, and by a measurement of the new version if something feels slow.
+- The release APK at `b13e60c9` went on the phone on 2026-12-26, over the version before it. That one was not measured first, so A9 is judged by use. The owner approved the set and its publication the same day.
 - One independent review of each task; findings fixed and checked again.
 - The iOS run opens the exercise page and waits for its film. Tried on Linux, where the still stays; the first run on iOS comes with the pull request.
 
 ## Risks
 
-- The film with the shader has run on an emulator only (Vulkan and OpenGL ES). If the phone shows dropped pictures, films use the colour matrix without the pattern; stills are not affected.
+- The film with the shader has run on one phone and on emulators (Vulkan and OpenGL ES). If a phone shows dropped pictures, films use the colour matrix without the pattern; stills are not affected.
 - iOS is known from the simulator only.
 - Changing the look later is cheap, because colour and pattern are drawn on the phone. Changing the movements or the figure means new files, which grow the public history again.
 
 ## Next
 
-The owner's look at the app on the phone. After the go: commit the set, then T7.
+The pull request, with the first run of the films on the iOS simulator.
