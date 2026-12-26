@@ -5,10 +5,12 @@
 //
 // It is the real app, from its own main(), over real storage: the first
 // screen, Start on this phone, a workout with one set, History before and
-// after the runtime is closed and opened again, and the five tabs. The data
-// is synthetic. It stops before the app starts on Android, on a real iPhone,
-// and where the app's folder already holds something; Linux (for trying a
-// change to it) also needs an explicit XDG_DATA_HOME.
+// after the runtime is closed and opened again, and the five tabs. On iOS it
+// also uses the real Keychain, and the start must delete the sign-in that an
+// earlier installation left there. The data is synthetic. It stops before the
+// app starts on Android, on a real iPhone, and where the app's folder already
+// holds something; Linux (for trying a change to it) also needs an explicit
+// XDG_DATA_HOME.
 //
 // It is a program of its own, not a `flutter test integration_test`: the
 // integration_test package would add itself to the Android builds. In the
@@ -20,6 +22,10 @@ import 'dart:ui' as ui;
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/main.dart' as app;
 import 'package:alkion/session/session_summary_screen.dart';
+import 'package:alkion/sync/adapters/os_secret_store.dart';
+import 'package:alkion/sync/core/secret_store.dart';
+import 'package:alkion/sync/core/server_address.dart';
+import 'package:alkion/sync/core/server_identity.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/launch_failure_app.dart';
 import 'package:alkion/ui/plan_screen.dart';
@@ -29,6 +35,8 @@ import 'package:alkion/ui/today_screen.dart';
 import 'package:alkion/widgets/stat_band.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -134,10 +142,17 @@ final class _Flow {
       await tester.binding.setSurfaceSize(const Size(402, 874));
     }
 
+    if (Platform.isIOS) {
+      _step('keychain');
+      await _keychainRoundTrip();
+      await _leaveSignIns();
+    }
+
     _step('first screen');
     await app.main();
     final start = find.byKey(const Key('first-start-local'));
     await _waitFor(start.hitTestable(), 'the first screen to take a tap');
+    if (Platform.isIOS) await _expectSignInsForgotten();
     // Its artwork loads while the opening moves.
     await tester.pump(const Duration(seconds: 2));
     await _picture('1-first-screen');
@@ -218,6 +233,78 @@ final class _Flow {
     final root = await app.checkedAlkionSupportRoot();
     if (root.existsSync() && root.listSync().isNotEmpty) {
       fail('The app already has data here; use a fresh install.');
+    }
+  }
+
+  /// The app's own entries in the Keychain, and one that is not its sign-in.
+  static const _alkionKeychain = FlutterSecureStorage(
+    iOptions: OsSyncSecretStore.iosOptions,
+  );
+  static const _otherKeychain = FlutterSecureStorage(
+    iOptions: IOSOptions(accountName: 'alkion_app_flow'),
+  );
+  static const _earlierKey = 'alkion.sync.v1.app-flow-earlier';
+
+  /// The store the sign-in uses, over the real Keychain.
+  Future<void> _keychainRoundTrip() async {
+    final store = OsSyncSecretStore();
+    final key = SyncSecretKey(
+      ServerIdentity(ServerAddress.parse('https://sync.example.org'), 'flow'),
+      'flow',
+    );
+    try {
+      await store.write(key, 'one');
+      await store.write(key, 'two');
+      expect(await store.read(key), 'two');
+      await store.delete(key);
+      expect(await store.read(key), isNull);
+      await store.delete(key);
+    } on SyncSecretStoreUnavailable {
+      // The store keeps the reason to itself; the same calls without it tell.
+      final slot = key.storageKey;
+      final answers = [
+        for (final (name, call) in <(String, Future<Object?> Function())>[
+          ('write', () => _alkionKeychain.write(key: slot, value: 'one')),
+          ('overwrite', () => _alkionKeychain.write(key: slot, value: 'two')),
+          ('read', () => _alkionKeychain.read(key: slot)),
+          ('delete', () => _alkionKeychain.delete(key: slot)),
+          ('delete again', () => _alkionKeychain.delete(key: slot)),
+        ])
+          '$name: ${await call().then((v) => '$v', onError: (Object e) => '$e')}',
+      ];
+      fail('The secret store does not work. The Keychain says: $answers');
+    }
+  }
+
+  /// What an earlier installation leaves behind, and something else.
+  Future<void> _leaveSignIns() =>
+      _keychain('the entries before the start', () async {
+        await _alkionKeychain.write(key: _earlierKey, value: 'earlier');
+        await _otherKeychain.write(key: _earlierKey, value: 'other');
+        expect(await _alkionKeychain.read(key: _earlierKey), 'earlier');
+      });
+
+  Future<void> _expectSignInsForgotten() =>
+      _keychain('the entries after the start', () async {
+        expect(
+          await _alkionKeychain.readAll(),
+          isEmpty,
+          reason: "an earlier installation's sign-in is still in the Keychain",
+        );
+        expect(
+          await _otherKeychain.read(key: _earlierKey),
+          'other',
+          reason: "the start deleted more than Alkion's sign-ins",
+        );
+        await _otherKeychain.delete(key: _earlierKey);
+      });
+
+  /// A refusal in the Keychain's own words, with its status, such as -34018.
+  Future<void> _keychain(String what, Future<void> Function() use) async {
+    try {
+      await use();
+    } on PlatformException catch (error) {
+      fail('The Keychain refused $what: $error');
     }
   }
 
