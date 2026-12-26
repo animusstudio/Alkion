@@ -60,9 +60,11 @@ class CatalogApkTest(unittest.TestCase):
     def catalog_entries(self):
         return {verifier.CATALOG_PREFIX + path: data for path, data in self.bundle.items()}
 
-    def fixture(self, platform='android-arm64'):
+    def fixture(self, platform='android-arm64', variant='devRelease'):
         """A release APK whose libraries match every current build layer."""
         target, abi, machine = verifier.TARGETS[platform]
+        task = variant[0].upper() + variant[1:]
+        self.generated = self.intermediates / 'flutter' / variant / 'jniLibs'
         entries = {verifier.MANIFEST: json.dumps(synthetic_manifest(target)).encode(),
                    **self.catalog_entries(),
                    f'lib/{abi}/libflutter.so': synthetic_elf(machine, b'synthetic-flutter')}
@@ -73,12 +75,12 @@ class CatalogApkTest(unittest.TestCase):
                       else self.generated.parent / 'native_assets/jniLibs/lib' / abi / library)
             for path, content in (
                     (source, data), (self.generated / abi / library, data),
-                    (self.intermediates / 'merged_jni_libs/devRelease/'
-                     'mergeDevReleaseJniLibFolders/out' / abi / library, data),
-                    (self.intermediates / 'merged_native_libs/devRelease/'
-                     'mergeDevReleaseNativeLibs/out/lib' / abi / library, data),
-                    (self.intermediates / 'stripped_native_libs/devRelease/'
-                     'stripDevReleaseDebugSymbols/out/lib' / abi / library, output)):
+                    (self.intermediates / f'merged_jni_libs/{variant}/'
+                     f'merge{task}JniLibFolders/out' / abi / library, data),
+                    (self.intermediates / f'merged_native_libs/{variant}/'
+                     f'merge{task}NativeLibs/out/lib' / abi / library, data),
+                    (self.intermediates / f'stripped_native_libs/{variant}/'
+                     f'strip{task}DebugSymbols/out/lib' / abi / library, output)):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
             entries[f'lib/{abi}/{library}'] = output
@@ -95,10 +97,10 @@ class CatalogApkTest(unittest.TestCase):
             for name, data in entries.items():
                 archive.writestr(name, data)
 
-    def verify(self, platform='android-arm64'):
+    def verify(self, platform='android-arm64', variant='devRelease'):
         with self.strip():
             return verifier.verify(self.apk, platform, self.generated, self.pair, self.catalog,
-                                   ndk_dir=self.ndk)
+                                   ndk_dir=self.ndk, variant=variant)
 
     def test_accepts_both_selected_abis_and_unrelated_foreign_abi_plugins(self):
         for platform, (_, abi, machine) in verifier.TARGETS.items():
@@ -113,6 +115,21 @@ class CatalogApkTest(unittest.TestCase):
                 self.assertEqual(set(receipt['sha256']), set(verifier.REQUIRED_LIBRARIES))
                 self.assertEqual(set(receipt['code_chain']['libraries']),
                                  {*verifier.SQLITE_LOADERS.values(), 'libapp.so'})
+
+    def test_reads_a_store_bundle_and_binds_it_to_its_own_build(self):
+        entries = self.fixture(variant='supportedRelease')
+        bundle = {'BundleConfig.pb': b'', **{f'base/{name}': data
+                                             for name, data in entries.items()}}
+        self.write(bundle)
+        self.assertEqual(self.verify(variant='supportedRelease')['abi'], 'arm64-v8a')
+        with self.assertRaisesRegex(ValueError, 'Missing or redirected'):
+            self.verify()
+        self.write({**bundle, 'base/assets/catalog.dev.json': b'{}'})
+        with self.assertRaisesRegex(ValueError, 'Other catalog data'):
+            self.verify(variant='supportedRelease')
+        self.write({**bundle, verifier.MANIFEST: b'{}'})
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            self.verify(variant='supportedRelease')
 
     def test_rejects_observed_arm_manifest_with_only_x64_sqlite_payloads(self):
         entries = self.fixture()

@@ -37,6 +37,9 @@ jobs:
       - name: Test the Android library list check
         run: make -C app test-android-libraries
 
+      - name: Test the store build check
+        run: make -C app test-store-build
+
       - name: Check the bundled body figure
         run: |
           make -C app test-body-models verify-body-models
@@ -46,6 +49,32 @@ jobs:
       # isolation list (app/tool/test_bundles_isolated.txt).
       - name: Check test bundles
         run: make -C app test-bundles-check FLUTTER=flutter DART=dart
+
+  # Which release and profile builds Gradle lets run (dry runs with throwaway
+  # keys, nothing is built). Next to the tests, so no run gets longer.
+  release-guards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+
+      - name: Install dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Test the release guards
+        run: make -C app test-release-guards FLUTTER=flutter DART=dart
 
   # The suite runs as 24 bundles, one compile each (app/tool/test_bundles.dart),
   # six to a job, three side by side on a 4-core machine; shard 1 also runs the

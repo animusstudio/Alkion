@@ -171,6 +171,45 @@ build-apk-local-test-profile:
 	$(FLUTTER) build apk --profile --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk $(CATALOG_APPROVED_PAIR) --catalog-only
+# The store build (README, "Store build"): the signed bundle for a store and the
+# signed arm64 APK of the same version, supported flavor. The signing file that
+# ALKION_SIGNING_PROPERTIES names lies outside the repository;
+# android/app/build.gradle.kts checks it and lets no other task run.
+.PHONY: build-store-bundle build-store-apk test-store-build test-release-guards
+STORE_BUNDLE := build/app/outputs/bundle/supportedRelease/app-supported-release.aab
+STORE_APK := build/app/outputs/flutter-apk/app-supported-release.apk
+STORE_BUILD_OPTIONS := --release --no-pub --flavor supported --target-platform
+define STORE_CHECK
+@test -f "$${ALKION_SIGNING_PROPERTIES}" || (echo 'Set ALKION_SIGNING_PROPERTIES to the full path of the signing file (README, "Store build").' >&2; exit 2)
+@test -z "$${ALKION_SYNC_DEFAULT_SERVER}" || (echo 'Unset ALKION_SYNC_DEFAULT_SERVER: the server address of a store build is empty.' >&2; exit 2)
+@test -d "$${ANDROID_HOME}/build-tools" || (echo 'Set ANDROID_HOME to the Android SDK.' >&2; exit 2)
+$(MAKE) verify-catalog-bundle
+$(MAKE) verify-body-models
+endef
+STORE_VERIFY_CATALOG = python3 tool/verify_catalog_apk.py $(CATALOG_APPROVED_PAIR) --variant supportedRelease --generated-jni-dir build/app/intermediates/flutter/supportedRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR:-$${ANDROID_HOME}/ndk/28.2.13676358}" --apk
+STORE_VERIFY = python3 tool/verify_store_build.py --signing-file "$${ALKION_SIGNING_PROPERTIES}" --sdk-dir "$${ANDROID_HOME}"
+build-store-bundle:
+	$(STORE_CHECK)
+	ALKION_STORE_BUILD=bundle $(FLUTTER) build appbundle $(STORE_BUILD_OPTIONS) android-arm64,android-x64
+	python3 tool/verify_body_models.py --apk $(STORE_BUNDLE)
+	$(STORE_VERIFY_CATALOG) $(STORE_BUNDLE) --platform android-arm64
+	$(STORE_VERIFY_CATALOG) $(STORE_BUNDLE) --platform android-x64
+	$(MAKE) verify-android-libraries ANDROID_LIBRARIES_OF=supportedRelease
+	$(STORE_VERIFY) --bundle $(STORE_BUNDLE)
+build-store-apk:
+	$(STORE_CHECK)
+	ALKION_STORE_BUILD=apk $(FLUTTER) build apk $(STORE_BUILD_OPTIONS) android-arm64
+	python3 tool/verify_body_models.py --apk $(STORE_APK)
+	$(STORE_VERIFY_CATALOG) $(STORE_APK) --platform android-arm64
+	$(MAKE) verify-android-libraries ANDROID_LIBRARIES_OF=supportedRelease
+	$(STORE_VERIFY) --apk $(STORE_APK)
+test-store-build:
+	python3 -m unittest discover -s tool -p test_verify_store_build.py
+# Which release and profile builds Gradle lets run, with throwaway keys and
+# without building. The first line writes android/gradlew.
+test-release-guards:
+	$(FLUTTER) build apk --config-only --debug --no-pub --flavor dev
+	python3 tool/check_release_guards.py
 # Implicit app/device/scaffold actions and retired capture/release routes
 # remain unavailable; use explicit build and qualification routes above.
 run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean:
@@ -206,8 +245,9 @@ build-character-body-preview:
 # Fails when the release app holds an Android library that the licenses page
 # does not list. Needs android/gradlew, which the first APK build creates.
 .PHONY: verify-android-libraries test-android-libraries
+ANDROID_LIBRARIES_OF ?= devRelease
 verify-android-libraries:
-	cd android && ./gradlew -q :app:dependencies --configuration devReleaseRuntimeClasspath | python3 ../tool/verify_android_libraries.py
+	cd android && ./gradlew -q :app:dependencies --configuration $(ANDROID_LIBRARIES_OF)RuntimeClasspath | python3 ../tool/verify_android_libraries.py
 test-android-libraries:
 	python3 -m unittest discover -s tool -p test_verify_android_libraries.py
 verify-body-models:
