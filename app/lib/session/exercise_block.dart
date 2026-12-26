@@ -509,7 +509,7 @@ class _ExerciseHeaderState extends State<ExerciseHeader> {
                   constraints.maxWidth - 132 <
                   MediaQuery.textScalerOf(context).scale(16) * 8;
               // Kept between the block's rebuilds: the artwork follows
-              // the catalog and the body style itself.
+              // the catalog itself.
               final thumbnail = KeepBuilt(
                 inputs: [selection],
                 builder: (context) => SlotThumbnail(

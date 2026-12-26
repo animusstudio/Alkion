@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../catalog/catalog.dart';
-import '../catalog_ui/catalog_choice_details.dart';
-import '../catalog_ui/catalog_picker.dart' show catalogMetricLabel;
 import '../catalog_ui/catalog_runtime_state.dart';
 import '../catalog_ui/catalog_scope.dart';
 import '../data/body_workload.dart';
@@ -30,6 +28,7 @@ import '../widgets/superset_bracket.dart';
 import '../widgets/swap_fade.dart';
 import '../widgets/split_card.dart';
 import 'body_figure.dart';
+import 'exercise_details.dart';
 import 'slot_summary.dart';
 import 'workload_top_muscles.dart';
 import '../domain/local_action.dart';
@@ -681,7 +680,12 @@ class _ExerciseRow extends StatelessWidget {
     final choice = _detailsChoice(scope, exercise);
     final VoidCallback? onTap = scope == null || choice == null
         ? null
-        : () => _openDetails(context, scope, choice, name);
+        : () => showExerciseDetails(
+            context,
+            catalog: scope,
+            choice: choice,
+            title: name,
+          );
     final row = Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -755,28 +759,5 @@ class _ExerciseRow extends StatelessWidget {
             choice.customProfile ?? 'load_reps',
           );
     return known ? choice : null;
-  }
-
-  /// The existing catalog details sheet, read-only: no actions and no
-  /// favourite star, so nothing here writes.
-  Future<void> _openDetails(
-    BuildContext context,
-    CatalogRuntimeState scope,
-    CatalogChoice choice,
-    String title,
-  ) async {
-    if (!scope.active) return;
-    final l = AppLocalizations.of(context);
-    await showCatalogChoiceDetails(
-      context,
-      title: title,
-      index: scope.index(Localizations.localeOf(context).languageCode),
-      variant: scope.bundle.variants[choice.variantId],
-      metrics: [
-        for (final metric in scope.measurement(choice).requiredMetrics)
-          catalogMetricLabel(l, metric),
-      ],
-      actions: const [],
-    );
   }
 }

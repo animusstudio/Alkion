@@ -143,8 +143,10 @@ build-apk:
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	$(FLUTTER) build apk --debug --no-pub --flavor "$(ALKION_FLAVOR)"$(SYNC_DEFINES)
 	python3 tool/verify_body_models.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk"
+	python3 tool/exercise_media.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk"
 	python3 tool/verify_catalog_apk.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk" $(CATALOG_APPROVED_PAIR) --catalog-only
 build-apk-dev:
 	$(MAKE) build-apk ALKION_FLAVOR=dev
@@ -163,8 +165,10 @@ build-apk-local-test-release:
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-release.apk
+	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-release.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-release.apk $(CATALOG_APPROVED_PAIR) --platform android-arm64 --generated-jni-dir build/app/intermediates/flutter/devRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR}"
 	$(MAKE) verify-android-libraries
 # Profile-mode ARM64 Dev APK for Flutter timeline and timing runs, signed like
@@ -177,8 +181,10 @@ build-apk-local-test-profile:
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	$(FLUTTER) build apk --profile --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk
+	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk $(CATALOG_APPROVED_PAIR) --catalog-only
 # Implicit app/device/scaffold actions and retired capture/release routes
 # remain unavailable; use explicit build and qualification routes above.
@@ -210,8 +216,10 @@ sync-reference-server:
 .PHONY: build-character-body-preview verify-body-models test-body-models
 build-character-body-preview:
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	ALKION_BODY_PREVIEW_OFFLINE=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target lib/character_body_preview.dart
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
+	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
 # Fails when the release app holds an Android library that the licenses page
 # does not list. Needs android/gradlew, which the first APK build creates.
 .PHONY: verify-android-libraries test-android-libraries
@@ -223,14 +231,23 @@ verify-body-models:
 	python3 tool/verify_body_models.py
 test-body-models:
 	python3 -m unittest discover -s tool -p test_verify_body_models.py
+# The stills and films of assets/exercise_media/. After a new set, write the
+# Dart table with `python3 tool/exercise_media.py --write` in this folder.
+.PHONY: verify-exercise-media test-exercise-media
+verify-exercise-media:
+	python3 tool/exercise_media.py
+test-exercise-media:
+	python3 -m unittest discover -s tool -p test_exercise_media.py
 
 # Separate offline, synthetic ARM64 artifact. Build only; never install a device.
 .PHONY: build-character-body-preview-isolated
 build-character-body-preview-isolated:
 	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug signer directory.' >&2; exit 2)
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	ALKION_ISOLATED_BODY_PREVIEW=1 ALKION_BODY_PREVIEW_OFFLINE=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target-platform android-arm64 --target lib/character_body_preview.dart
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
+	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
 	cp -- build/app/outputs/flutter-apk/app-dev-debug.apk build/app/outputs/flutter-apk/alkion-body-preview-isolated-debug.apk
 
 # Rebuild approved brand PNGs, then the existing Android resource set and the

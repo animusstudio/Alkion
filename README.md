@@ -32,7 +32,7 @@ Free and open source. Works offline. No account, no ads.
 - **Rest.** The timer starts by itself after your working sets, and your phone vibrates when it is over.
 - **See it.** Top sets, estimated max, volume and records for each exercise. Sets for each muscle on a 3D figure. Your bodyweight, and your year at a glance.
 - **Plan it.** Training days that take turns, with sets and rep ranges. Weekly targets for each muscle, if you like.
-- **Find it.** 453 exercises with pictures. Search, tap a muscle, or add your own.
+- **Find it.** 453 exercises, each with a picture and a short film. Search, tap a muscle, or add your own.
 
 Kilograms or pounds, dark or light. The app speaks English, German, Spanish and Italian; exercise names are in English and Italian.
 
@@ -94,10 +94,11 @@ Alkion grew out of Reps, a workout tracker with an optional server. [Reps 0.18.1
 ## License
 
 - **Code:** [AGPL-3.0-only](LICENSE). What was published under MIT before [stays under MIT](LICENSES/MIT-legacy.txt).
-- **Exercise pictures, exercise data and the 3D figure:** CC BY-SA 4.0, in the screens above too. Credits are in the [notices](NOTICE.md).
+- **Exercise pictures and films:** [CC BY-NC-ND 4.0](app/assets/exercise_media/NOTICE.md), by psychonaut0, in the screens above too. Pass them on unchanged and with the credits, but not commercially.
+- **Exercise data and the 3D figure:** CC BY-SA 4.0, in the screens above too. Credits are in the [notices](NOTICE.md).
 - **Fonts, icons and other parts from others:** their own terms, listed there too.
 - **Name and logo:** not part of these licenses.
 
-AGPL and CC BY-SA both allow commercial use if you follow their terms. More in the [licensing guide](docs/alkion/licensing.md).
+AGPL and CC BY-SA both allow commercial use if you follow their terms. The license of the exercise pictures and films does not: whoever distributes Alkion commercially takes them out first or asks for permission. More in the [licensing guide](docs/alkion/licensing.md).
 
 Alkion, by Animus. It records your training and gives no medical advice.

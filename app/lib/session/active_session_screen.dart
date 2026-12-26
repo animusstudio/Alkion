@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 import '../data/exercise_repository.dart';
 import '../data/body_workload_projection.dart';
 import '../ui/body_figure.dart';
+import '../ui/exercise_details.dart';
 import '../data/session_repository.dart';
 import '../data/session_writer.dart';
 import '../l10n/app_localizations.dart';
@@ -643,9 +644,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       block.catalogSelection?.displayLabel ?? block.exercise.name;
 
   /// The exercise menu (plan 2026-12-18 D5, supersets and drop sets S11): Add
-  /// set, or Add round in a superset, Add warm-up, Change execution or
-  /// equipment where the exercise has a catalog variant, Superset with… or
-  /// Edit superset, Reorder exercises and Remove exercise, in that order.
+  /// set, or Add round in a superset, Add warm-up, Show exercise and Change
+  /// execution or equipment where the exercise has a catalog variant, Superset
+  /// with… or Edit superset, Reorder exercises and Remove exercise, in that
+  /// order.
   Future<void> _openBlockMenu(ActiveSessionController c, BlockState b) async {
     commitPendingInput();
     final l = AppLocalizations.of(context);
@@ -662,16 +664,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
     final locale = Localizations.localeOf(context).languageCode;
     final inSuperset = c.groupOf(b).length > 1;
+    final title = contextChoice == null
+        ? typedSelection?.displayLabel ?? b.exercise.name
+        : _contextLabel(catalog!, contextChoice, locale, saved: typedSelection);
     final picked = await showWActionSheet<String>(
       context,
-      title: contextChoice == null
-          ? typedSelection?.displayLabel ?? b.exercise.name
-          : _contextLabel(
-              catalog!,
-              contextChoice,
-              locale,
-              saved: typedSelection,
-            ),
+      title: title,
       actions: [
         WSheetAction(
           label: inSuperset ? l.sessionAddRound : l.sessionAddSet,
@@ -683,6 +681,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
           value: 'warmup',
           icon: AlkionGlyph.flame,
         ),
+        if (catalog != null &&
+            catalog.bundle.variants.containsKey(contextChoice?.variantId))
+          WSheetAction(
+            label: l.sessionShowExercise,
+            value: 'show',
+            icon: AlkionGlyph.play,
+          ),
         if (contextChoice?.variantId != null)
           WSheetAction(
             label: l.catalogChangeSetup,
@@ -725,6 +730,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
         }
       case 'warmup':
         _addWarmupSet(c, b);
+      case 'show':
+        await showExerciseDetails(
+          context,
+          catalog: catalog!,
+          choice: contextChoice!,
+          title: title,
+        );
       case 'setup':
         await _changeSetup(c, b, catalog!, currentChoice: contextChoice);
       case 'superset':

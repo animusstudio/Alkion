@@ -1,6 +1,7 @@
 # Alkion licensing and commercial options
 
-Effective policy: 2026-11-04. This guide describes the grants identified by the
+Effective policy: 2026-11-04; for the exercise pictures and films, from their
+first publication. This guide describes the grants identified by the
 [root notice](../../NOTICE.md); the standard license texts govern. It grants
 only rights the licensor controls and does not establish ownership,
 copyrightability or exclusive rights in a product idea by assertion.
@@ -33,41 +34,50 @@ its interacting users access to that version's Corresponding Source. The
 obligations. Compliance does not require payment to this project, project
 affiliation or an upstream pull request.
 
-## Owner exercise illustrations
+## Exercise pictures and films
 
-The grant covers exactly the 771 lossless WebP illustrations in
-`app/assets/exercise_artwork/images/` identified by the checked-in
-[manifest](../../app/assets/exercise_artwork/manifest.json) and the 771 of the
-female edition in `app/assets/exercise_artwork/female/` identified by
-[its manifest](../../app/assets/exercise_artwork/female-manifest.json). The female
-edition and the eleven illustrations added to `images/` on 2026-11-11 are included by
-the owner's decision of 2026-12-23.
-The licensor and attribution name is **psychonaut0**. Copyright (c) 2026 psychonaut0, to the
+The grant covers exactly the 453 stills in `app/assets/exercise_media/stills/` and
+the 453 silent films in `app/assets/exercise_media/films/` identified by the
+checked-in [manifest](../../app/assets/exercise_media/manifest.json). The licensor
+and attribution name is **psychonaut0**. Copyright (c) 2026 psychonaut0, to the
 extent protected rights exist and are held by the licensor. The material is
-licensed **Creative Commons Attribution-ShareAlike 4.0 International
-(CC BY-SA 4.0)**; see the [artwork notice](../../app/assets/exercise_artwork/NOTICE.md)
-and [full text](../../LICENSES/CC-BY-SA-4.0.txt).
+licensed **Creative Commons Attribution-NonCommercial-NoDerivatives 4.0
+International (CC BY-NC-ND 4.0)**; see the
+[notice](../../app/assets/exercise_media/NOTICE.md) and
+[full text](../../LICENSES/CC-BY-NC-ND-4.0.txt). The notice gives the example
+credit.
 
-CC BY-SA permits commercial reuse. When sharing, retain applicable credit,
-copyright/license/disclaimer notices and source links, link the license, and
-indicate changes. Shared adaptations must use a permitted ShareAlike license;
-do not impose restrictions that prevent recipients exercising the licensed
-rights. The [official legal code](https://creativecommons.org/licenses/by-sa/4.0/legalcode)
-governs, including its exceptions and limitations. An independent unchanged
-illustration displayed in an application does not by itself require that
-application's source code to be opened. ShareAlike applies to shared adaptations
-of the image; the distinction from a collection depends on the use. See the
-[CC guidance on collections](https://creativecommons.org/faq/#if-i-create-a-collection-that-includes-a-work-offered-under-a-cc-license-which-licenses-may-i-choose-for-the-collection).
-Alkion's software obligations arise separately from AGPL.
+In short, and the
+[official legal code](https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode)
+governs, including its exceptions and limitations:
 
-Private generation sheets, crops and other source-asset originals are not
-supplied, and CC BY-SA does not require publishing those files. Rights in the
-licensed illustrations continue across copies, media, formats and permitted
-adaptations, including where an illustration appears in a private source file.
-Distinct content or protectable arrangements beyond the licensed illustrations
-are outside this grant. The manifest's digests record identity and extraction;
-technical review does not establish anatomical correctness, coaching or medical
-evidence.
+- You may view, copy and share the files unchanged for non-commercial purposes,
+  with the credit.
+- Commercial use is not permitted.
+- You may not share changed versions.
+
+For commercial use, ask the licensor for separate written permission. Anyone who
+distributes Alkion commercially must take these stills and films out first or get
+that permission. This restriction is on these files only. It does not limit the
+rights the AGPL gives in the program, commercial use included.
+`app/assets/exercise_media/noise.png` is part of the software (AGPL-3.0-only), not
+of this grant.
+
+The muscles come from BodyParts3D, © The Database Center for Life Science,
+CC BY 4.0; the body shape from a CC0 scan of the Doryphoros; the base mesh and
+head from MakeHuman, CC0. This license adds no limits to that source material.
+The working files are not part of this repository. The pictures show how an
+exercise looks; they are not coaching or medical advice.
+
+### Earlier illustrations
+
+Earlier published versions held generated exercise illustrations in
+`app/assets/exercise_artwork/`, 771 lossless WebP files in each of two editions.
+They are no longer in the source tree. They stay licensed
+**CC BY-SA 4.0**, attribution psychonaut0, in the versions already published; the
+[last commit with them](https://github.com/animusstudio/Alkion/tree/6a9ae598483cb33c7e3dd09d44ea0592f815fc55)
+carries their manifests and notice. The
+[license text](../../LICENSES/CC-BY-SA-4.0.txt) stays in this repository.
 
 ## Body figure
 
@@ -90,10 +100,10 @@ build fails when one is missing there (`make -C app verify-android-libraries`).
 The exercise catalog bundled in every build lives in `app/assets/catalog/`: the
 catalog, browse, muscle and muscle-scope data files and their schemas, listed
 with SHA-256 digests in its `manifest.json`. The licensor and attribution name is
-**psychonaut0**, matching the artwork. The data is licensed **Creative Commons
+**psychonaut0**. The data is licensed **Creative Commons
 Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)** to the extent rights
 exist in it. This grant is separate from the AGPL-3.0-only software and from the
-artwork grant above; it adds nothing to either.
+grant for the exercise pictures and films above; it adds nothing to either.
 
 The data notice adds one permission: an application may display or bundle
 unchanged copies of the data, with its notices intact, without that application's
@@ -119,14 +129,14 @@ the import route.
 
 | Material | Terms and boundary |
 | --- | --- |
-| `app/assets/workout_guide/` | Existing CC BY-SA 4.0 artwork with Everkinetic/Bryl Lim attribution; upstream software/documentation MIT terms remain separate. Retain all [upstream notices](../../app/assets/workout_guide/ATTRIBUTION.md) and recorded changes. This is not owner exercise artwork. Since 2026-11-08 it is kept in source only and is not bundled in the app ([notice](../../app/assets/workout_guide/NOTICE.md)). |
+| `app/assets/workout_guide/` | Existing CC BY-SA 4.0 artwork with Everkinetic/Bryl Lim attribution; upstream software/documentation MIT terms remain separate. Retain all [upstream notices](../../app/assets/workout_guide/ATTRIBUTION.md) and recorded changes. These are not the app's own exercise pictures. Since 2026-11-08 it is kept in source only and is not bundled in the app ([notice](../../app/assets/workout_guide/NOTICE.md)). |
 | Glyphs in `app/assets/icons/` | The 51 pinned Iconoir originals (50 regular outlines and the solid star) retain their separate MIT grant. The 42 original Alkion category outlines (`alkion-*.svg`) follow the owner software AGPL-3.0-only grant. The bundled [NOTICE](../../app/assets/icons/NOTICE) and [source/provenance record](../../app/tool/iconoir/README.md) distinguish both scopes. |
 | Fonts in `app/assets/google_fonts/`, `docs/assets/brand/fonts/` and study folders | Their accompanying OFL notices remain in force, including for font material used in brand assets. |
 | Dependencies and third-party study material | Their own licenses/notices remain in force, including the [retained MakeHuman notice](../design/body-3d-study/assets/MakeHuman-LICENSE.md). The root grant does not relicense them. |
-| Brand/launcher artwork, names, logos and trademarks | Outside the new AGPL/software and owner-exercise CC grants. Existing permissions are unchanged; no trademark or endorsement permission is added. |
-| Distinct non-software artwork, external source inputs and other private content beyond the licensed illustrations, the body figure and the bundled catalog data | Outside these new grants. Rights in the licensed illustrations continue as described above. Existing source terms and staging/publication boundaries for distinct material remain; inclusion in a build or local access does not supply missing rights. |
+| Brand/launcher artwork, names, logos and trademarks | Outside the new AGPL/software grant and the exercise-media grants. Existing permissions are unchanged; no trademark or endorsement permission is added. |
+| Distinct non-software artwork, external source inputs and other private content that no grant above covers | Outside these new grants. Existing source terms and staging/publication boundaries for distinct material remain; inclusion in a build or local access does not supply missing rights. |
 
-Keep [NOTICE.md](../../NOTICE.md), the applicable license texts, the owner-artwork,
+Keep [NOTICE.md](../../NOTICE.md), the applicable license texts, the exercise-media,
 body-figure and catalog-data notices, all third-party notices and required attribution available with source
 redistribution. If distributing binaries or media separately, satisfy the
 applicable licenses in that medium, including source and attribution duties;
@@ -135,11 +145,12 @@ Existing dated records describe the terms and evidence at their recorded trees.
 
 ## Optional separate commercial arrangements
 
-Users who comply with AGPL or CC BY-SA may use the covered material commercially
-without buying an exception. A separate written agreement may be possible for
-particular owner-controlled rights, for example permission to distribute
-owner-controlled software under different source-sharing terms, or to use an
-owner-controlled illustration under different attribution/ShareAlike terms.
+Users who comply with AGPL or CC BY-SA may use the material under those licenses
+commercially without buying an exception. The exercise stills and films are
+different: their license does not permit commercial use. A separate written
+agreement may be possible for particular owner-controlled rights, for example
+permission to distribute owner-controlled software under different source-sharing
+terms, or to use the exercise stills and films commercially.
 
 Contact [psychonaut0](https://github.com/psychonaut0), the repository owner,
 through the contact route on that profile to discuss the material, intended use
@@ -167,6 +178,12 @@ The standard texts were downloaded as bytes from the official publishers on
 | --- | --- | --- |
 | `LICENSE` | [GNU AGPLv3 text](https://www.gnu.org/licenses/agpl-3.0.txt) | `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0` |
 | `LICENSES/CC-BY-SA-4.0.txt` | [CC BY-SA 4.0 text](https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt) | `28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5` |
+
+`LICENSES/CC-BY-NC-ND-4.0.txt` was added later. On 2026-12-26 it matched the
+official
+[CC BY-NC-ND 4.0 text](https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.txt)
+byte for byte, SHA-256
+`38762e3777f4ec00a6f769062a7c3f704fb78ce08303ecff88558da4c49cf9ea`.
 
 The publication snapshot is being prepared directly after the public base above.
 Original unpublished development history must be preserved privately before

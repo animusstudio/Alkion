@@ -8,9 +8,7 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_profile.dart';
-import 'package:alkion/catalog/catalog_artwork.dart';
 import 'package:alkion/l10n/app_localizations.dart';
-import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/slot_summary.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -94,21 +92,6 @@ Slot customSlot({
   rirPolicy: rirPolicy,
   catalog: syntheticSelection('bench'),
 );
-
-/// Settings whose body style changes without a store.
-class _BodyStyleSettings extends SettingsService {
-  String _style = 'male';
-  @override
-  String get bodyStyle => _style;
-  @override
-  Future<void> setBodyStyle(String value) async {
-    _style = value;
-    notifyListeners();
-  }
-
-  /// Any other setting changing.
-  void touchOther() => notifyListeners();
-}
 
 void main() {
   group('slotSummary on custom slots', () {
@@ -419,82 +402,34 @@ void main() {
     state.dispose();
   });
 
-  test('slot art follows the requested edition', () {
-    final state = artState();
-    final art = artSelection(state);
-    expect(
-      slotArtwork(state, selection: art)!.asset,
-      'assets/exercise_artwork/images/barbell_bench_press.webp',
-    );
-    expect(
-      slotArtwork(
-        state,
-        selection: art,
-        edition: CatalogArtworkEdition.female,
-      )!.asset,
-      'assets/exercise_artwork/female/barbell_bench_press.webp',
-    );
-    state.dispose();
-  });
-
-  testWidgets('thumbnail follows the body style setting and takes a size', (
+  testWidgets('thumbnail shows the still of its exercise and takes a size', (
     tester,
   ) async {
-    final settings = _BodyStyleSettings();
-    addTearDown(settings.dispose);
     final state = artState();
-    final art = artSelection(state);
-    Future<void> show(
-      CatalogSelectionEvidence? selection, {
-      Size? size,
-      bool withSettings = true,
-    }) {
-      final thumbnail = size == null
-          ? SlotThumbnail(selection: selection)
-          : SlotThumbnail(
+    const small = Size(44, 48);
+    Future<void> show(CatalogSelectionEvidence? selection) => tester.pumpWidget(
+      wrapL10n(
+        Center(
+          child: CatalogScope(
+            state: state,
+            child: SlotThumbnail(
               selection: selection,
-              width: size.width,
-              height: size.height,
-            );
-      final scoped = CatalogScope(state: state, child: thumbnail);
-      return tester.pumpWidget(
-        wrapL10n(
-          Center(
-            child: withSettings
-                // Provided as the app does: a non-nullable notifier.
-                ? ChangeNotifierProvider<SettingsService>.value(
-                    value: settings,
-                    child: scoped,
-                  )
-                : scoped,
+              width: small.width,
+              height: small.height,
+            ),
           ),
         ),
-      );
-    }
+      ),
+    );
 
-    String asset() => tester
-        .widget<CatalogArtworkThumbnail>(find.byType(CatalogArtworkThumbnail))
-        .artwork
-        .asset;
-
-    await show(art);
-    expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
-    await settings.setBodyStyle('female');
-    await tester.pump();
-    expect(asset(), 'assets/exercise_artwork/female/barbell_bench_press.webp');
-    await settings.setBodyStyle('male');
-    await tester.pump();
-    expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
-    // Without settings the default edition shows.
-    await show(art, withSettings: false);
-    expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
-
-    const small = Size(44, 48);
-    await settings.setBodyStyle('female');
-    await show(art, size: small);
-    expect(asset(), 'assets/exercise_artwork/female/barbell_bench_press.webp');
-    expect(tester.getSize(find.byType(CatalogArtworkThumbnail)), small);
-    await show(null, size: small);
+    await show(artSelection(state));
+    final art = find.byType(CatalogArtworkThumbnail);
+    expect(
+      tester.widget<CatalogArtworkThumbnail>(art).artwork.still,
+      'assets/exercise_media/stills/barbell_bench_press.webp',
+    );
+    expect(tester.getSize(art), small);
+    await show(null);
     expect(
       tester.getSize(find.byKey(const Key('slot-thumbnail-neutral'))),
       small,
@@ -503,53 +438,7 @@ void main() {
     state.dispose();
   });
 
-  testWidgets('only a body style change rebuilds a thumbnail', (tester) async {
-    final settings = _BodyStyleSettings();
-    addTearDown(settings.dispose);
-    final state = artState();
-    final selection = artSelection(state);
-    await tester.pumpWidget(
-      wrapL10n(
-        Center(
-          child: ChangeNotifierProvider<SettingsService>.value(
-            value: settings,
-            child: CatalogScope(
-              state: state,
-              child: SlotThumbnail(selection: selection),
-            ),
-          ),
-        ),
-      ),
-    );
-    final art = find.byType(CatalogArtworkThumbnail);
-    final before = tester.widget<CatalogArtworkThumbnail>(art);
-    settings.touchOther();
-    await tester.pump();
-    // A rebuild would create a new thumbnail widget.
-    expect(tester.widget<CatalogArtworkThumbnail>(art), same(before));
-    await settings.setBodyStyle('female');
-    await tester.pump();
-    final after = tester.widget<CatalogArtworkThumbnail>(art);
-    expect(after, isNot(same(before)));
-    expect(after.artwork.asset, contains('/female/'));
-    await tester.pumpWidget(const SizedBox());
-    state.dispose();
-  });
-
-  test('thumbnail decode width follows size and pixel ratio, capped', () {
-    // The default list thumbnail keeps its 192 px cap.
-    expect(artworkThumbnailCacheWidth(52, 2), 104);
-    expect(artworkThumbnailCacheWidth(52, 3), 156);
-    expect(artworkThumbnailCacheWidth(52, 4), 192);
-    expect(artworkThumbnailCacheWidth(44, 3), 132);
-    // A larger thumbnail (the Exercise header) is not upscaled.
-    expect(artworkThumbnailCacheWidth(76, 3), 228);
-    expect(artworkThumbnailCacheWidth(76, 3.5), 266);
-    expect(artworkThumbnailCacheWidth(76, 4), 304);
-    expect(artworkThumbnailCacheWidth(76, 6), 384);
-  });
-
-  testWidgets('a large thumbnail decodes at its physical width', (
+  testWidgets('a thumbnail decodes at the pixels its part of the still shows', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 3.5;
@@ -558,10 +447,7 @@ void main() {
     final art = artSelection(state);
     int decodeWidth() =>
         (tester.widget<Image>(find.byType(Image)).image as ResizeImage).width!;
-    for (final (size, expected) in const [
-      (Size(52, 56), 182),
-      (Size(76, 82), 266),
-    ]) {
+    for (final size in const [Size(52, 56), Size(76, 82)]) {
       await tester.pumpWidget(
         wrapL10n(
           Center(
@@ -576,7 +462,14 @@ void main() {
           ),
         ),
       );
-      expect(decodeWidth(), expected, reason: '$size');
+      final artwork = tester
+          .widget<CatalogArtworkThumbnail>(find.byType(CatalogArtworkThumbnail))
+          .artwork;
+      expect(
+        decodeWidth(),
+        (size.width * 3.5 / artworkPart(artwork, size).width).ceil(),
+        reason: '$size',
+      );
     }
     await tester.pumpWidget(const SizedBox());
     state.dispose();
