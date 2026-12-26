@@ -25,7 +25,7 @@ One command makes a signed Alkion app bundle for a store, and a signed APK of th
 - **A6** With nothing typed, the store version shows an empty server address and sends no network request.
 - **A7** The build checks ID, version, signature, permissions, 16 KB alignment and the library notices of what it made.
 - **A8** Profile links the privacy policy next to the licenses. It opens `https://animusbase.com/alkion/privacy` in the system browser, or shows that address when no browser opens. The app requests nothing itself.
-- **A9** No store file can name the person who built it: the check of the made file fails on a path in a home folder, in any entry, and a checkout in a home folder is refused before the build.
+- **A9** No store file can name the person who built it: the check of the made file fails on a path in a home folder, on a mounted disk or in a checkout whose path holds the builder's login name, in any entry, and such a checkout is refused before the build. Only a file that passed every check stays, in `app/build/store/` under its version.
 
 ## Not in this plan
 
@@ -35,10 +35,10 @@ Uploading, publishing, exercise media, iOS, real signing keys.
 
 | Task | State |
 | --- | --- |
-| T1 Store build, guards, checks, README (A1–A4, A6, A7) | Done 2026-12-26 (`30570228`, `11d3dbb5`, `03287d44`), review open |
-| T2 Return address in app and documents (A5) | Done 2026-12-26 (`51876b78`), review open |
-| T3 Privacy policy in Profile (A8) | Done 2026-12-26 (`9f561c45`), review open |
-| T4 No personal folder in a store file (A9) | Done 2026-12-26 (`e42042f0`, `3393c0a7`), review open |
+| T1 Store build, guards, checks, README (A1–A4, A6, A7) | Done 2026-12-26 (`30570228`, `11d3dbb5`, `03287d44`), reviewed |
+| T2 Return address in app and documents (A5) | Done 2026-12-26 (`51876b78`), reviewed |
+| T3 Privacy policy in Profile (A8) | Done 2026-12-26 (`9f561c45`), reviewed |
+| T4 No personal folder in a store file (A9) | Done 2026-12-26 (`e42042f0`, `3393c0a7`, after the review `7ac6680a`, `7136fd6d`) |
 
 Checks: the guard cases of A1 and A2 as a script in CI without a real key, focused Flutter tests, one local bundle and APK with a throwaway key, a restore on an emulator, `make -C app` checks named in the README.
 
@@ -53,6 +53,7 @@ Checks: the guard cases of A1 and A2 as a script in CI without a real key, focus
 - **A6** Emulator: the server address is empty; 0 packets from the app through first start, sign-in screen and restore.
 - **A8** `test/ui/profile_privacy_policy_test.dart` -> 7 pass: the link in all four languages, exactly that address, and the address in a dialog when the browser refuses or fails. The browser launcher moved to `lib/util/browser_launcher.dart`; it stays the only place the app opens a page itself outside the browser sign-in.
 - **A9** `make -C app test-store-build` -> 13 pass, with made-up paths in libraries, two-byte text, an unpacked `NOTICES.Z` and entry names. A real bundle and a real APK from a checkout in a home folder fail. From a clean clone outside one, with pub cache and SDKs still in a home folder, both pass; the only path of the computer in them is that of the clone, so the pub cache and the SDKs may stay where they are. No harmless exception was needed. `make -C app build-store-bundle` in a home folder -> stops at once.
+- **After the review** `test-store-build` -> 17 pass: the folder rules with made-up names, and the two Make targets with stand-ins for Flutter, Gradle and the checks (a passed file moves to `build/store/`; after a failure of any step neither a new nor an older file of that version stays). The wider rules find nothing else in a real bundle and APK (4,379 entries). A real incremental build of each after its outputs were removed -> made again, every check before the folder check passed, then refused for the home folder. Not run: a real build that passes and moves.
 - Focused tests (133), `analyze`, `format`, `test-store-build`, `test-catalog-apk`, `test-body-models`, `verify-android-libraries` pass.
 
 Not proven: the new CI job (it has not run yet), the privacy page itself (the address did not answer on 2026-12-26), a real key, a store's own checks, a phone.
@@ -60,5 +61,5 @@ Not proven: the new CI job (it has not run yet), the privacy page itself (the ad
 Found on the way:
 
 - A phone would download 301.6 MB (bundletool), of which 282 MB are the exercise pictures. Google's [size limits](https://support.google.com/googleplay/android-developer/answer/9859372) allowed 500 MB for the base of an app on 2026-12-26; another Google page still names 200 MB. Only an upload shows which holds.
-- The compiled code names the folder it was built in; Flutter 3.44.0 has no working option against it. So a store file is built in a neutral folder (A9). The check knows home folders only: a user name elsewhere in the path would pass.
+- The compiled code names the folder it was built in; Flutter 3.44.0 has no working option against it. So a store file is built in a neutral folder (A9). A name in the path that is neither a home, a mounted disk nor the builder's login name would pass.
 - A bundle built after the APK in the same folder lacked the compiled x86_64 code, and the catalog check refused it: Gradle took its library merge for up to date. A store build now always runs that merge; bundle, APK, bundle in one folder -> all pass, both bundles identical.
