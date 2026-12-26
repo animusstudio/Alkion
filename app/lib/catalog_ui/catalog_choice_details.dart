@@ -65,6 +65,7 @@ Future<String?> showCatalogChoiceDetails(
         ].join('\n\n'),
         actions: [WDialogAction(label: l.commonOk, value: null)],
       );
+      final sheetHeight = MediaQuery.sizeOf(context).height * .86;
       final info = IconButton(
         key: const Key('catalog-details-muscle-info'),
         tooltip: l.catalogMuscleEvidence,
@@ -95,10 +96,18 @@ Future<String?> showCatalogChoiceDetails(
           ],
         ),
       );
+      // The words stand in from the edges; the picture between them does not.
+      Widget inset(List<Widget> children) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
       return SafeArea(
         top: false,
         child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * .86,
+          height: sheetHeight,
           child: Column(
             children: [
               Padding(
@@ -136,104 +145,111 @@ Future<String?> showCatalogChoiceDetails(
               ),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  padding: const EdgeInsets.only(top: 16, bottom: 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        title,
-                        style: WorkoutType.display(size: 22, color: t.text),
-                      ),
+                      inset([
+                        Text(
+                          title,
+                          style: WorkoutType.display(size: 22, color: t.text),
+                        ),
+                      ]),
                       if (artwork != null)
-                        CatalogArtworkDetails(artwork: artwork),
-                      if (variant != null)
-                        fact(
-                          l.catalogEquipment,
-                          labels.equipment(variant.equipmentKind),
+                        CatalogArtworkDetails(
+                          artwork: artwork,
+                          maxHeight: sheetHeight * .6,
                         ),
-                      if (showsTarget)
-                        fact(
-                          l.catalogTargetMatches,
-                          names(membership.targetGroups),
-                          trailing: info,
-                        )
-                      else
-                        // Without a reviewed target line, the evidence button
-                        // stands under its own heading where muscles would be.
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  l.catalogMuscleEvidence,
-                                  style: WorkoutType.body(
-                                    size: 13,
-                                    color: t.dim,
-                                  ),
-                                ),
-                              ),
-                              info,
-                            ],
-                          ),
-                        ),
-                      if (reviewed) ...[
-                        if (membership!.secondaryGroups.isNotEmpty)
-                          fact(
-                            l.catalogSecondaryMatches,
-                            names(membership.secondaryGroups),
-                          ),
-                        if (membership.activityGroups.isNotEmpty)
-                          fact(
-                            l.catalogActivities,
-                            names(membership.activityGroups),
-                          ),
-                      ],
-                      const SizedBox(height: 16),
-                      for (final action in actions)
-                        TextButton(
-                          onPressed: action.enabled
-                              ? () => Navigator.pop(context, action.value)
-                              : null,
-                          style: TextButton.styleFrom(
-                            alignment: Alignment.centerLeft,
-                            minimumSize: const Size(48, 48),
-                          ),
-                          child: Row(
-                            children: [
-                              AlkionIcon(switch (action.value) {
-                                'again' => AlkionGlyph.add,
-                                'remove' => AlkionGlyph.minus,
-                                'edit' => AlkionGlyph.edit,
-                                _ => AlkionGlyph.chevronRight,
-                              }, size: 20),
-                              const SizedBox(width: 12),
-                              Expanded(child: Text(action.label)),
-                            ],
-                          ),
-                        ),
-                      const Divider(height: 24),
-                      if (variant != null) ...[
-                        if (variant.facets.isNotEmpty)
+                      inset([
+                        if (variant != null)
                           fact(
                             l.catalogEquipment,
-                            variant.facets.entries
-                                .map(
-                                  (entry) =>
-                                      labels.facet(entry.key, entry.value),
-                                )
-                                .toSet()
-                                .join(' · '),
+                            labels.equipment(variant.equipmentKind),
                           ),
-                      ],
-                      for (final metric in metrics)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            metric,
-                            style: WorkoutType.body(size: 14, color: t.dim),
+                        if (showsTarget)
+                          fact(
+                            l.catalogTargetMatches,
+                            names(membership.targetGroups),
+                            trailing: info,
+                          )
+                        else
+                          // Without a reviewed target line, the evidence button
+                          // stands under its own heading where muscles would be.
+                          Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    l.catalogMuscleEvidence,
+                                    style: WorkoutType.body(
+                                      size: 13,
+                                      color: t.dim,
+                                    ),
+                                  ),
+                                ),
+                                info,
+                              ],
+                            ),
                           ),
-                        ),
+                        if (reviewed) ...[
+                          if (membership!.secondaryGroups.isNotEmpty)
+                            fact(
+                              l.catalogSecondaryMatches,
+                              names(membership.secondaryGroups),
+                            ),
+                          if (membership.activityGroups.isNotEmpty)
+                            fact(
+                              l.catalogActivities,
+                              names(membership.activityGroups),
+                            ),
+                        ],
+                        const SizedBox(height: 16),
+                        for (final action in actions)
+                          TextButton(
+                            onPressed: action.enabled
+                                ? () => Navigator.pop(context, action.value)
+                                : null,
+                            style: TextButton.styleFrom(
+                              alignment: Alignment.centerLeft,
+                              minimumSize: const Size(48, 48),
+                            ),
+                            child: Row(
+                              children: [
+                                AlkionIcon(switch (action.value) {
+                                  'again' => AlkionGlyph.add,
+                                  'remove' => AlkionGlyph.minus,
+                                  'edit' => AlkionGlyph.edit,
+                                  _ => AlkionGlyph.chevronRight,
+                                }, size: 20),
+                                const SizedBox(width: 12),
+                                Expanded(child: Text(action.label)),
+                              ],
+                            ),
+                          ),
+                        const Divider(height: 24),
+                        if (variant != null) ...[
+                          if (variant.facets.isNotEmpty)
+                            fact(
+                              l.catalogEquipment,
+                              variant.facets.entries
+                                  .map(
+                                    (entry) =>
+                                        labels.facet(entry.key, entry.value),
+                                  )
+                                  .toSet()
+                                  .join(' · '),
+                            ),
+                        ],
+                        for (final metric in metrics)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              metric,
+                              style: WorkoutType.body(size: 14, color: t.dim),
+                            ),
+                          ),
+                      ]),
                     ],
                   ),
                 ),

@@ -69,8 +69,10 @@ flutter:
   uses-material-design: true
   # Generate AppLocalizations from lib/l10n/*.arb (config in l10n.yaml).
   generate: true
-  # The background's waves (lib/theme/workout_canvas.dart).
+  # The background's waves (lib/theme/workout_canvas.dart) and the look of the
+  # exercise pictures (lib/theme/exercise_look.dart).
   shaders:
+    - shaders/exercise.frag
     - shaders/waves.frag
   # Locally bundled static TTFs and OFL notices. WorkoutType requests only
   # Space Grotesk Regular/Medium and Space Mono Regular; no network is needed.

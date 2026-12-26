@@ -438,20 +438,7 @@ void main() {
     state.dispose();
   });
 
-  test('thumbnail decode width follows size and pixel ratio, capped', () {
-    // The default list thumbnail keeps its 192 px cap.
-    expect(artworkThumbnailCacheWidth(52, 2), 104);
-    expect(artworkThumbnailCacheWidth(52, 3), 156);
-    expect(artworkThumbnailCacheWidth(52, 4), 192);
-    expect(artworkThumbnailCacheWidth(44, 3), 132);
-    // A larger thumbnail (the Exercise header) is not upscaled.
-    expect(artworkThumbnailCacheWidth(76, 3), 228);
-    expect(artworkThumbnailCacheWidth(76, 3.5), 266);
-    expect(artworkThumbnailCacheWidth(76, 4), 304);
-    expect(artworkThumbnailCacheWidth(76, 6), 384);
-  });
-
-  testWidgets('a large thumbnail decodes at its physical width', (
+  testWidgets('a thumbnail decodes at the pixels its part of the still shows', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 3.5;
@@ -460,10 +447,7 @@ void main() {
     final art = artSelection(state);
     int decodeWidth() =>
         (tester.widget<Image>(find.byType(Image)).image as ResizeImage).width!;
-    for (final (size, expected) in const [
-      (Size(52, 56), 182),
-      (Size(76, 82), 266),
-    ]) {
+    for (final size in const [Size(52, 56), Size(76, 82)]) {
       await tester.pumpWidget(
         wrapL10n(
           Center(
@@ -478,7 +462,14 @@ void main() {
           ),
         ),
       );
-      expect(decodeWidth(), expected, reason: '$size');
+      final artwork = tester
+          .widget<CatalogArtworkThumbnail>(find.byType(CatalogArtworkThumbnail))
+          .artwork;
+      expect(
+        decodeWidth(),
+        (size.width * 3.5 / artworkPart(artwork, size).width).ceil(),
+        reason: '$size',
+      );
     }
     await tester.pumpWidget(const SizedBox());
     state.dispose();

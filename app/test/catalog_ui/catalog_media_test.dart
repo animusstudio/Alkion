@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:alkion/catalog/catalog.dart';
@@ -13,6 +15,7 @@ import '../support/memory_catalog_state.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/app_theme.dart';
+import 'package:alkion/theme/exercise_look.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/widgets/glyph_loading.dart';
@@ -132,23 +135,86 @@ Future<void> _details(WidgetTester tester, AppLocalizations l) async {
   await tester.pumpAndSettle();
 }
 
-void _expectFaithfulArtwork(WidgetTester tester, Finder within, int maxWidth) {
+ExercisePicture _picture(WidgetTester tester, Finder within) =>
+    tester.widget<ExercisePicture>(
+      find.descendant(
+        of: within,
+        matching: find.byType(ExercisePicture, skipOffstage: false),
+      ),
+    );
+
+/// Decodes the picture [within] as the app asked for it and shows it.
+Future<void> _decode(WidgetTester tester, Finder within) async {
   final image = tester.widget<Image>(
     find.descendant(of: within, matching: find.byType(Image)),
   );
-  expect(image.color, isNull);
-  expect(image.colorBlendMode, isNull);
-  expect(image.fit, BoxFit.contain);
+  await tester.runAsync(
+    () => precacheImage(image.image, tester.element(within)),
+  );
+  // A loading sign that already shows stays its shortest time first.
+  await tester.pump();
+  await tester.pump(Motion.skeletonMinimum);
+  await tester.pumpAndSettle();
+}
+
+void _expectFaithfulArtwork(WidgetTester tester, Finder within, int width) {
+  final image = tester.widget<Image>(
+    find.descendant(of: within, matching: find.byType(Image)),
+  );
   expect(image.excludeFromSemantics, isTrue);
   final provider = image.image as ResizeImage;
-  expect(provider.width, lessThanOrEqualTo(maxWidth));
-  expect(provider.height, lessThanOrEqualTo(maxWidth));
+  expect(provider.width, width);
+  expect(provider.height, width);
   expect(provider.policy, ResizeImagePolicy.fit);
   final backgrounds = tester.widgetList<ColoredBox>(
     find.descendant(of: within, matching: find.byType(ColoredBox)),
   );
   expect(backgrounds.any((box) => box.color == Colors.black), isTrue);
 }
+
+/// The colours of the brighter pixels of the widget [key], each with its
+/// strongest channel at 1.
+Future<List<List<double>>> _hues(WidgetTester tester, GlobalKey key) async {
+  final boundary =
+      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  late ByteData data;
+  await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    data = (await image.toByteData())!;
+    image.dispose();
+  });
+  final hues = <List<double>>[];
+  for (var at = 0; at < data.lengthInBytes; at += 4) {
+    final channels = [for (var c = 0; c < 3; c++) data.getUint8(at + c)];
+    final top = channels.reduce(math.max);
+    if (top > 60) hues.add([for (final c in channels) c / top]);
+  }
+  return hues;
+}
+
+/// Whether [hue] is the colour [of], up to [white] of the way to white.
+bool _isHue(List<double> hue, Color of, {double white = 0}) {
+  final top = [of.r, of.g, of.b].reduce(math.max);
+  for (var glow = 0.0; glow <= white; glow += .01) {
+    final wanted = [
+      for (final c in [of.r, of.g, of.b])
+        (c + (1 - c) * glow) / (top + (1 - top) * glow),
+    ];
+    if ([
+      for (var c = 0; c < 3; c++) (hue[c] - wanted[c]).abs(),
+    ].every((off) => off < .03)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const _ink = Color.from(
+  alpha: 1,
+  red: .9411765,
+  green: .9411765,
+  blue: .9607843,
+);
 
 /// Opt-in host rendering evidence, never an Android or golden qualification.
 /// Run with `ALKION_MEDIA_CAPTURE_DIR=/tmp/<fresh-directory>`. No owner store.
@@ -229,13 +295,66 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('actual artwork decoding stays bounded at high pixel density', (
-    tester,
-  ) async {
+  test('a list picture holds the whole person, never smaller than the uncut '
+      'still would', () {
+    final manifest =
+        jsonDecode(
+              File('assets/exercise_media/manifest.json').readAsStringSync(),
+            )
+            as Map<String, dynamic>;
+    final entries = (manifest['entries'] as List).cast<Map<String, dynamic>>();
+    expect(entries, hasLength(453));
+    var cut = 0;
+    for (final entry in entries) {
+      final place = [
+        for (final share in entry['person'] as List) (share as num).toDouble(),
+      ];
+      final artwork = CatalogExerciseArtwork(
+        entry['variant_key'] as String,
+        place[0],
+        place[1],
+        place[2],
+        place[3],
+      );
+      for (final size in const [
+        Size(52, 56),
+        Size(44, 48),
+        Size(76, 82),
+        Size(40, 44),
+      ]) {
+        final part = artworkPart(artwork, size);
+        final reason = '${artwork.key} at $size shows $part';
+        const slip = 1e-9;
+        expect(part.left, lessThanOrEqualTo(place[0] + slip), reason: reason);
+        expect(part.top, lessThanOrEqualTo(place[1] + slip), reason: reason);
+        expect(
+          part.right,
+          greaterThanOrEqualTo(place[2] - slip),
+          reason: reason,
+        );
+        expect(
+          part.bottom,
+          greaterThanOrEqualTo(place[3] - slip),
+          reason: reason,
+        );
+        // The uncut still is fitted to the width of these upright frames.
+        expect(part.width, lessThanOrEqualTo(1 + slip), reason: reason);
+        expect(part.width / part.height, closeTo(size.aspectRatio, slip));
+        if (part.width < 1) cut++;
+      }
+    }
+    expect(cut, greaterThan(453), reason: 'most pictures are cut');
+  });
+
+  testWidgets('a picture decodes at the pixels it shows, at most the 960 of '
+      'the file', (tester) async {
+    expect(artworkDecodeWidth(52, 1, 3), 156);
+    expect(artworkDecodeWidth(52, .5, 3), 312);
+    expect(artworkDecodeWidth(76, .3, 2.625), 665);
+    expect(artworkDecodeWidth(76, .3, 4), 960);
     tester.view.physicalSize = const Size(1280, 3600);
     tester.view.devicePixelRatio = 4;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.reset);
     final state = _mediaState();
     addTearDown(state.dispose);
     final artwork = catalogArtworkForVariant(state.bundle.variants[_benchId])!;
@@ -244,35 +363,203 @@ void main() {
         Column(
           children: [
             CatalogArtworkThumbnail(artwork: artwork),
-            CatalogArtworkDetails(artwork: artwork),
+            CatalogArtworkDetails(artwork: artwork, maxHeight: 200),
           ],
         ),
       ),
     );
-    for (final (type, cap) in [
-      (CatalogArtworkThumbnail, 192),
-      (CatalogArtworkDetails, 1024),
+    final part = artworkPart(artwork, const Size(52, 56));
+    for (final (type, width) in [
+      (CatalogArtworkThumbnail, (52 * 4 / part.width).ceil()),
+      (CatalogArtworkDetails, 800),
     ]) {
       final within = find.byType(type);
-      _expectFaithfulArtwork(tester, within, cap);
-      final image = tester.widget<Image>(
-        find.descendant(of: within, matching: find.byType(Image)),
-      );
-      await tester.runAsync(
-        () => precacheImage(image.image, tester.element(within)),
-      );
-      await tester.pumpAndSettle();
-      final pixels = tester
-          .widget<RawImage>(
-            find.descendant(of: within, matching: find.byType(RawImage)),
-          )
-          .image!;
-      expect(pixels.width, lessThanOrEqualTo(cap));
-      expect(pixels.height, lessThanOrEqualTo(cap));
+      _expectFaithfulArtwork(tester, within, width);
+      await _decode(tester, within);
+      final pixels = _picture(tester, within).image!;
+      expect((pixels.width, pixels.height), (width, width));
     }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  group('the look', () {
+    const artwork = CatalogExerciseArtwork('back_squat', .2, 0, .8, 1);
+    final key = GlobalKey();
+    Widget page(Color accent, {Brightness brightness = Brightness.dark}) =>
+        MaterialApp(
+          theme: buildTheme(brightness, accent),
+          themeAnimationDuration: Duration.zero,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Center(
+            child: RepaintBoundary(
+              key: key,
+              child: const CatalogArtworkThumbnail(
+                artwork: artwork,
+                width: 280,
+                height: 280,
+              ),
+            ),
+          ),
+        );
+    Future<void> show(WidgetTester tester, Widget app) async {
+      await tester.pumpWidget(app);
+      await _decode(tester, find.byType(CatalogArtworkThumbnail));
+    }
+
+    testWidgets('the worked muscle takes the accent, at once when it '
+        'changes, and the rest is the ink', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(ExerciseLook.debugUninstall);
+      await tester.runAsync(ExerciseLook.install);
+      await show(tester, page(accents[0]));
+      for (final (accent, brightness) in [
+        (accents[0], Brightness.dark),
+        (accents[3], Brightness.dark),
+        (accents[3], Brightness.light),
+      ]) {
+        await tester.pumpWidget(page(accent, brightness: brightness));
+        final hues = await _hues(tester, key);
+        final muscle = hues.where((hue) => _isHue(hue, accent, white: .14));
+        final rest = hues.where((hue) => _isHue(hue, _ink));
+        expect(muscle.length, greaterThan(300));
+        expect(rest.length, greaterThan(2000));
+        expect(muscle.length + rest.length, hues.length);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('without the shader the colours are the same', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await show(tester, page(accents[0]));
+      for (final accent in [accents[0], accents[3]]) {
+        await tester.pumpWidget(page(accent));
+        final hues = await _hues(tester, key);
+        // Without the pattern a muscle's edge fades into the rest.
+        expect(
+          hues.where((hue) => _isHue(hue, accent, white: .14)).length,
+          greaterThan(300),
+        );
+        expect(
+          hues.where((hue) => _isHue(hue, _ink)).length,
+          greaterThan(2000),
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a picture waits for the shader, so its colours never change', (
+      tester,
+    ) async {
+      addTearDown(ExerciseLook.debugUninstall);
+      await show(tester, page(accents[0]));
+      await tester.pumpWidget(const SizedBox());
+      // The file is decoded; only the shader is missing.
+      unawaited(ExerciseLook.install());
+      expect(ExerciseLook.loading.value, isTrue);
+      await tester.pumpWidget(page(accents[0]));
+      expect(find.byKey(GlyphReveal.overlayKey), findsOneWidget);
+      while (ExerciseLook.loading.value) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 1)),
+        );
+        await tester.idle();
+      }
+      await tester.pump();
+      expect(find.byKey(GlyphReveal.overlayKey), findsNothing);
+      expect(find.byType(ExercisePicture), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a scrolling list paints no picture again', (tester) async {
+      addTearDown(ExerciseLook.debugUninstall);
+      await tester.runAsync(ExerciseLook.install);
+      await tester.pumpWidget(
+        _app(
+          ListView(
+            children: const [
+              CatalogArtworkThumbnail(artwork: artwork),
+              SizedBox(height: 2000),
+            ],
+          ),
+        ),
+      );
+      await _decode(tester, find.byType(CatalogArtworkThumbnail));
+      final painted = ExerciseLook.debugPaints;
+      expect(painted, greaterThan(0));
+      final scroll = await tester.startGesture(const Offset(200, 400));
+      for (var i = 0; i < 6; i++) {
+        await scroll.moveBy(const Offset(0, -8));
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      await scroll.up();
+      await tester.pumpAndSettle();
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+        greaterThan(0),
+      );
+      expect(ExerciseLook.debugPaints, painted);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  for (final (screen, side) in const [
+    // As wide as the sheet.
+    (Size(412, 915), 412.0),
+    // 60 % of the sheet, which is 86 % of the screen high.
+    (Size(1000, 700), 700 * .86 * .6),
+  ]) {
+    testWidgets('the page shows the still ${side.round()} dp wide on '
+        '${screen.width.round()} x ${screen.height.round()}', (tester) async {
+      tester.view.physicalSize = screen;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final state = _mediaState();
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        _app(CatalogPicker(state: state, immediateSelection: true)),
+      );
+      await _query(tester);
+      await _details(
+        tester,
+        AppLocalizations.of(tester.element(find.byType(CatalogPicker))),
+      );
+      final sheet = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(BottomSheet),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final page = find.byType(CatalogArtworkDetails);
+      final image = tester.getRect(
+        find.descendant(of: page, matching: find.byType(Image)),
+      );
+      expect(image.width, closeTo(side, .01));
+      expect(image.height, closeTo(side, .01));
+      expect(image.center.dx, closeTo(sheet.center.dx, .01));
+      // The black band reaches both edges; the words stand in from them.
+      final band = tester.getRect(
+        find.descendant(of: page, matching: find.byType(ColoredBox)).first,
+      );
+      expect((band.left, band.right), (sheet.left, sheet.right));
+      expect(band.height, image.height);
+      expect(
+        tester.getTopLeft(find.text('Equipment').first).dx,
+        sheet.left + 16,
+      );
+      expect(
+        find.descendant(of: page, matching: find.byType(ClipRRect)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('decoding artwork holds its cover through the grace, then a '
       'static glyph box, then dissolves in', (tester) async {
@@ -283,7 +570,9 @@ void main() {
     imageCache
       ..clear()
       ..clearLiveImages();
-    await tester.pumpWidget(_app(CatalogArtworkDetails(artwork: artwork)));
+    await tester.pumpWidget(
+      _app(CatalogArtworkDetails(artwork: artwork, maxHeight: 400)),
+    );
     final loading = find.byKey(const Key('catalog-artwork-loading'));
     final frame = find.descendant(
       of: find.byType(CatalogArtworkDetails),
@@ -307,14 +596,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(loading, findsNothing);
     expect(find.byKey(GlyphReveal.overlayKey), findsNothing);
-    expect(
-      tester
-          .widget<RawImage>(
-            find.descendant(of: frame, matching: find.byType(RawImage)),
-          )
-          .image,
-      isNotNull,
-    );
+    expect(_picture(tester, frame).image, isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -555,6 +837,8 @@ void main() {
       tester.getCenter(info).dy,
       closeTo(tester.getCenter(find.text(l.catalogMuscleEvidence)).dy, 1),
     );
+    await tester.ensureVisible(info);
+    await tester.pumpAndSettle();
     await tester.tap(info);
     await tester.pumpAndSettle();
     expect(find.textContaining(labels.unknownMuscles), findsOneWidget);
@@ -629,7 +913,7 @@ void main() {
                   artwork: artwork,
                   onTap: () => selected = true,
                 ),
-                CatalogArtworkDetails(artwork: artwork),
+                CatalogArtworkDetails(artwork: artwork, maxHeight: 400),
               ],
             ),
           ),
@@ -683,18 +967,7 @@ void main() {
           scale: 2,
         ),
       );
-      await tester.runAsync(
-        () => precacheImage(
-          ResizeImage(
-            AssetImage(artwork.still),
-            width: 52,
-            height: 52,
-            policy: ResizeImagePolicy.fit,
-          ),
-          tester.element(find.byType(CatalogPickerRow)),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _decode(tester, find.byType(CatalogArtworkThumbnail));
       expect(find.byType(CatalogArtworkThumbnail), findsOneWidget);
       expect(find.byType(CatalogEquipmentIcon), findsOneWidget);
       expectNoSplitWords(tester, within: find.byType(CatalogPickerRow));
@@ -755,24 +1028,16 @@ void main() {
             final l = AppLocalizations.of(rowContext);
             // Asset decoding and platform bundle I/O need real async progress in
             // widget tests; ensure the captures contain the actual offline art.
-            await tester.runAsync(() async {
-              await precacheImage(AssetImage(artwork.still), rowContext);
-              await precacheImage(
-                ResizeImage(
-                  AssetImage(artwork.still),
-                  width: 52,
-                  height: 52,
-                  policy: ResizeImagePolicy.fit,
-                ),
-                rowContext,
-              );
-            });
-            await tester.pumpAndSettle();
+            await _decode(tester, find.byType(CatalogArtworkThumbnail));
             expect(find.byType(CatalogArtworkThumbnail), findsOneWidget);
             _expectFaithfulArtwork(
               tester,
               find.byType(CatalogArtworkThumbnail),
-              192,
+              artworkDecodeWidth(
+                52,
+                artworkPart(artwork, const Size(52, 56)).width,
+                1,
+              ),
             );
             expect(
               tester
@@ -788,17 +1053,7 @@ void main() {
                   .hasAction(ui.SemanticsAction.tap),
               isTrue,
             );
-            expect(
-              tester
-                  .widget<RawImage>(
-                    find.descendant(
-                      of: _row(),
-                      matching: find.byType(RawImage),
-                    ),
-                  )
-                  .image,
-              isNotNull,
-            );
+            expect(_picture(tester, _row()).image, isNotNull);
             expectNoSplitWords(tester, within: _row());
             await _capture(
               tester,
@@ -809,21 +1064,9 @@ void main() {
             _expectFaithfulArtwork(
               tester,
               find.byType(CatalogArtworkDetails),
-              1024,
+              width.toInt(),
             );
-            final detailImage = tester.widget<Image>(
-              find.descendant(
-                of: find.byType(CatalogArtworkDetails),
-                matching: find.byType(Image),
-              ),
-            );
-            await tester.runAsync(
-              () => precacheImage(
-                detailImage.image,
-                tester.element(find.byType(CatalogArtworkDetails)),
-              ),
-            );
-            await tester.pumpAndSettle();
+            await _decode(tester, find.byType(CatalogArtworkDetails));
             final detailScroll = find
                 .ancestor(
                   of: find.byType(CatalogArtworkDetails),
@@ -836,14 +1079,7 @@ void main() {
               reason: 'A selected Favorite must not scroll past the artwork',
             );
             expect(
-              tester
-                  .widget<RawImage>(
-                    find.descendant(
-                      of: find.byType(CatalogArtworkDetails),
-                      matching: find.byType(RawImage),
-                    ),
-                  )
-                  .image,
+              _picture(tester, find.byType(CatalogArtworkDetails)).image,
               isNotNull,
             );
             await _capture(
