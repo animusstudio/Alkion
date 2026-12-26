@@ -1,6 +1,6 @@
 # Sign-in and sync on iOS
 
-Date: 2026-12-25. Lane: **Standard, with a security review**. Status: **Approved** by the owner on 2026-12-26, in progress.
+Date: 2026-12-25. Lane: **Standard, with a security review**. Status: **Done** on 2026-12-26, approved by the owner the same day.
 Parent: [development](../alkion/development.md#ios).
 Related: [files and backups on iOS](2026-12-24-ios-files-and-backups.md),
 [sync protocol](../alkion/sync-protocol.md), [reference server](../alkion/sync-reference-server.md).
@@ -72,18 +72,18 @@ Filling a password by hand from the manager is iOS's own function.
 
 ## Tasks
 
-- [ ] **T1 Keychain and browser window** (D1 to D4, D6; A3 to A7). `lib/sync/adapters/os_secret_store.dart`,
+- [x] **T1 Keychain and browser window** (D1 to D4, D6; A3 to A7). `lib/sync/adapters/os_secret_store.dart`,
   `lib/sync/oidc_sign_in.dart`, `lib/sync/signin/{auth_browser,platform}.dart`, the first-start path in `lib/main.dart`,
   `ios/Runner/Info.plist`, and entitlements in the project only if the simulator refuses without them. Tests:
   `test/sync/adapters/os_secret_store_test.dart`, `test/sync/signin/`, `test/sync/oidc_*_test.dart`, the first-start tests.
   `app_flow.dart` puts an entry in the real Keychain before the first screen and finds it gone after it.
   Full-lane code, security review.
-- [ ] **T2 The app switcher** (D5). A small Swift file beside `IosDocuments.swift`, `lib/ui/sync/animus_sign_in.dart`, its test.
+- [x] **T2 The app switcher** (D5). A small Swift file beside `IosDocuments.swift`, `lib/ui/sync/animus_sign_in.dart`, its test.
   Standard code.
-- [ ] **T3 The check with real taps** (D7; A1 to A3). The tap project, `ios_simulator.py`, two `make` targets, `ios.yml`, and a
+- [x] **T3 The check with real taps** (D7; A1 to A3). The tap project, `ios_simulator.py`, two `make` targets, `ios.yml`, and a
   runnable form of the stand-ins with a sign-in page. It uses the app and the backup of the earlier steps, so
   nothing is built again. Standard code. Checks: the workflow.
-- [ ] **T4 Record.** Results in [acceptance](../alkion/acceptance.md); development, storage, the protocol's table of return
+- [x] **T4 Record.** Results in [acceptance](../alkion/acceptance.md); development, storage, the protocol's table of return
   addresses, the reference server, `app/AGENTS.md`. Docs.
 
 T1 first. Its first push also answers the two open questions below. T2 and the host part of T3 can run beside it.
@@ -91,7 +91,7 @@ One review for each of T1, T2 and T3; the tests of a task run once, by its imple
 
 ## Owner decision
 
-- **O1 Pushes while it is being built.** As in the last two plans: approving this plan also covers pushes to this one
+- **O1 Pushes while it is being built.** Given 2026-12-26. As in the last two plans: approving this plan also covers pushes to this one
   public branch (a draft pull request), never forced, each after the outgoing-range check and only within the files
   named above. Merging needs its own approval.
 
@@ -107,6 +107,11 @@ One review for each of T1, T2 and T3; the tests of a task run once, by its imple
 - **What a simulator cannot show:** the question about the local network, a locked phone, a phone set up from another one's
   backup. The cover in the app switcher is only reviewed, not seen by the check.
 
-## Next
+## Result
 
-T1, with T2 and the host part of T3 beside it.
+All four tasks done. Neither risk came true: the Keychain works on the unsigned simulator build, and the sign-in
+window returns to the app after a real tap. T1, T2 and T3 were reviewed without a blocking finding; their small
+findings are fixed. Results: [acceptance](../alkion/acceptance.md). The green job took 26 minutes, the two new
+steps under 5 of them.
+
+Next: the owner's approval to merge.
