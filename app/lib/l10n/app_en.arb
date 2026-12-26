@@ -295,6 +295,7 @@
   "sessionExerciseOptions": "Exercise options",
   "sessionDiscardWorkout": "Discard workout",
   "sessionAddWarmupSet": "Add warm-up",
+  "sessionShowExercise": "Show exercise",
   "sessionSetRemoved": "Set removed",
   "commonUndo": "Undo",
   "a11yDecrease": "Decrease {label}",

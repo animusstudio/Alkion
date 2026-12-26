@@ -110,6 +110,7 @@
   "sessionExerciseOptions": "Opzioni esercizio",
   "sessionDiscardWorkout": "Scarta allenamento",
   "sessionAddWarmupSet": "Aggiungi riscaldamento",
+  "sessionShowExercise": "Mostra esercizio",
   "sessionSetRemoved": "Serie rimossa",
   "commonUndo": "Annulla",
   "a11yDecrease": "Diminuisci {label}",

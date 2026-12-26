@@ -110,6 +110,7 @@
   "sessionExerciseOptions": "Übungsoptionen",
   "sessionDiscardWorkout": "Training verwerfen",
   "sessionAddWarmupSet": "Aufwärmsatz hinzufügen",
+  "sessionShowExercise": "Übung zeigen",
   "sessionSetRemoved": "Satz entfernt",
   "commonUndo": "Rückgängig",
   "a11yDecrease": "{label} verringern",

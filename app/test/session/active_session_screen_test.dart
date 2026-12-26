@@ -2010,7 +2010,7 @@ void main() {
     }
   }
 
-  // A7: without a catalog variant the setup row does not show, as before.
+  // A7: without a catalog variant neither Show exercise nor the setup row shows.
   for (final count in [1, 2]) {
     testWidgets('the exercise menu of $count exercise(s): Add set, warm-up, '
         'Superset, Reorder (${count == 1 ? 'disabled' : 'enabled'}), Remove', (
