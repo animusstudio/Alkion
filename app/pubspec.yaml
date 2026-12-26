@@ -54,6 +54,9 @@ dependencies:
   oidc_platform_interface: 1.0.4
   oidc_android: 3.0.1
   url_launcher: 6.3.3
+  # The film of an exercise on its page; the system's player on iOS, Media3 on
+  # Android. Linux has none.
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +64,9 @@ dev_dependencies:
   flutter_lints: ^5.0.0
   # Existing native pool, pinned directly for leased close/fault regressions.
   sqlite3_connection_pool: 0.2.15
+  # A stand-in for the player in tests.
+  plugin_platform_interface: ^2.1.8
+  video_player_platform_interface: ^6.9.0
   # Generates the Android launcher icon (incl. adaptive) from assets/icon/.
   # Config and approved source: flutter_launcher_icons.yaml and assets/icon/.
   flutter_launcher_icons: ^0.14.1

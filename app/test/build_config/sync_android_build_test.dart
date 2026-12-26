@@ -110,6 +110,19 @@ void main() {
     });
   });
 
+  test('the main manifest drops the permissions of the video player', () {
+    expect(mainManifest, contains('xmlns:tools='));
+    for (final permission in ['ACCESS_NETWORK_STATE', 'WAKE_LOCK']) {
+      expect(
+        mainManifest,
+        contains(
+          '<uses-permission android:name="android.permission.$permission" '
+          'tools:node="remove"/>',
+        ),
+      );
+    }
+  });
+
   group('the Makefile guards its inputs', () {
     test('a hostile ALKION_SYNC_DEFAULT_SERVER stops at the guard and runs '
         'nothing', () {
