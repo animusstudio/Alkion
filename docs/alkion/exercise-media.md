@@ -1,5 +1,7 @@
 # Offline exercise media
 
+2026-12-26 · [New exercise pictures and short films](../plans/2026-12-26-exercise-films.md) · In progress.
+
 Exercise media is bundled for local recognition: one still and one short film for
 each exercise of the bundled catalog. It does not establish muscle evidence,
 validate technique, or make coaching or medical claims. There is no network media
