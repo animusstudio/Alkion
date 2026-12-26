@@ -1,89 +1,100 @@
-# Alkion
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/alkion-banner-dark.png">
+  <img src="docs/assets/brand/alkion-banner-light.png" width="100%" alt="Alkion in very large letters. Behind them an arm made of small characters flexes, its biceps in orange.">
+</picture>
 
-<p align="center">
-  <img src="docs/assets/brand/alkion-banner.png" width="800" alt="Alkion by Animus, with a classical bust formed from characters">
+# The training log for Android.
+
+Free and open source. Works offline. No account, no ads.
+
+<p>
+  <a href="https://github.com/animusstudio/Alkion/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/button-apk-dark.svg"><img src="docs/assets/brand/button-apk-light.svg" height="52" alt="Download APK"></picture></a>
+  <a href="#install-it"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/button-google-play-dark.svg"><img src="docs/assets/brand/button-google-play-light.svg" height="52" alt="Coming soon on Google Play"></picture></a>
+  <a href="#install-it"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/button-app-store-dark.svg"><img src="docs/assets/brand/button-app-store-light.svg" height="52" alt="Coming soon on the App Store"></picture></a>
 </p>
 
-Alkion, by Animus, is a pre-1.0 workout app for Android with a Linux development
-target. It works locally without an account or backend. Workouts, history,
-training plans and settings live in a profile-scoped SQLite store.
+**The first Alkion release is on its way.** Until then the download is the old app, Reps 0.18.1.
 
-The app includes workout logging and resume, rest notifications, an editable
-exercise catalog, history and progress views, manual backup/restore and a history
-export. Originals and uncertain recovery state remain
-separate from corrections and derived results. Replicas are not backups.
+<p>
+  <img src="docs/assets/screens/today.png" width="33.3333%" alt="Today: the next training day with the sets for each muscle, and a 3D figure with these muscles in orange."
+  ><img src="docs/assets/screens/workout.png" width="33.3333%" alt="A running workout: deadlift warm-ups and a top set are logged, the rest timer runs, and the next set is 2.5 kg heavier than last time."
+  ><img src="docs/assets/screens/progress.png" width="33.3333%" alt="Progress of the back squat: a chart of the top set over a year, now 107.5 kg for 5 reps.">
+</p>
+<p>
+  <img src="docs/assets/screens/muscles.png" width="33.3333%" alt="Sets for each muscle in the last 12 weeks, as orange areas on the 3D figure and as a list."
+  ><img src="docs/assets/screens/explore.png" width="33.3333%" alt="The 3D figure from behind with the back chosen, and a button that shows its exercises."
+  ><img src="docs/assets/screens/history.png" width="33.3333%" alt="History: workouts, records and volume of the last four weeks, and every workout by date.">
+</p>
 
-A profile can optionally sign in to a server whose address the user types, with
-that server's own sign-in (the [sync protocol](docs/alkion/sync-protocol.md)).
-Once signed in, the app exchanges its records with that server at start and
-resume and while it is open, never while it is closed. A profile with no server
-makes no request, and sync is not a backup. First use offers Start on this
-phone, Sign in or Restore a backup; existing profiles open directly. The earlier
-manual send of one workout to an Animus connection is retired
-([disposition](docs/alkion/legacy-retirement.md)). OTA updates remain separate
-work. Final release identity and signing remain open; this repository does not
-publish signed APKs or backend images automatically.
+## What it does
 
-## Development
+- **Log it.** Weight and reps in a few taps, with last time's numbers beside them. Warm-ups, drop sets, supersets, and reps in reserve if you use them.
+- **Rest.** The timer starts with the set you log and vibrates when it is over, also with the screen off.
+- **See it.** Top sets, estimated max, volume and records for each exercise. Sets for each muscle on a 3D figure. Your bodyweight, and your year at a glance.
+- **Plan it.** Training days in the order you want, with sets and rep ranges. Weekly targets for each muscle if you want them.
+- **Find it.** 453 exercises with pictures. Search, tap a muscle, or add your own.
 
-Use the existing [FVM](https://fvm.app/) installation and the committed Flutter
-3.44.0 pin. From the repository root:
+Kilograms or pounds, dark or light. In English, German, Spanish and Italian.
+
+## Your data
+
+- **It stays on your phone.** Alkion sends nothing unless you connect a server.
+- **One backup file.** Keep it somewhere else and restore it on a new phone.
+- **Take it with you.** Export every set as CSV, or share your history as a file.
+- **Sync if you want it,** with a server you choose, while the app is open. The [protocol](docs/alkion/sync-protocol.md) is public, so you can write your own server. Sync is not a backup.
+
+## Install it
+
+You need Android 7 or newer on a 64-bit (arm64) phone.
+
+1. Open the [newest release](https://github.com/animusstudio/Alkion/releases/latest) on your phone and tap the file that ends in `.apk`.
+2. Open it. Android asks once whether your browser may install apps: allow it.
+3. Tap **Install**.
+
+A newer version goes over the old one, and your data stays. Google Play and the App Store come later.
+
+## For developers
+
+Alkion is a [Flutter](https://flutter.dev) app with SQLite on the phone. It needs no backend. Android is the target, Linux is the quick way to try a change, and iOS runs on a simulator so far ([what is missing](docs/alkion/development.md#ios)).
+
+You need [FVM](https://fvm.app), Make and Python 3. Android also needs Java 21 and the Android SDK, Linux [Flutter's desktop tools](https://docs.flutter.dev/platform-integration/linux/setup) and libsecret.
 
 ```sh
-make -C app get
+git clone https://github.com/animusstudio/Alkion.git
+cd Alkion
+(cd app && fvm install)    # the pinned Flutter 3.44.0
+make -C app get-online     # the packages, exactly as locked
 make -C app analyze
-make -C app test   # full suite as bundles (tool/test_bundles.dart)
-make -C app format
-make -C app build
-make -C app build-apk
+make -C app test           # everything; one file: TEST=test/path/to/file_test.dart
+make -C app build          # the Linux app
+ANDROID_USER_HOME=/tmp/alkion-debug-user make -C app build-apk    # a debug APK, "Alkion Dev"
 ```
 
-Dependency resolution is offline and locked. `format` checks without changing
-files. `build` produces the Linux bundle; `build-apk` produces the development
-flavor's debug APK. Android builds need the Android SDK, Java 21 and an explicitly
-selected disposable `ANDROID_USER_HOME` for debug signing. They do not install or
-launch an app. See [app development](app/README.md) and the
-[development guide](docs/alkion/development.md) for boundaries and qualification.
+Every Flutter command goes through Make, so everybody uses the same version. "Alkion Dev" installs beside the real app and has its own data.
 
-For a fresh checkout, see
-[continuing development](docs/alkion/continuing-development.md).
+| Folder | What is in it |
+| --- | --- |
+| `app/lib/` | The app: store, workouts, backup, sync and screens |
+| `app/test/` | Tests of units, screens and real SQLite files, all with made-up data |
+| `app/tool/` | Checks, generators and an example sync server |
+| `docs/alkion/` | How it works today |
+| `docs/plans/` | Why it became this way, by date |
 
-## Source layout
+Read next: the [app guide](app/README.md), the [setup of a new computer](docs/alkion/continuing-development.md), the [development notes](docs/alkion/development.md), the [sync protocol](docs/alkion/sync-protocol.md) with its [example server](docs/alkion/sync-reference-server.md), and the [exercise catalog](docs/alkion/exercise-catalog.md).
 
-- `app/lib/`: local store, domain workflows, backup/recovery, export and Flutter UI.
-- `app/test/`: unit, widget, real SQLite and synthetic fixture tests.
-- `app/tool/`: focused local SQLite and backup qualification tools.
-- `scripts/`, `tests/`: retained capture evidence validation.
-- `docs/alkion/`: current architecture, contracts, acceptance and owner gates.
-- `docs/history/`, `docs/superpowers/`: source provenance and dated design history.
+Found a bug? Missing something? [Open an issue](https://github.com/animusstudio/Alkion/issues), also before you start a larger change.
 
-The bespoke Android campaign framework was retired on 2026-10-20; its source
-and dated results remain in Git history. See the [retirement note and manual APK
-smoke checklist](docs/alkion/android-smoke.md). Host tests do not qualify device behavior.
+## Where it comes from
 
-## Legacy Reps
-
-v0.18.1 is the final legacy Reps release. Its Go backend, PowerSync service,
-deployment stack, old API and release workflows have been removed from current
-source. [Exact retirement provenance](docs/alkion/legacy-retirement.md) preserves
-required non-runtime schema/protocol fixtures and immutable source references.
-Previously published Reps history and dated capture qualification evidence
-remain available. The [licensing guide](docs/alkion/licensing.md) records the
-planned publication snapshot and private preservation of unpublished history.
-This source cleanup does not shut down a running service or authorize live data
-migration, READY, deployment or a release.
+Alkion grew out of Reps, a workout tracker with its own server. [Reps 0.18.1](https://github.com/animusstudio/Alkion/releases/tag/v0.18.1) was its last release. The server is no longer part of this repository; [what was removed](docs/alkion/legacy-retirement.md) is written down.
 
 ## License
 
-New owner-controlled software is licensed under [AGPL-3.0-only](LICENSE), with
-prior public MIT permissions preserved in [the legacy notice](LICENSES/MIT-legacy.txt).
-The 1,542 owner exercise illustrations, in both editions, are separately licensed
-[CC BY-SA 4.0](app/assets/exercise_artwork/NOTICE.md). The 3D body figure is
-also [CC BY-SA 4.0](app/android/app/src/main/assets/body_models/NOTICE.md). Workout Guide assets
-(kept in source, not bundled in the app), bundled fonts and other third-party
-material retain their own terms and notices.
+- **Code:** [AGPL-3.0-only](LICENSE). What was published under MIT before [stays under MIT](LICENSES/MIT-legacy.txt).
+- **Exercise pictures, exercise data and the 3D figure:** CC BY-SA 4.0, also where the screens above show them. The credits are in the [notices](NOTICE.md).
+- **Fonts, icons and other parts from others:** their own terms, also in the [notices](NOTICE.md).
+- **Name and logo:** not part of these licenses.
 
-Both licenses permit compliant commercial reuse without payment or mandatory
-project affiliation. Separate terms may be discussed only for rights the owner
-controls. See [scope and notices](NOTICE.md), [licensing and commercial options](docs/alkion/licensing.md)
-and [exercise media attribution](docs/alkion/exercise-media.md).
+AGPL and CC BY-SA both allow commercial use if you follow their terms. More in the [licensing guide](docs/alkion/licensing.md).
+
+Alkion, by Animus. It records your training and gives no medical advice.
