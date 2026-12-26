@@ -1,17 +1,20 @@
 # Continuing Alkion development
 
-This branch is a clean publication snapshot of the UI/UX source through
-`84aa2fd96e6bb5f310d16f6eed9bd663f2248407` (2026-10-26), with the publication
-exclusions and setup guidance below. The original development commits and
-reference studies remain preserved locally. The snapshot starts from the public
-baseline rather than publishing that private development history. It does not
-merge main or create a release.
+How to set up a computer for work on Alkion. Development happens on `main`.
+
+The UI/UX source through `84aa2fd96e6bb5f310d16f6eed9bd663f2248407` (2026-10-26)
+was published here as one snapshot on top of the public baseline. Its original
+commits and reference studies stay private; what was left out is named
+[below](#body-figure).
 
 ## Fresh checkout
 
-Clone the publication branch and provision FVM, Flutter 3.44.0, Make, Python 3
-and Node.js. Android development also needs Java 21 and an Android SDK; Linux
-builds need Flutter's Linux desktop prerequisites. From the repository root:
+Clone the repository and install [FVM](https://fvm.app), Make and Python 3; FVM
+brings Flutter 3.44.0. Android also needs Java 21 and an Android SDK. The Linux app
+needs Clang, CMake, Ninja, `pkg-config`, GTK 3 and libsecret with their development
+files. The full tests also call a C compiler, `cc`. Node.js is only for the checks
+of the 3D figure and for redrawing the app icon and the frames of the first start.
+From the repository root:
 
 ```sh
 cd app
@@ -40,8 +43,8 @@ ANDROID_USER_HOME=/absolute/disposable/alkion-debug-user make -C app build-apk
 ```
 
 The default package is Alkion Dev. Keep the same disposable debug signer when
-updating a test installation. Final signing, a main merge and release remain
-separate owner decisions.
+updating a test installation. Final signing and releases are separate decisions of
+the owner.
 
 ## Body figure
 
