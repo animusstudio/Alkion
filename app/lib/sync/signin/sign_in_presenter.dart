@@ -86,24 +86,26 @@ final class AnimusSignInCancel extends AnimusSignInAnswer {
   String toString() => 'AnimusSignInCancel';
 }
 
-/// How a native ceremony ended without a callback.
+/// How a native sign-in ended without tokens. After the callback [refused]
+/// stands for every failure: the sign-in itself reports which one it was.
 enum AnimusSignInEnd { cancelled, refused, unsupported, timedOut, unavailable }
 
 /// Implemented by the UI. The native port calls [ask], [progress] and
-/// [finish]; the connection controller calls [succeeded].
+/// [finish]; the sign-in calls [finish] when it fails or is cancelled after the
+/// port returned a callback, and [succeeded]. Each sign-in ends with exactly one
+/// [finish] or [succeeded].
 ///
 /// - [ask] shows a screen and completes with the user's answer. Back or close
 ///   completes it with [AnimusSignInCancel]. After [finish], a late answer is
 ///   ignored.
 /// - [progress] is called before each run of requests. While it runs, the
-///   screen disables its controls. [abort] cancels the ceremony (Back with a
-///   request in flight): the request is dropped, the jar is cleared and
-///   `authorize` returns null.
-/// - [finish] is called once per ceremony that ends without a callback,
-///   including an external cancel (fence, Disconnect, close, timeout). It is
-///   not called when the port returns a callback.
-/// - [succeeded] is called by the connection controller after `authorize()`
-///   returned a session, so after the code exchange.
+///   screen disables its controls. [abort] cancels the sign-in (Back with a
+///   request in flight, the code exchange included): the request is dropped,
+///   the jar is cleared and `authorize` returns null.
+/// - [finish] is called for a ceremony that ends without a callback, including
+///   an external cancel (fence, Disconnect, close, timeout), and for a callback
+///   that is refused or whose code is not exchanged.
+/// - [succeeded] is called after the code exchange.
 abstract interface class AnimusSignInPresenter {
   Future<AnimusSignInAnswer> ask(AnimusSignInStep step);
   void progress(void Function() abort);

@@ -47,6 +47,7 @@ final class OidcSyncSignIn implements SyncOidcPort {
   final AnimusSignInPresenter? Function() _presenter;
   final DateTime Function() _now;
   AnimusBrowserPort? _browser;
+  _InAppScreens? _screens;
   final _transports = <SyncTransport>{};
   int _epoch = 0;
 
@@ -83,10 +84,10 @@ final class OidcSyncSignIn implements SyncOidcPort {
     final redirect = await _redirectUri();
     if (!current()) return null;
     final custom = _browserFor;
-    final presenter = _presenter;
-    final native = custom == null
-        ? NativeAnimusSignIn(issuer: oidc.issuer, presenter: presenter)
-        : null;
+    final presenter = custom == null ? _presenter() : null;
+    final screens = _screens = presenter == null
+        ? null
+        : _InAppScreens(presenter, cancel);
     final browser = _browser =
         custom?.call(oidc.issuer) ??
         CompositeAnimusBrowser(
@@ -95,10 +96,12 @@ final class OidcSyncSignIn implements SyncOidcPort {
                 ? AnimusPlatform.android
                 : AnimusPlatform.linux,
           ),
-          native: native!,
+          native: NativeAnimusSignIn(
+            issuer: oidc.issuer,
+            presenter: () => screens,
+          ),
         );
     try {
-      var inApp = native?.available ?? false;
       var attempt = _Attempt(oidc, metadata.authorization, redirect);
       Uri? callback;
       try {
@@ -107,7 +110,6 @@ final class OidcSyncSignIn implements SyncOidcPort {
         // The in-app screens cannot show this provider: the system browser,
         // with a fresh request.
         if (!current()) return null;
-        inApp = false;
         attempt = _Attempt(oidc, metadata.authorization, redirect);
         callback = await _authorize(browser, attempt, native: false);
       }
@@ -145,13 +147,7 @@ final class OidcSyncSignIn implements SyncOidcPort {
         }
         return null;
       }
-      if (inApp) {
-        try {
-          presenter()?.succeeded();
-        } on Object {
-          // Display only.
-        }
-      }
+      screens?.succeeded();
       return tokens;
     } on SyncTokenFailure catch (failure) {
       if (!current()) return null;
@@ -167,6 +163,9 @@ final class OidcSyncSignIn implements SyncOidcPort {
         },
       });
     } finally {
+      // Whatever went wrong after the callback; the thrown failure says what.
+      screens?.finish(AnimusSignInEnd.refused);
+      if (identical(_screens, screens)) _screens = null;
       if (identical(_browser, browser)) _browser = null;
       if (custom == null) await browser.close();
     }
@@ -282,12 +281,49 @@ final class OidcSyncSignIn implements SyncOidcPort {
   @override
   Future<void> cancel() async {
     _epoch++;
-    final browser = _browser;
+    final browser = _browser, screens = _screens;
     _browser = null;
+    _screens = null;
+    // Before anything is awaited: a newer sign-in may show the same screens.
+    screens?.finish(AnimusSignInEnd.cancelled);
     for (final transport in _transports.toList()) {
       await transport.close();
     }
     if (browser != null) await browser.cancel();
+  }
+}
+
+/// The in-app screens of one sign-in. They stay open after the callback, while
+/// the code is exchanged: Back cancels the whole sign-in, not only the ceremony,
+/// and the first ending, from either of them, is the only one they hear.
+final class _InAppScreens implements AnimusSignInPresenter {
+  _InAppScreens(this._presenter, this._cancel);
+  final AnimusSignInPresenter _presenter;
+  final Future<void> Function() _cancel;
+  bool _ended = false;
+
+  @override
+  Future<AnimusSignInAnswer> ask(AnimusSignInStep step) => _presenter.ask(step);
+
+  @override
+  void progress(void Function() abort) => _presenter.progress(() {
+    if (!_ended) unawaited(_cancel().catchError((Object _) {}));
+  });
+
+  @override
+  void finish(AnimusSignInEnd end) => _end(() => _presenter.finish(end));
+
+  @override
+  void succeeded() => _end(_presenter.succeeded);
+
+  void _end(void Function() tell) {
+    if (_ended) return;
+    _ended = true;
+    try {
+      tell();
+    } on Object {
+      // Display only: it never changes how the sign-in ended.
+    }
   }
 }
 

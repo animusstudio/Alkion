@@ -124,6 +124,27 @@ List<CapturedExchange> loadCapture(String name) {
   ];
 }
 
+/// The happy capture for [request], the authorization request of another
+/// issuer, ending in [callback].
+List<CapturedExchange> captureFor(Uri request, Uri callback) {
+  final capture = loadCapture('happy');
+  final from = capture.first.url.substring(fixtureOrigin.length);
+  final to = '$request'.substring(request.origin.length);
+  const q = animusQuotePlus;
+  final script = [
+    for (final e in capture)
+      e.rewrite(
+        (s) => s
+            .replaceAll(from, to)
+            .replaceAll(q(from), q(to))
+            .replaceAll(q(q(from)), q(q(to)))
+            .replaceAll(fixtureOrigin, request.origin),
+      ),
+  ];
+  script.last = script.last.withLocation('$callback');
+  return script;
+}
+
 /// What the replay server received, as raw as `HttpServer` exposes it.
 final class ReceivedRequest {
   ReceivedRequest(this.method, this.target, this.headers, this.body);
@@ -231,6 +252,37 @@ final class ReplayServer {
   }
 
   Future<void> close() => _server.close(force: true);
+}
+
+/// Sends what the in-app screens ask of an issuer to a [ReplayServer] of the
+/// happy capture and every other request where it goes, so a whole sign-in can
+/// run. One ceremony each; [callback] ends it, as the issuer answers it.
+final class ReplayedScreens extends HttpOverrides {
+  ReplayedScreens._(this.replay);
+
+  static Future<ReplayedScreens> start(
+    Uri Function(Uri request) callback,
+  ) async {
+    final replay = await ReplayServer.start([]);
+    replay.onFirst = (url) {
+      final origin = replay.received.first.header('origin')!;
+      final request = Uri.parse(url.replaceFirst(fixtureOrigin, origin));
+      replay.script.addAll(captureFor(request, callback(request)));
+    };
+    return ReplayedScreens._(replay);
+  }
+
+  final ReplayServer replay;
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..connectionFactory = (uri, _, _) => Socket.startConnect(
+          InternetAddress.loopbackIPv4,
+          uri.path == '/authorize' || uri.path.startsWith('/api/v3/flows/')
+              ? replay.port
+              : uri.port,
+        );
 }
 
 /// Scripted answers; records every call. Values never appear in [toString].
