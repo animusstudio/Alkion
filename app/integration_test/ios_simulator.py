@@ -377,6 +377,8 @@ def main():
     simulator = Simulator(arguments.simulator)
     output = arguments.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    # A stopped CI step still stops the servers it started.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit('Stopped.'))
     try:
         if arguments.check in SERVER_CHECKS:
             SERVER_CHECKS[arguments.check](simulator, arguments.app, output,

@@ -32,10 +32,13 @@ final class SignInTaps: Taps {
     launch()
     try openProfile(at: server)
     try waitForSync()
-    // The sync of this start may still be on its way to a refusal.
-    let stopped = poll(8) {
-      text("Sync is paused").exists || text("Could not sync").exists
-    }
+    // "Last synced" is still that of before. The button takes no tap while a sync
+    // runs, so it comes back once the server has answered the kept sign-in.
+    let syncNow = button("Sync now")
+    try wait("Sync now, to take a tap") { isReady(syncNow) }
+    syncNow.tap()
+    try wait("the end of another sync") { isReady(syncNow) }
+    let stopped = text("Sync is paused").exists || text("Could not sync").exists
     XCTAssertFalse(stopped, "the sign-in no longer works after opening again")
     try waitForSync()
     keep("4-still-signed-in")
