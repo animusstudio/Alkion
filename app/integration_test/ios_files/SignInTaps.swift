@@ -161,24 +161,15 @@ final class SignInTaps: Taps {
     throw NotShown(what: "the page in the sign-in window")
   }
 
-  /// The app's own page under the window has a Cancel too, still among the
-  /// elements but covered. It would lead back to the address, not to the method.
+  /// By the system's own name for it. Its label is Cancel, as that of a button on
+  /// the app's page behind the window, which would lead back to the address.
   @MainActor private func closeWindow(
     _ window: XCUIApplication, until done: () -> Bool
   ) throws {
-    let buttons = window.buttons.matching(
-      NSPredicate(format: "label ==[c] 'Cancel' OR label ==[c] 'Close'"))
-    for _ in 0..<4 {
-      var own: XCUIElement?
-      try wait("the window's own Cancel") {
-        own = firstReady(buttons.allElementsBoundByIndex)
-        return own != nil || done()
-      }
-      if done() { return }
-      own?.tap()
-      if poll(10, done) { return }
-    }
-    throw NotShown(what: "the app after closing the sign-in window")
+    let close = window.buttons.matching(
+      NSPredicate(format: "identifier == %@", "Close")
+    ).firstMatch
+    try tap(close, "the window's own Cancel", until: done)
   }
 
   // MARK: What the system may ask
