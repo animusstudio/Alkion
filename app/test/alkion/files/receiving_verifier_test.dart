@@ -47,7 +47,7 @@ void main() {
             ]);
         for (final variant in [
           'dev.animusstudio.alkion.dev',
-          'dev.animusstudio.alkion',
+          'com.animusbase.alkion',
         ]) {
           final manifest =
               jsonDecode(jsonEncode(receipt.verified.manifest))

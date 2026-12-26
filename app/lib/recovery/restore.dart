@@ -365,7 +365,9 @@ final class RestoreService {
           !uuid.hasMatch(value['profile_id'] as String) ||
           !uuid.hasMatch(value['installation_id'] as String) ||
           !restoreIdPattern.hasMatch(value['request_id'] as String) ||
-          evidence['application_id'] != AlkionIdentity.applicationId ||
+          !AlkionIdentity.current.restoresBackupOf(
+            evidence['application_id'],
+          ) ||
           !RegExp(
             r'^[a-f0-9]{64}$',
           ).hasMatch(evidence['container_sha256'] as String) ||
@@ -873,8 +875,9 @@ final class RestoreService {
   Future<RestoreOutcome> complete(String restoreId) async {
     final (directory, intent) = await _pendingIntent(restoreId);
     final restorable = _restorable(intent);
-    if ((intent['backup'] as Map)['application_id'] !=
-        AlkionIdentity.applicationId) {
+    if (!AlkionIdentity.current.restoresBackupOf(
+      (intent['backup'] as Map)['application_id'],
+    )) {
       throw const StoreException('backup_foreign_variant');
     }
     if (!restorable) {

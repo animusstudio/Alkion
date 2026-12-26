@@ -1,4 +1,7 @@
 import java.io.File
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -6,7 +9,8 @@ plugins {
 }
 
 // Private release-mode testing reuses only the disposable debug certificate.
-// Never read inherited key.properties or production signing files.
+// Never read inherited key.properties; signing data comes only from the file
+// the store build below names.
 val localReleaseTest =
     providers.environmentVariable("ALKION_LOCAL_RELEASE_TEST").orNull == "1" &&
         !providers.environmentVariable("ANDROID_USER_HOME").orNull.isNullOrBlank()
@@ -42,23 +46,127 @@ if (isolatedBodyPreview) {
     }
 }
 
+// The store build (README, "Store build"): the signed bundle for a store or the
+// signed APK of the same version, supported flavor only. Its two Make targets
+// set ALKION_STORE_BUILD to what they make; ALKION_SIGNING_PROPERTIES names the
+// signing file. Any mistake stops here, before a task runs.
+class SigningKey(val file: File, val storePassword: String, val alias: String, val keyPassword: String)
+
+val storeBuild = providers.environmentVariable("ALKION_STORE_BUILD").orNull?.ifEmpty { null }
+val storeTask = when (storeBuild) {
+    null -> null
+    "bundle" -> "bundleSupportedRelease"
+    "apk" -> "assembleSupportedRelease"
+    else -> throw GradleException("Store build: ALKION_STORE_BUILD must be bundle or apk")
+}
+
+fun refuseStoreBuild(reason: String): Nothing = throw GradleException("Store build: $reason")
+
+/** An existing file named by its full path, outside this repository also behind links. */
+fun fileOutsideRepository(path: String, what: String): File {
+    val file = File(path)
+    if (!file.isAbsolute) refuseStoreBuild("$what must be a full path")
+    val repository = file("../../..").canonicalFile
+    if (file.toPath().normalize().startsWith(repository.toPath()) ||
+        file.canonicalFile.startsWith(repository)
+    ) {
+        refuseStoreBuild("$what must be outside the repository")
+    }
+    if (!file.isFile) refuseStoreBuild("$what does not exist: $file")
+    return file
+}
+
+/**
+ * The checked key of one entry group ("app" or "upload") of the signing file.
+ * Each line is name=value; the value is taken as written, with no escapes.
+ * A message names a line or an entry, never what a line holds.
+ */
+fun signingKey(group: String): SigningKey {
+    val path = providers.environmentVariable("ALKION_SIGNING_PROPERTIES").orNull
+    if (path.isNullOrBlank()) {
+        refuseStoreBuild("set ALKION_SIGNING_PROPERTIES to the full path of the signing file")
+    }
+    val names = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    val known = listOf("app", "upload").flatMap { entry -> names.map { "$entry.$it" } }
+    val entries = mutableMapOf<String, String>()
+    fileOutsideRepository(path, "the signing file").readLines().forEachIndexed { index, line ->
+        if (line.isBlank() || line.startsWith("#")) return@forEachIndexed
+        val name = line.substringBefore("=", "").trim()
+        if (name !in known) refuseStoreBuild("line ${index + 1} of the signing file is not a known entry")
+        if (entries.put(name, line.substringAfter("=").trim()) != null) {
+            refuseStoreBuild("the signing file has $name twice")
+        }
+    }
+    val (store, storePassword, alias, keyPassword) = names.map {
+        entries["$group.$it"]?.ifEmpty { null }
+            ?: refuseStoreBuild("the signing file has no $group.$it")
+    }
+    val file = fileOutsideRepository(store, "$group.storeFile")
+    val keys = try {
+        KeyStore.getInstance(file, storePassword.toCharArray())
+    } catch (_: Exception) {
+        refuseStoreBuild("$group.storePassword does not open $group.storeFile")
+    }
+    if (!keys.isKeyEntry(alias)) refuseStoreBuild("$group.storeFile has no key named by $group.keyAlias")
+    try {
+        keys.getKey(alias, keyPassword.toCharArray())
+    } catch (_: Exception) {
+        refuseStoreBuild("$group.keyPassword does not open the key")
+    }
+    val owner = (keys.getCertificate(alias) as X509Certificate).subjectX500Principal.name
+    if (owner.contains("CN=Android Debug", ignoreCase = true)) {
+        refuseStoreBuild("$group.storeFile holds the Android debug certificate")
+    }
+    return SigningKey(file, storePassword, alias, keyPassword)
+}
+
+val storeKey = storeTask?.let { task ->
+    if (gradle.startParameter.taskNames.singleOrNull() !in setOf(task, ":app:$task")) {
+        refuseStoreBuild("ALKION_STORE_BUILD=$storeBuild runs only $task")
+    }
+    for (route in listOf(
+        "ALKION_LOCAL_RELEASE_TEST", "ALKION_LOCAL_PROFILE_TEST",
+        "ALKION_ISOLATED_BODY_PREVIEW", "ALKION_BODY_PREVIEW_OFFLINE",
+    )) {
+        if (providers.environmentVariable(route).orNull == "1") {
+            refuseStoreBuild("unset $route, a private test route")
+        }
+    }
+    // The app of a store has no server address and no test switch of its own.
+    if (!providers.environmentVariable("ALKION_SYNC_DEFAULT_SERVER").orNull.isNullOrEmpty()) {
+        refuseStoreBuild("unset ALKION_SYNC_DEFAULT_SERVER, the server address stays empty")
+    }
+    providers.gradleProperty("dart-defines").orNull?.split(",")?.forEach {
+        val name = String(Base64.getDecoder().decode(it)).substringBefore("=")
+        if (!name.startsWith("FLUTTER_")) refuseStoreBuild("no Dart define is allowed, found $name")
+    }
+    val main = file("../../lib/main.dart").canonicalFile
+    val target = providers.gradleProperty("target").orNull
+    if (target != null && file("../..").resolve(target).canonicalFile != main) {
+        refuseStoreBuild("the target must be lib/main.dart")
+    }
+    signingKey(if (storeBuild == "bundle") "upload" else "app")
+}
+
 gradle.taskGraph.whenReady {
+    // AGP includes empty lifecycle helpers of the other flavor in a graph.
+    val otherFlavor = if (storeTask != null) "Dev" else "Supported"
     if (allTasks.any { it.name.contains("Release", ignoreCase = true) }) {
         val requestedTasks = gradle.startParameter.taskNames
         val onlyDevApk = requestedTasks.size == 1 && requestedTasks.single() in
             setOf("assembleDevRelease", ":app:assembleDevRelease")
         val forbiddenAppTasks = allTasks.filter {
-            // AGP includes this empty lifecycle helper in the dev APK graph.
             val emptyVariantPreparation =
-                it.name == "preSupportedReleaseBuild" && it.actions.isEmpty()
+                it.name == "pre${otherFlavor}ReleaseBuild" && it.actions.isEmpty()
             it.project == project &&
-                it.name.contains("SupportedRelease", ignoreCase = true) &&
+                it.name.contains("${otherFlavor}Release", ignoreCase = true) &&
                 !emptyVariantPreparation
         }
-        if (!localReleaseTest || !onlyDevApk || forbiddenAppTasks.isNotEmpty()) {
+        val allowed = storeKey != null || (localReleaseTest && onlyDevApk)
+        if (!allowed || forbiddenAppTasks.isNotEmpty()) {
             throw GradleException(
-                "Release tasks require the opt-in local dev APK test route; " +
-                    "production signing and bundles remain unavailable. " +
+                "Release tasks require the opt-in local dev APK test route " +
+                    "or the store build (build-store-bundle, build-store-apk). " +
                     "Guard: requestedTasks=$requestedTasks, localReleaseTest=$localReleaseTest, " +
                     "onlyDevApk=$onlyDevApk, forbiddenAppTasks=" +
                     forbiddenAppTasks.map { "${it.path} (${it.javaClass.simpleName})" } + "."
@@ -100,21 +208,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     defaultConfig {
-        applicationId = "dev.animusstudio.alkion"
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["oidcRedirectScheme"] = "dev.animusstudio.alkion"
         // Aggregate body timing log (stage times, frame and message counts
         // only) in release mode: honored only for the opt-in local release
         // test APK, off by default. Debug builds always log it.
         buildConfigField("boolean", "BODY_TIMING", (localReleaseTest &&
             providers.environmentVariable("ALKION_BODY_TIMING").orNull == "1").toString())
-        if (localReleaseTest || localProfileTest) {
+        if (localReleaseTest || localProfileTest || storeKey != null) {
             ndk.abiFilters.clear()
             ndk.abiFilters.add("arm64-v8a")
         }
+        // A store sends each device its own ABI, so x86_64 (Chromebooks and
+        // emulators) costs a phone nothing. No 32-bit ARM: it was never tested.
+        if (storeBuild == "bundle") ndk.abiFilters.add("x86_64")
     }
     externalNativeBuild {
         cmake {
@@ -128,10 +237,20 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    storeKey?.let { key ->
+        signingConfigs.create("store") {
+            storeFile = key.file
+            storePassword = key.storePassword
+            keyAlias = key.alias
+            keyPassword = key.keyPassword
+        }
+    }
     buildTypes {
         getByName("release") {
             if (localReleaseTest) {
                 signingConfig = signingConfigs.getByName("debug")
+            } else if (storeKey != null) {
+                signingConfig = signingConfigs.getByName("store")
             }
         }
         // Created by the Flutter plugin from debug; profile tasks run only on
@@ -144,10 +263,10 @@ android {
     productFlavors {
         create("dev") {
             dimension = "installation"
-            applicationIdSuffix = ".dev"
+            applicationId = "dev.animusstudio.alkion.dev"
             manifestPlaceholders["oidcRedirectScheme"] = "dev.animusstudio.alkion.dev"
             if (isolatedBodyPreview) {
-                applicationId = "dev.animusstudio.alkion.bodypreview"
+                applicationId = "dev.animusstudio.alkion.bodypreview.dev"
                 manifestPlaceholders["alkionLabel"] = "Body renderer preview"
             } else {
                 manifestPlaceholders["alkionLabel"] = "Alkion Dev"
@@ -155,6 +274,8 @@ android {
         }
         create("supported") {
             dimension = "installation"
+            applicationId = "com.animusbase.alkion"
+            manifestPlaceholders["oidcRedirectScheme"] = "com.animusbase.alkion"
             manifestPlaceholders["alkionLabel"] = "Alkion"
         }
     }
