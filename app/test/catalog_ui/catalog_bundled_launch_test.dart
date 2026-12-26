@@ -120,7 +120,7 @@ void main() {
             .toList();
         expect(rows, isNotEmpty);
         expect(
-          rows.first.artwork?.asset,
+          rows.first.artwork?.still,
           endsWith('/incline_dumbbell_press.webp'),
         );
         expect(tester.takeException(), isNull);

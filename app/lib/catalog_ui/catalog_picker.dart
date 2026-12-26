@@ -26,7 +26,6 @@ import 'catalog_muscle_explorer.dart';
 import 'catalog_equipment_icon.dart';
 import 'catalog_choice_details.dart';
 import 'catalog_floating_header.dart';
-import 'catalog_artwork_edition.dart';
 import 'catalog_media_widgets.dart';
 import '../widgets/w_sheet.dart';
 import '../domain/local_action.dart';
@@ -1072,7 +1071,6 @@ class _CatalogPickerState extends State<CatalogPicker> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context), state = widget.state;
-    final edition = watchArtworkEdition(context);
     final index = _results.index, labels = _results.labels;
     final result = _results.result;
     final recent = _results.recent;
@@ -1155,7 +1153,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
         inDay: widget.inDayChoiceKeys.contains(choice.key),
         inspection: widget.embedded,
         subtitle: subtitle,
-        artwork: catalogArtworkForVariant(variant, edition: edition),
+        artwork: catalogArtworkForVariant(variant),
         selected: count > 0,
         count: count,
         favorite: state.favorites.contains(choice.key),
@@ -1183,11 +1181,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
               hit.label,
             ),
             label: hit.label,
-            artwork: catalogArtworkForNavigation(
-              hit.kind,
-              hit.key,
-              edition: edition,
-            ),
+            artwork: catalogArtworkForNavigation(hit.kind, hit.key),
             subtitle: l.catalogMatchingExecutions(
               hit.admittedVariantIds?.length ?? 0,
             ),

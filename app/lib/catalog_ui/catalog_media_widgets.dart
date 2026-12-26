@@ -25,7 +25,7 @@ class CatalogArtworkThumbnail extends StatelessWidget {
       width: width,
       height: height,
       child: _ArtworkFrame(
-        asset: artwork.asset,
+        asset: artwork.still,
         shape: GlyphRevealShape.none,
         cacheWidth: artworkThumbnailCacheWidth(
           width,
@@ -59,7 +59,7 @@ class CatalogArtworkDetails extends StatelessWidget {
         height: 260,
         child: LayoutBuilder(
           builder: (context, constraints) => _ArtworkFrame(
-            asset: artwork.asset,
+            asset: artwork.still,
             shape: GlyphRevealShape.wave,
             showErrorLabel: true,
             cacheWidth:

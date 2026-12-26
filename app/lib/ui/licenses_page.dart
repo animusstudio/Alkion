@@ -57,7 +57,7 @@ class AlkionLicensesPage extends StatelessWidget {
             title: l.licensesArtwork,
             credit: 'psychonaut0 (2026), CC BY-SA 4.0. Unmodified.',
             onTap: () => _read(context, l.licensesArtwork, const [
-              'assets/exercise_artwork/NOTICE.md',
+              'assets/exercise_media/NOTICE.md',
               _ccBySa,
             ]),
           ),

@@ -84,12 +84,12 @@ flutter:
     - assets/icons/stroke-1.0/
     - assets/google_fonts/
     - assets/character_body/
-    # Reviewed owner recognition stills; separate from Workout Guide licensing.
-    - assets/exercise_artwork/NOTICE.md
-    - assets/exercise_artwork/manifest.json
-    - assets/exercise_artwork/female-manifest.json
-    - assets/exercise_artwork/female/
-    - assets/exercise_artwork/images/
+    # One still and one film for each catalog exercise, under their own license.
+    # Checked by tool/exercise_media.py; its manifest is not needed at runtime.
+    - assets/exercise_media/NOTICE.md
+    - assets/exercise_media/noise.png
+    - assets/exercise_media/stills/
+    - assets/exercise_media/films/
     - assets/icon/alkion-foreground-1024.png
     - assets/icon/entry/
     # The approved public catalog export (CC BY-SA 4.0 data), byte-exact from

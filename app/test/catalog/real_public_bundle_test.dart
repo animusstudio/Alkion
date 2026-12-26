@@ -300,15 +300,18 @@ void main() {
   });
 
   group('pictures', () {
-    test('every public variant has its picture in both editions', () {
-      for (final edition in CatalogArtworkEdition.values) {
-        for (final v in bundle.variants.values) {
-          expect(
-            catalogArtworkForVariant(v, edition: edition),
-            isNotNull,
-            reason: '${edition.name} ${v.key}',
-          );
-        }
+    late Set<String> assets;
+    setUpAll(() async {
+      assets = (await AssetManifest.loadFromAssetBundle(
+        rootBundle,
+      )).listAssets().toSet();
+    });
+
+    test('every public variant has its still and its film in the app', () {
+      for (final v in bundle.variants.values) {
+        final artwork = catalogArtworkForVariant(v);
+        expect(artwork, isNotNull, reason: v.key);
+        expect(assets, containsAll([artwork!.still, artwork.film]));
       }
     });
 
@@ -337,20 +340,17 @@ void main() {
           isTrue,
           reason: '$name -> $key is not a member',
         );
-        for (final edition in CatalogArtworkEdition.values) {
-          final preview = catalogArtworkForNavigation(
-            kind,
-            entity.key,
-            edition: edition,
-          );
-          expect(preview, isNotNull, reason: '${edition.name} $name');
-          expect(
-            preview!.asset,
-            catalogArtworkForVariant(representative, edition: edition)!.asset,
-            reason: '${edition.name} $name',
-          );
-        }
+        expect(
+          catalogArtworkForNavigation(kind, entity.key),
+          same(catalogArtworkForVariant(representative)),
+          reason: name,
+        );
       }
+      expect(
+        catalogRepresentativeVariantKeys,
+        hasLength(groups.length),
+        reason: 'no preview of a group the catalog does not have',
+      );
     });
   });
 

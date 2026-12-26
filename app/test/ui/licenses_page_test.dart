@@ -212,7 +212,7 @@ void main() {
       'assets/licenses/MIT-legacy.txt',
       'assets/catalog/LICENSE.txt',
       'assets/catalog/NOTICE.md',
-      'assets/exercise_artwork/NOTICE.md',
+      'assets/exercise_media/NOTICE.md',
       'assets/icons/NOTICE',
       'assets/google_fonts/OFL.txt',
       'assets/google_fonts/SpaceMono-OFL.txt',
