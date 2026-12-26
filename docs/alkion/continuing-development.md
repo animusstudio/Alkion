@@ -2,18 +2,19 @@
 
 How to set up a computer for work on Alkion. Development happens on `main`.
 
-On 2026-10-26 the UI/UX source through
-`84aa2fd96e6bb5f310d16f6eed9bd663f2248407` was published here as one snapshot on top
-of the public baseline. Its original commits and reference studies stay private;
-what was left out is named [below](#body-figure).
+The UI/UX source through `84aa2fd96e6bb5f310d16f6eed9bd663f2248407` (2026-10-26)
+was published here as one snapshot on top of the public baseline. Its original
+commits and reference studies stay private; what was left out is named
+[below](#body-figure).
 
 ## Fresh checkout
 
 Clone the repository and install [FVM](https://fvm.app), Make and Python 3; FVM
 brings Flutter 3.44.0. Android also needs Java 21 and an Android SDK. The Linux app
 needs Clang, CMake, Ninja, `pkg-config`, GTK 3 and libsecret with their development
-files. Node.js is only for the checks of the 3D figure and for redrawing the app
-icon. From the repository root:
+files. The full tests also call a C compiler, `cc`. Node.js is only for the checks
+of the 3D figure and for redrawing the app icon and the frames of the first start.
+From the repository root:
 
 ```sh
 cd app
