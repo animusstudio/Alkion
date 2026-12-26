@@ -45,7 +45,7 @@ schema-8 host verifier was checked to do so (storage footprint S9a in
 | --- | --- |
 | `format`, `version` | `alkion-backup`, `3` (writer `alkion-backup-writer/3`). |
 | `created_at` | Offset-bearing creation instant. |
-| `tool` | Writer `alkion-backup-writer/3`, development application ID, pinned `sqlite_async` 0.14.7 / `sqlite3` 3.5.0 and the native SQLite version. |
+| `tool` | Writer `alkion-backup-writer/3`, application ID of the version that wrote it, pinned `sqlite_async` 0.14.7 / `sqlite3` 3.5.0 and the native SQLite version. |
 | `profile` | Profile ID, installation ID and store generation of the snapshot. |
 | `schema` | `user_version`, application ID, every migration version/SQL digest and the resulting `sqlite_master` digest. |
 | `boundary` | `sqlite_online_backup_single_owned_read_lease`; committed WAL content included; durable input flushed by the caller first; uncommitted keystrokes excluded. Work after this boundary is not in the backup. |
@@ -93,6 +93,11 @@ directory; neither is ever named as a backup and the partial fails verification
 while incomplete.
 
 ## Receiving verification
+
+A version restores only its own backups (`backup_foreign_variant`), with one
+exception: the store version (`com.animusbase.alkion`) also restores a backup of
+the development version (`dev.animusstudio.alkion.dev`), so that its user can
+move over. Never the reverse.
 
 `verifyBackupFile(file)` runs wherever the copy is. It checks, in order: file
 type and the 512 MiB bound; header and version; canonical manifest bytes;

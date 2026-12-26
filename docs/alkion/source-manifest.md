@@ -1,7 +1,8 @@
 # Alkion development source manifest
 
-Pre-1.0 development source; final application ID, signing and release remain
-open. The [current licensing contract](licensing.md) covers new owner-controlled
+Pre-1.0 development source. The final application ID is `com.animusbase.alkion`
+(decided 2026-12-26); signing with the real keys and release remain open. The
+[current licensing contract](licensing.md) covers new owner-controlled
 software under AGPL-3.0-only and the 771 owner exercise WebPs, with the
 771 of the female edition, under CC BY-SA 4.0,
 with retained legacy MIT and third-party/font permissions. A publication snapshot
