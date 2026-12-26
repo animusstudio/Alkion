@@ -50,7 +50,7 @@ You need Android 7 or newer on a 64-bit (arm64) phone.
 1. Open the [newest release](https://github.com/animusstudio/Alkion/releases/latest) on your phone and tap the file that ends in `.apk`.
 2. Open it. Android asks once whether your browser may install apps: allow it.
 3. Tap **Install**.
-4. For rest alerts with the screen off, allow notifications when Alkion asks. On Android 14 and newer, also allow **Alarms & reminders** in Android's settings for Alkion. Otherwise they can come late.
+4. For rest alerts with the screen off, allow notifications when Alkion asks. On Android 14 and newer, also allow **Alarms & reminders** in Android's settings for Alkion, so that they come on time.
 
 A newer Alkion goes over the old one, and your data stays. Google Play and the App Store come later.
 
