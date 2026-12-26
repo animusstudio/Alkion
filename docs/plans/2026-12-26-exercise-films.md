@@ -1,6 +1,6 @@
 # New exercise pictures and short films
 
-2026-12-26 · Standard lane · **Proposed**, waits for the owner. Branch `feat/exercise-films-20261226` from `6a9ae598`. `lib/`, `tool/`, `test/` and `assets/` paths are relative to `app/`.
+2026-12-26 · Standard lane · **Approved** by the owner 2026-12-26. Branch `feat/exercise-films-20261226` from `6a9ae598`. `lib/`, `tool/`, `test/` and `assets/` paths are relative to `app/`.
 Parent: [exercise media](../alkion/exercise-media.md). Contract: [licensing](../alkion/licensing.md). Related: [the new body figure](2026-12-23-body-figure-replacement.md).
 
 ## Outcome
@@ -16,7 +16,7 @@ Every one of the 453 catalog exercises shows a still of the app's own 3D figure.
 - **D1 One set for both settings.** Both generated editions go. Until a female figure exists, both settings show the same person, as the 3D body already does. The Profile row "Artwork style" would then change nothing, so it goes too. Its stored and synced value stays untouched for a later female figure.
 - **D2 Small video files, inside the app** (owner, 2026-12-26). One still and one film per exercise. No download: they work offline and need no server.
 - **D3 The phone draws colour and pattern.** The files hold only the light and the share of the worked muscle. One shader draws them in the look the owner chose, at the screen's own pixels, so they stay sharp at every size. The worked muscle takes the accent colour from Profile; until now it was always coral. Where a film cannot go through the shader, a colour matrix gives the same colours without the pattern.
-- **D4 Lists cut the still to the person.** The new stills show the whole machine, so at list size the person would be smaller and darker than today. The manifest holds the person's place in every still, taken from the 3D scene. Lists show that part, a little brighter, wherever it makes the person larger. The exercise page shows the whole picture.
+- **D4 Lists cut the still to the person.** The new stills show the whole machine, so at list size the person would be smaller and darker than today. The manifest holds the person's place in every still, taken from the 3D scene. Lists show that part, a little brighter, wherever it makes the person larger; checked for all 453, the person is always whole. The exercise page shows the whole picture.
 - **D5 The film starts by itself on the exercise page**, as wide as the page and at most 60 % of its height. This replaces the rule "no automatic playback" of the media page, for this page only. One player at a time.
 - **D6 "Show exercise" in the workout menu.** The exercise page opens today from Library, the picker and the plan, but not from a live workout, where a film helps most.
 - **D7 `video_player`**, the Flutter team's package. On Android it brings AndroidX Media3 (Apache 2.0), an estimated 1 MB. iOS uses the system's player. Linux has none and keeps the still.
@@ -46,7 +46,7 @@ A female figure; which muscles an exercise counts for; pictures for custom exerc
 
 | Task | Owns | Work class | State |
 | --- | --- | --- | --- |
-| **T1 Proof on the phone** (D3, D4, D5): a small separate test app with 12 exercises. Look, colours, black level, speed. Go if a film starts within half a second and loses fewer than 1 in 50 pictures, and the owner likes it | nothing in this repository | Standard code | — |
+| **T1 Proof on the phone** (D3, D4, D5): a small separate test app with 12 exercises. Look, colours, black level, speed. Go if a film starts within half a second and loses fewer than 1 in 50 pictures, and the owner likes it | nothing in this repository | Standard code | In work |
 | **T2 Files and table** (A1, A10): stills, films, manifest with checksums and the person's place, one tool that writes the Dart table and checks source and APK. Removes both generated editions, their three tools and the artwork-library page | `assets/exercise_media/`, `tool/exercise_media.py`, `lib/catalog/catalog_artwork*.dart`, `pubspec.yaml`, `Makefile`, CI, `tools/artwork-library/` | Standard code | — |
 | **T3 Stills in the look** (A1–A3, A8): shader, lists and exercise page. The Profile row goes; the text for sync conflicts of its value stays | `shaders/`, `lib/catalog_ui/catalog_media_widgets.dart`, `catalog_artwork_edition.dart`, `lib/ui/slot_summary.dart`, `profile_screen.dart` | Standard code | — |
 | **T4 Film on the exercise page** (A4–A6, A8, A12) | `lib/catalog_ui/`, `pubspec.yaml`, `assets/licenses/android-libraries.md` | Standard code | — |
@@ -72,4 +72,4 @@ T1 comes first. T2, T3, T4 and T5 follow one after the other, because they share
 
 ## Next
 
-The owner's answer to this plan, then T1.
+T1.
