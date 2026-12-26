@@ -1804,9 +1804,9 @@
   "@licensesBody": {
     "description": "Licenses page: the 3D body that shows muscles."
   },
-  "licensesArtwork": "Exercise pictures and films",
+  "licensesArtwork": "Exercise pictures and videos",
   "@licensesArtwork": {
-    "description": "Licenses page: the exercise pictures and films."
+    "description": "Licenses page: the exercise pictures and videos."
   },
   "licensesCatalog": "Exercise catalog",
   "@licensesCatalog": {

@@ -1,6 +1,7 @@
 # Alkion licensing and commercial options
 
-Effective policy: 2026-11-04. This guide describes the grants identified by the
+Effective policy: 2026-11-04; for the exercise pictures and films, from their
+first publication. This guide describes the grants identified by the
 [root notice](../../NOTICE.md); the standard license texts govern. It grants
 only rights the licensor controls and does not establish ownership,
 copyrightability or exclusive rights in a product idea by assertion.
