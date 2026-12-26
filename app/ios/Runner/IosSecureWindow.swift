@@ -8,7 +8,7 @@ import UIKit
 /// the app switcher's picture shows the cover.
 ///
 /// The scene is also inactive under a permission question or a system sheet;
-/// the cover then lies behind it until the app is active again. It is a view
+/// the cover then stays until the app is active again. It is a view
 /// in the app's own window and not a window of its own, so focus, keyboard and
 /// rotation stay as they are. The keyboard is not covered: it does not show
 /// what was typed, as the sign-in fields turn suggestions off.
@@ -48,10 +48,9 @@ final class IosSecureWindow: NSObject {
 
   private func setSecure(_ secure: Bool) {
     self.secure = secure
-    guard secure else {
-      uncover()
-      return
-    }
+    // Off leaves a cover that is up: behind it the password screen can still be
+    // the last picture. The next activation takes it away.
+    guard secure else { return }
     // The password can be asked for while the app is already behind.
     for case let scene as UIWindowScene in UIApplication.shared.connectedScenes
     where scene.activationState == .foregroundInactive || scene.activationState == .background {
