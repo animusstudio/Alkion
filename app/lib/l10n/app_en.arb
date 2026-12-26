@@ -1556,6 +1556,8 @@
   "catalogNotIncludedTitle": "Exercise catalog unavailable",
   "catalogNotIncluded": "The exercise catalog isn't available, so you can't add exercises here.",
   "catalogArtworkDescription": "Exercise illustration",
+  "catalogFilmPlay": "Play video",
+  "catalogFilmPause": "Pause video",
   "catalogMediaUnavailable": "Image unavailable",
   "trainingMuscleTargets": "Muscle targets",
   "bodyZoomIn": "Zoom in",

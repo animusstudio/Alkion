@@ -748,6 +748,8 @@
   "catalogNotIncludedTitle": "Catalogo esercizi non disponibile",
   "catalogNotIncluded": "Il catalogo esercizi non è disponibile, quindi qui non puoi aggiungere esercizi.",
   "catalogArtworkDescription": "Illustrazione dell’esercizio",
+  "catalogFilmPlay": "Riproduci video",
+  "catalogFilmPause": "Metti in pausa il video",
   "catalogMediaUnavailable": "Immagine non disponibile",
   "trainingMuscleTargets": "Obiettivi muscolari",
   "bodyZoomIn": "Ingrandisci",

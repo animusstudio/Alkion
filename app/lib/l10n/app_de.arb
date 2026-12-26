@@ -748,6 +748,8 @@
   "catalogNotIncludedTitle": "Übungskatalog nicht verfügbar",
   "catalogNotIncluded": "Der Übungskatalog ist nicht verfügbar, daher kannst du hier keine Übungen hinzufügen.",
   "catalogArtworkDescription": "Übungsillustration",
+  "catalogFilmPlay": "Video abspielen",
+  "catalogFilmPause": "Video anhalten",
   "catalogMediaUnavailable": "Bild nicht verfügbar",
   "trainingMuscleTargets": "Muskelziele",
   "bodyZoomIn": "Vergrößern",

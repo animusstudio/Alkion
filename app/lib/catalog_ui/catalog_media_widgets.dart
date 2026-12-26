@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../theme/exercise_look.dart';
 import '../theme/typography.dart';
 import '../widgets/glyph_loading.dart';
+import 'exercise_film.dart';
 
 /// Decorative: the selection row already speaks the full exercise identity.
 /// Shows the person, not the whole machine, and a little brighter: the still
@@ -89,7 +90,8 @@ int artworkDecodeWidth(double width, double part, double devicePixelRatio) =>
     (width * devicePixelRatio / part).ceil().clamp(1, 960);
 
 /// The whole still, square and as wide as the page, but at most [maxHeight]
-/// high; then it stands in the middle of a black band.
+/// high; then it stands in the middle of a black band. The film plays in its
+/// place.
 class CatalogArtworkDetails extends StatelessWidget {
   const CatalogArtworkDetails({
     super.key,
@@ -103,32 +105,56 @@ class CatalogArtworkDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 16),
-    child: Semantics(
-      image: true,
-      label: AppLocalizations.of(context).catalogArtworkDescription,
-      child: ColoredBox(
-        color: Colors.black,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final side = math.min(constraints.maxWidth, maxHeight);
-            return Center(
-              heightFactor: 1,
-              child: SizedBox.square(
-                dimension: side,
-                child: _ArtworkFrame(
+    child: ColoredBox(
+      color: Colors.black,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final side = math.min(constraints.maxWidth, maxHeight);
+          return Center(
+            heightFactor: 1,
+            child: SizedBox.square(
+              dimension: side,
+              child: ExerciseFilm(
+                key: ValueKey(artwork.film),
+                asset: artwork.film,
+                plain: _still(context, artwork.still, side, _whole),
+                tone: _pageTone,
+                still: _ArtworkFrame(
                   asset: artwork.still,
                   width: side,
                   part: _whole,
-                  tone: const (pattern: .7, lift: 1, sharpen: .4),
+                  tone: _pageTone,
                   shape: GlyphRevealShape.wave,
                   showErrorLabel: true,
                 ),
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     ),
+  );
+}
+
+const ExerciseTone _pageTone = (pattern: .7, lift: 1, sharpen: .4);
+
+/// The file of a still, decoded for the share [part] of it at [width] dp.
+ImageProvider _still(
+  BuildContext context,
+  String asset,
+  double width,
+  Rect part,
+) {
+  final pixels = artworkDecodeWidth(
+    width,
+    part.width,
+    MediaQuery.devicePixelRatioOf(context),
+  );
+  return ResizeImage(
+    AssetImage(asset),
+    width: pixels,
+    height: pixels,
+    policy: ResizeImagePolicy.fit,
   );
 }
 
@@ -189,22 +215,13 @@ class _ArtworkFrame extends StatelessWidget {
     // The frame is black in both themes, so the worked muscle takes the plain
     // accent in both.
     final accent = context.tokens.accent;
-    final decodeWidth = artworkDecodeWidth(
-      width,
-      part.width,
-      MediaQuery.devicePixelRatioOf(context),
-    );
+    final still = _still(context, asset, width, part);
     return ColoredBox(
       color: Colors.black,
       child: ValueListenableBuilder(
         valueListenable: ExerciseLook.loading,
         builder: (context, lookLoading, _) => Image(
-          image: ResizeImage(
-            AssetImage(asset),
-            width: decodeWidth,
-            height: decodeWidth,
-            policy: ResizeImagePolicy.fit,
-          ),
+          image: still,
           fit: BoxFit.contain,
           excludeFromSemantics: true,
           frameBuilder: (context, child, frame, sync) => _decoding(
