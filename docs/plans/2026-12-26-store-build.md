@@ -33,7 +33,25 @@ Uploading, publishing, exercise media, iOS, real signing keys.
 
 | Task | State |
 | --- | --- |
-| T1 Store build, guards, checks, README (A1–A4, A6, A7) | — |
-| T2 Return address in app and documents (A5) | — |
+| T1 Store build, guards, checks, README (A1–A4, A6, A7) | Done 2026-12-26 (`30570228`, `11d3dbb5`, `03287d44`), review open |
+| T2 Return address in app and documents (A5) | Done 2026-12-26 (`51876b78`), review open |
 
 Checks: the guard cases of A1 and A2 as a script in CI without a real key, focused Flutter tests, one local bundle and APK with a throwaway key, a restore on an emulator, `make -C app` checks named in the README.
+
+## Evidence
+
+2026-12-26, with throwaway keys and synthetic data only.
+
+- **A1, A2, A3** `make -C app test-release-guards` -> 37 cases (dry runs, 30 s): 3 store and 4 development builds allowed, 30 refused with their message, no password in any output. With three guards weakened, 6 cases fail.
+- **A1, A7** Clean clone: `make -C app build-store-bundle` -> 342,752,950 bytes (arm64, x86_64), `make -C app build-store-apk` -> 317,361,527 bytes (arm64); every check passed on both. No password in the logs or the build folder.
+- **A4** Restoring across the two versions was refused (`backup_foreign_variant`), also when resuming an interrupted restore. Now the store version takes a development backup, nothing else changes: `test/alkion/recovery/store_version_restore_test.dart`. Emulator (Android 16, x86_64), the bundle's APKs next to the development app: 182 workouts, 4,032 sets, 13 days, 9 goals and one own exercise restored; every table equal except the restore's own records and generation number.
+- **A5** Emulator, synthetic server with a browser sign-in: it refused the store address until it was registered, then both versions signed in and each returned to itself. While the browser shows a refusal, the app waits as before, with Cancel.
+- **A6** Emulator: the server address is empty; 0 packets from the app through first start, sign-in screen and restore.
+- Focused tests (133), `analyze`, `format`, `test-store-build`, `test-catalog-apk`, `test-body-models`, `verify-android-libraries` pass.
+
+Not proven: the new CI job (it has not run yet), a real key, a store's own checks, a phone.
+
+Found on the way:
+
+- A phone would download 301.6 MB (bundletool), of which 282 MB are the exercise pictures. Google's [size limits](https://support.google.com/googleplay/android-developer/answer/9859372) allowed 500 MB for the base of an app on 2026-12-26; another Google page still names 200 MB. Only an upload shows which holds.
+- The compiled code names the folder it was built in; Flutter 3.44.0 has no working option against it. The README says to build in a neutral folder.
