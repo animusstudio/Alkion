@@ -462,6 +462,8 @@ data from that simulator**. Never run `app_flow.dart` on a phone.
   as `AndroidDocuments.kt`. They open later than the call that presents them, so do not read right
   after it whether they did. iOS lets the app read back the file it just exported (seen on iOS 26.5,
   "On My iPhone" only).
+- iOS has no switch against screenshots: while a password or code is asked for, the cover of
+  `ios/Runner/IosSecureWindow.swift` hides the screen only in the app switcher.
 - The taps (`integration_test/ios_files/`) use Apple's own screens: the save dialog opens on the list of
   places and goes on by itself, and only that list has Cancel. After an iOS or Xcode change look at the
   run's pictures first. The dialogs follow the simulator's language, which must be English.
