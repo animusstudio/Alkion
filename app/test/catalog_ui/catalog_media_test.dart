@@ -192,6 +192,31 @@ Future<List<List<double>>> _hues(WidgetTester tester, GlobalKey key) async {
   return hues;
 }
 
+/// Where the worked muscle lies in [image], in shares of its [part]: the
+/// middle of its points and their mean distance from it. Red stands out over
+/// blue there, in the files as in the coral accent.
+Future<(Offset, double)> _muscle(
+  WidgetTester tester,
+  ui.Image image, [
+  Rect part = const Rect.fromLTWH(0, 0, 1, 1),
+]) async {
+  final data = (await tester.runAsync(image.toByteData))!;
+  final points = <Offset>[
+    for (var y = 0; y < image.height; y++)
+      for (var x = 0; x < image.width; x++)
+        if (data.getUint8((y * image.width + x) * 4) -
+                data.getUint8((y * image.width + x) * 4 + 2) >
+            40)
+          Offset(
+            ((x + .5) / image.width - part.left) / part.width,
+            ((y + .5) / image.height - part.top) / part.height,
+          ),
+  ];
+  final middle = points.reduce((a, b) => a + b) / points.length.toDouble();
+  final distance = points.fold(0.0, (sum, p) => sum + (p - middle).distance);
+  return (middle, distance / points.length);
+}
+
 /// Whether [hue] is the colour [of], up to [white] of the way to white.
 bool _isHue(List<double> hue, Color of, {double white = 0}) {
   final top = [of.r, of.g, of.b].reduce(math.max);
@@ -451,6 +476,63 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    // The muscle's place and size in the picture tell which part of the file
+    // was drawn.
+    for (final look in ['with', 'without']) {
+      testWidgets('a list picture shows the cut part, $look the shader', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        if (look == 'with') {
+          addTearDown(ExerciseLook.debugUninstall);
+          await tester.runAsync(ExerciseLook.install);
+        }
+        const cable = CatalogExerciseArtwork(
+          'wide_grip_pulldown',
+          .274,
+          .297,
+          .737,
+          .894,
+        );
+        const size = Size(208, 224);
+        await show(
+          tester,
+          MaterialApp(
+            theme: buildTheme(Brightness.dark, accents[0]),
+            home: Center(
+              child: RepaintBoundary(
+                key: key,
+                child: CatalogArtworkThumbnail(
+                  artwork: cable,
+                  width: size.width,
+                  height: size.height,
+                ),
+              ),
+            ),
+          ),
+        );
+        final part = artworkPart(cable, size);
+        expect(part.width, lessThan(.7), reason: 'a real cut');
+        final (drawn, file) = (await tester.runAsync(() async {
+          final boundary =
+              key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final bytes = await rootBundle.load(cable.still);
+          final codec = await ui.instantiateImageCodec(
+            Uint8List.sublistView(bytes),
+          );
+          return (await boundary.toImage(), (await codec.getNextFrame()).image);
+        }))!;
+        final (middle, spread) = await _muscle(tester, drawn);
+        final (wantedMiddle, wantedSpread) = await _muscle(tester, file, part);
+        expect((middle - wantedMiddle).distance, lessThan(.02));
+        expect(spread, closeTo(wantedSpread, .02));
+        drawn.dispose();
+        file.dispose();
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
     testWidgets('a picture waits for the shader, so its colours never change', (
       tester,
     ) async {
@@ -541,6 +623,7 @@ void main() {
       );
       expect(image.width, closeTo(side, .01));
       expect(image.height, closeTo(side, .01));
+      expect(_picture(tester, page).part, const Rect.fromLTWH(0, 0, 1, 1));
       expect(image.center.dx, closeTo(sheet.center.dx, .01));
       // The black band reaches both edges; the words stand in from them.
       final band = tester.getRect(
