@@ -139,9 +139,9 @@ abstract interface class AnimusSignInActions {
 /// The app's in-app sign-in screens. While mounted it is the registered
 /// [AnimusSignInPresenter]: the native port asks it for each screen and the
 /// sign-in reports the outcome of the code exchange. It owns the one route it
-/// pushes on the root navigator and every value typed there. A ceremony that
-/// ends without a callback closes the route; the screen that started it shows
-/// how it ended.
+/// pushes on the root navigator and every value typed there. A sign-in that
+/// ends without tokens closes the route; the screen that started it shows how
+/// it ended.
 class AnimusSignInHost extends StatefulWidget {
   const AnimusSignInHost({
     super.key,

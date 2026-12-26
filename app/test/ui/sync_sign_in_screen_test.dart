@@ -7,11 +7,14 @@ import 'package:alkion/ui/sync/animus_sign_in.dart' show AnimusSecureWindow;
 import 'package:alkion/ui/sync/sync_sign_in_screen.dart';
 import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/sync_reference/reference_server.dart';
 import '../support/app_fonts.dart';
+import '../sync/oidc_code_support.dart';
 import '../sync/sign_in_support.dart';
+import '../sync/signin/native_sign_in_support.dart' as native;
 import '../sync/support.dart';
 import 'sync_ui_support.dart';
 
@@ -728,6 +731,141 @@ void main() {
       await waitForKey(tester, 'sync-address');
       expect(autofill, [false]);
       expect(window.calls, [true, false]);
+      await rig.close();
+    });
+  });
+
+  group('the in-app screens of an oidc_code server, all answered,', () {
+    const channel = MethodChannel('dev.animusstudio.alkion/secure-window');
+    late List<Object?> secure;
+    late OidcCodeServer server;
+    final route = find.byKey(const Key('animus-sign-in'));
+
+    /// What the password manager was told: true to save.
+    List<Object?> autofill(WidgetTester tester) => [
+      for (final call in tester.testTextInput.log)
+        if (call.method == 'TextInput.finishAutofillContext') call.arguments,
+    ];
+
+    /// Signs in on the real path, up to the exchange of the code.
+    Future<SyncRig> answerAll(
+      WidgetTester tester, {
+      Future<void> Function(HttpRequest)? exchange,
+      Uri Function(FakeIssuer issuer, Uri request)? callback,
+    }) async {
+      secure = [];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        secure.add(call.arguments);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final rig = SyncRig(tester);
+      final issuer = await rig.serve(FakeIssuer.start, (s) => s.close());
+      server = await rig.serve(
+        () => OidcCodeServer.start(issuer),
+        (s) => s.close(),
+      );
+      if (exchange != null) server.tokenAnswers.add(exchange);
+      final screens = await rig.serve(
+        () => native.ReplayedScreens.start(
+          (r) => callback?.call(issuer, r) ?? issuer.authorize(r),
+        ),
+        (s) => s.replay.close(),
+      );
+      HttpOverrides.global = screens;
+      await mount(tester, rig);
+      await typeAddress(tester, server.address);
+      await acceptWarning(tester);
+      await waitForKey(tester, 'animus-sign-in-username');
+      await tester.enterText(
+        find.byKey(const Key('animus-sign-in-username')),
+        native.testUser,
+      );
+      await tester.enterText(
+        find.byKey(const Key('animus-sign-in-password')),
+        native.testPassword,
+      );
+      await tester.pump();
+      await tapKey(tester, 'animus-sign-in-continue');
+      await waitForKey(tester, 'animus-sign-in-code');
+      expect(secure, [true]);
+      await tester.enterText(
+        find.byKey(const Key('animus-sign-in-code')),
+        native.testCode,
+      );
+      await tester.pump();
+      return rig;
+    }
+
+    /// The sign-in screen shows alone, with nothing offered to save.
+    Future<void> expectClosed(WidgetTester tester, SyncRig rig) async {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(route, findsNothing);
+      expect(secure, [true, false]);
+      expect(autofill(tester), everyElement(isFalse));
+      rig.expectNothingStored();
+    }
+
+    for (final (what, exchange, callback, error) in [
+      (
+        'the exchange is refused',
+        (HttpRequest r) => answerJson(r, 400, {'error': 'invalid_grant'}),
+        null,
+        l.syncErrorRefused,
+      ),
+      ('the exchange gets no answer', dropAnswer, null, l.syncErrorUnreachable),
+      (
+        'the callback is for another sign-in',
+        null,
+        (FakeIssuer issuer, Uri r) => issuer.authorize(
+          r.replace(queryParameters: {...r.queryParameters, 'state': 'other'}),
+        ),
+        l.syncErrorInvalidResponse,
+      ),
+    ]) {
+      testWidgets('close and leave the error when $what', (tester) async {
+        final rig = await answerAll(
+          tester,
+          exchange: exchange,
+          callback: callback,
+        );
+        await waitForKey(tester, 'sync-error');
+        await expectClosed(tester, rig);
+        expect(find.text(error), findsOneWidget);
+        await rig.close();
+      });
+    }
+
+    testWidgets('close on Back while the code is exchanged, and the sign-in '
+        'is cancelled', (tester) async {
+      final arrived = Completer<void>(), hold = Completer<void>();
+      final rig = await answerAll(
+        tester,
+        exchange: (request) async {
+          arrived.complete();
+          await hold.future;
+          await answerJson(request, 400, {'error': 'invalid_grant'});
+        },
+      );
+      await waitUntil(tester, () => arrived.isCompleted);
+      await tapKey(tester, 'animus-sign-in-back');
+      await waitForKey(tester, 'sync-method-oidc_code');
+      await expectClosed(tester, rig);
+      expect(find.byKey(const Key('sync-error')), findsNothing);
+      hold.complete();
+      await rig.close();
+    });
+
+    testWidgets('close after a success and offer to save', (tester) async {
+      final rig = await answerAll(tester);
+      await waitForKey(tester, 'sync-done');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(route, findsNothing);
+      expect(secure, [true, false]);
+      expect(autofill(tester).first, isTrue);
       await rig.close();
     });
   });

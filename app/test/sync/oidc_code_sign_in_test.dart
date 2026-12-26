@@ -12,6 +12,7 @@ import 'package:alkion/sync/engine/sync_api.dart';
 import 'package:alkion/sync/oidc_sign_in.dart';
 import 'package:alkion/sync/signin/browser_port.dart';
 import 'package:alkion/sync/signin/native_sign_in.dart';
+import 'package:alkion/sync/signin/sign_in_presenter.dart';
 import 'package:alkion/ui/sync/sync_copy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -63,6 +64,21 @@ final class _TokensArrived implements SyncOidcPort {
 
   @override
   Future<void> cancel() => _inner.cancel();
+}
+
+/// Screens that fail whenever they are told to close.
+final class _NeverCloses implements AnimusSignInPresenter {
+  _NeverCloses(this._inner);
+  final AnimusSignInPresenter _inner;
+
+  @override
+  Future<AnimusSignInAnswer> ask(AnimusSignInStep step) => _inner.ask(step);
+  @override
+  void progress(void Function() abort) => _inner.progress(abort);
+  @override
+  void finish(AnimusSignInEnd end) => throw StateError('finish');
+  @override
+  void succeeded() => throw StateError('succeeded');
 }
 
 /// Every host name leads to one loopback port.
@@ -253,28 +269,15 @@ void main() {
     test('the in-app screens carry nonce, prompt and max_age through the '
         'whole ceremony, and ask once', () async {
       // The captured provider's ceremony, for the request this sign-in makes.
-      final capture = native.loadCapture('happy');
       final presenter = native.ScriptedPresenter([
         native.credentials(),
         native.code(),
       ]);
       late native.ReplayServer replay;
       final browser = FakeBrowser((uri, redirectUri, _) async {
-        final from = capture.first.url.substring(native.fixtureOrigin.length);
-        final to = '$uri'.substring(issuer.issuer.length);
-        const q = animusQuotePlus;
-        final script = [
-          for (final e in capture)
-            e.rewrite(
-              (s) => s
-                  .replaceAll(from, to)
-                  .replaceAll(q(from), q(to))
-                  .replaceAll(q(q(from)), q(q(to)))
-                  .replaceAll(native.fixtureOrigin, issuer.issuer),
-            ),
-        ];
-        script.last = script.last.withLocation('${issuer.authorize(uri)}');
-        replay = await native.ReplayServer.start(script);
+        replay = await native.ReplayServer.start(
+          native.captureFor(uri, issuer.authorize(uri)),
+        );
         closers.add(replay.close);
         return NativeAnimusSignIn(
           issuer: Uri.parse(issuer.issuer),
@@ -377,6 +380,152 @@ void main() {
       }, _ToLoopback(Uri.parse(server.address).port));
       expect(browser.calls, isEmpty);
       expectNothingStored();
+    });
+  });
+
+  group('the in-app screens, open until the exchange ends,', () {
+    tearDown(() => HttpOverrides.global = null);
+
+    /// The next sign-in runs in the app; the issuer ends it with [callback].
+    Future<void> screens([Uri Function(Uri request)? callback]) async {
+      final screens = await native.ReplayedScreens.start(
+        callback ?? issuer.authorize,
+      );
+      closers.add(screens.replay.close);
+      HttpOverrides.global = screens;
+    }
+
+    native.ScriptedPresenter answering() => native.ScriptedPresenter([
+      for (var i = 0; i < 2; i++) ...[native.credentials(), native.code()],
+    ]);
+    OidcSyncSignIn inApp(AnimusSignInPresenter presenter) => OidcSyncSignIn(
+      presenter: () => presenter,
+      redirectUri: () async => redirect,
+    );
+    Uri changed(Uri request, String name, String value) {
+      final callback = issuer.authorize(request);
+      return callback.replace(
+        queryParameters: {...callback.queryParameters, name: value},
+      );
+    }
+
+    /// Holds the exchange; completes when it arrived.
+    Future<void> holdExchange() {
+      final arrived = Completer<void>(), hold = Completer<void>();
+      closers.add(() async => hold.complete());
+      server.tokenAnswers.add((request) async {
+        arrived.complete();
+        await hold.future;
+        await answerJson(request, 400, {'error': 'invalid_grant'});
+      });
+      return arrived.future;
+    }
+
+    test('stay for the save after a success, which is told once', () async {
+      await screens();
+      final presenter = answering();
+      expect(await inApp(presenter).signIn(offered()), isNotNull);
+      expect(presenter.screens, ['credentials', 'code']);
+      expect((presenter.successes, presenter.ends.length), (1, 0));
+    });
+
+    for (final (what, method, answer, callback, kind) in [
+      (
+        'the exchange is refused',
+        'oidc_code',
+        (HttpRequest r) => answerJson(r, 400, {'error': 'invalid_grant'}),
+        null,
+        SyncOidcFailureKind.refused,
+      ),
+      (
+        'the exchange gets no answer',
+        'oidc_code',
+        dropAnswer,
+        null,
+        SyncOidcFailureKind.unreachable,
+      ),
+      (
+        'the issuer does not know the code',
+        'oidc',
+        null,
+        (Uri r) => changed(r, 'code', 'another'),
+        SyncOidcFailureKind.refused,
+      ),
+      (
+        'the callback has another state',
+        'oidc_code',
+        null,
+        (Uri r) => changed(r, 'state', 'another'),
+        SyncOidcFailureKind.invalid,
+      ),
+      (
+        'the callback names another issuer',
+        'oidc_code',
+        null,
+        (Uri r) => changed(r, 'iss', 'https://id.example.org'),
+        SyncOidcFailureKind.invalid,
+      ),
+    ]) {
+      test('close once when $what', () async {
+        server.methods = [method];
+        if (answer != null) server.tokenAnswers.add(answer);
+        await screens(callback);
+        final presenter = answering();
+        await expectLater(inApp(presenter).signIn(offered()), fails(kind));
+        expect((presenter.successes, presenter.ends.length), (0, 1));
+      });
+    }
+
+    test('close once on Back during the exchange, which ends the '
+        'sign-in', () async {
+      await screens();
+      final exchanging = holdExchange();
+      final presenter = answering();
+      final signingIn = inApp(presenter).signIn(offered());
+      await exchanging;
+      expect(presenter.ends, isEmpty);
+      presenter.abort!();
+      expect(presenter.ends, [AnimusSignInEnd.cancelled]);
+      expect(await signingIn, isNull);
+      expect((presenter.successes, presenter.ends.length), (0, 1));
+    });
+
+    test('are not closed by an older sign-in once a newer one uses '
+        'them', () async {
+      await screens();
+      final exchanging = holdExchange();
+      final presenter = answering();
+      final oidc = inApp(presenter);
+      final older = oidc.signIn(offered());
+      await exchanging;
+      final olderAbort = presenter.abort!;
+      await screens();
+      final newer = oidc.signIn(offered());
+      // Ended before the newer one can ask for anything.
+      expect(presenter.ends, [AnimusSignInEnd.cancelled]);
+      await presenter.asked(2);
+      expect(await older, isNull);
+      olderAbort();
+      expect(await newer, isNotNull);
+      expect((presenter.successes, presenter.ends.length), (1, 1));
+    });
+
+    test('change nothing when they fail to close', () async {
+      OidcSyncSignIn broken() => inApp(_NeverCloses(answering()));
+      await screens();
+      expect(await broken().signIn(offered()), isNotNull);
+      await screens((r) => changed(r, 'state', 'another'));
+      await expectLater(
+        broken().signIn(offered()),
+        fails(SyncOidcFailureKind.invalid),
+      );
+      await screens();
+      final exchanging = holdExchange();
+      final oidc = broken();
+      final signingIn = oidc.signIn(offered());
+      await exchanging;
+      await oidc.cancel();
+      expect(await signingIn, isNull);
     });
   });
 
