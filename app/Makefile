@@ -11,7 +11,7 @@ override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
 .PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
-	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator and restore-ios-backup SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
+	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator, restore-ios-backup, sign-in-ios-simulator and browser-sign-in-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
 	$(FLUTTER) pub get --offline --enforce-lockfile
 # Explicit connected bootstrap for a fresh dependency cache; never upgrades.
@@ -70,8 +70,13 @@ test-bundles-check:
 # iPhone" can push the new one off the screen: erase it now and then.
 # start: the app as it is, freshly installed, for 30 seconds.
 # restore, after save and with its ALKION_OUTPUT: that backup in a fresh install.
-# The last three build the app first, unless IOS_APP names a built one.
-.PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup
+# After a PASS it leaves the app and its workout.
+# sign-in, after restore: name and password from Profile with real taps, to the
+# reference server on this Mac; to an empty ALKION_OUTPUT.
+# browser-sign-in, after sign-in and with its ALKION_OUTPUT: a fresh install, the
+# system's sign-in window (tool/oidc_code_stand_in.dart) and the workout back.
+# The last five build the app first, unless IOS_APP names a built one.
+.PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup sign-in-ios-simulator browser-sign-in-ios-simulator
 IOS_SIMULATOR_APP := build/ios/iphonesimulator/Runner.app
 IOS_APP ?=
 IOS_SIMULATOR_BUILD = $(FLUTTER) build ios --simulator --debug --no-pub
@@ -82,7 +87,7 @@ endef
 define IOS_SIMULATOR_RUN
 $(IOS_SIMULATOR_CHECK)
 $(if $(IOS_APP),,$(IOS_SIMULATOR_BUILD))
-python3 integration_test/ios_simulator.py $(1) --simulator "$${SIMULATOR}" --app "$(or $(IOS_APP),$(IOS_SIMULATOR_APP))" --output "$${ALKION_OUTPUT}"
+python3 integration_test/ios_simulator.py $(1) --simulator "$${SIMULATOR}" --app "$(or $(IOS_APP),$(IOS_SIMULATOR_APP))" --output "$${ALKION_OUTPUT}" --dart "$(DART)"
 endef
 test-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_CHECK)
@@ -96,6 +101,10 @@ start-ios-simulator: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,start)
 restore-ios-backup: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,restore)
+sign-in-ios-simulator: $(L10N_OUTPUT)
+	$(call IOS_SIMULATOR_RUN,sign-in)
+browser-sign-in-ios-simulator: $(L10N_OUTPUT)
+	$(call IOS_SIMULATOR_RUN,browser)
 format:
 	$(DART) format --output=none --set-exit-if-changed .
 fmt:
