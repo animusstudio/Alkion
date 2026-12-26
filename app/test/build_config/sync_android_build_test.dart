@@ -146,7 +146,7 @@ void main() {
               'ALKION_SIGNING_PROPERTIES': file.path,
               'HOME': Directory.current.parent.path,
             },
-            'This checkout lies in a home folder',
+            'this checkout lies in a personal folder',
           ),
         ]) {
           final r = _make(target, env);

@@ -20,6 +20,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from urllib.parse import quote
 from zipfile import BadZipFile, ZipFile
 
 APP = Path(__file__).resolve().parents[1]
@@ -36,11 +37,16 @@ ABIS = {'apk': {'arm64-v8a'}, 'bundle': {'arm64-v8a', 'x86_64'}}
 PAGE = 16 * 1024
 NOTICES = 'assets/flutter_assets/assets/licenses/'
 SIGNATURE = re.compile(r'META-INF/[^/]+\.(RSA|DSA|EC)$', re.IGNORECASE)
-# A folder below somebody's home, on any computer. The libraries of a store build
-# name none (Flutter's debug library has examples in comments); one that turns
-# up and is harmless would be listed here on purpose.
-HOMES = (b'/home/', b'/Users/', b'\\Users\\')
-PERSONAL = re.compile(rb'(?:/home/|/Users/|\\Users\\+)[^/\\\s\x00-\x1f"\'<>|:*?]+[/\\]')
+# A folder below somebody's home or on somebody's mounted disk, on any computer.
+# The libraries of a store build name none (Flutter's debug library has examples
+# in comments); one that turns up and is harmless would be listed here on purpose.
+# Android's Landroid/media/Image; and content://media/external/ are no folders.
+PERSONAL_ROOTS = (b'/home/', b'/Users/', b'\\Users\\', b'/media/')
+PERSONAL = re.compile(
+    rb'(?:/home/|/Users/|\\Users\\+|/run/media/|(?:(?<=file://)|(?<![\w./-]))/media/)'
+    rb'[^/\\\s\x00-\x1f"\'<>|:*?]+[/\\]')
+NEUTRAL = ('a clone in a neutral folder, such as /tmp/alkion, whose path holds no login name '
+           '(README, "Store build")')
 DIGEST = re.compile(r'^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$', re.MULTILINE)
 
 
@@ -151,20 +157,38 @@ def check_notices(archive, root, source=APP / 'assets/licenses'):
         raise ValueError('the license notices differ from assets/licenses')
 
 
-def own_homes():
-    """The home folders of who runs this, as bytes that end with a slash."""
-    homes = {os.path.expanduser('~'), pwd.getpwuid(os.getuid()).pw_dir}
+def builder():
+    """The home folders and the login names of who runs this."""
+    homes = {os.path.expanduser('~')}
+    names = {os.environ.get('USER'), os.environ.get('LOGNAME')}
+    try:
+        user = pwd.getpwuid(os.getuid())
+        homes.add(user.pw_dir)
+        names.add(user.pw_name)
+    except KeyError:
+        pass  # A container may run under a number that has no name.
     homes |= {os.path.realpath(home) for home in homes}
-    return {f'{home}/'.encode() for home in homes if len(home) > 1}
+    return {home for home in homes if len(home) > 1}, names - {None, ''}
 
 
-def personal_folder(data, homes):
-    """The first path in `data` that lies in one of `homes` or in any
-    /home/<name>/, /Users/<name>/ or C:\\Users\\<name>\\, else None. Without its
-    zero bytes, a text of two-byte characters reads like any other."""
+def own_folders(checkout, homes, names):
+    """What no file may name, as bytes: the home folders, and the checkout if a
+    login name stands anywhere in its path. Only that path is judged by the login
+    name: root, runner or build are ordinary words in the files."""
+    folders = set(homes)
+    if any(name.lower() in str(checkout).lower() for name in names):
+        folders.add(str(checkout))
+    return {os.fsencode(f'{path}/') for folder in folders for path in (folder, quote(folder))}
+
+
+def personal_folder(data, own):
+    """The first path in `data` that lies in one of the `own` folders, in any
+    /home/<name>/, /Users/<name>/ or C:\\Users\\<name>\\, or on a disk mounted at
+    /media/<name>/ or /run/media/<name>/, else None. Without its zero bytes, a
+    text of two-byte characters reads like any other."""
     for text in (data, data.replace(b'\0', b'')) if b'\0' in data else (data,):
-        found = [text.find(home) for home in homes if home in text]
-        if any(home in text for home in HOMES):
+        found = [text.find(folder) for folder in own if folder in text]
+        if any(root in text for root in PERSONAL_ROOTS):
             found += [match.start() for match in [PERSONAL.search(text)] if match]
         if found:
             path = re.match(rb'[^\x00-\x1f"\'<>]*', text[min(found):min(found) + 120])
@@ -172,7 +196,15 @@ def personal_folder(data, homes):
     return None
 
 
-def check_folders(path, archive, homes):
+def check_checkout(checkout, homes, names):
+    """Refuses a checkout that a file built in it would give a person away by."""
+    folder = f'{checkout}/'
+    if personal_folder(os.fsencode(folder), own_folders(checkout, homes, names)):
+        raise ValueError(f'this checkout lies in a personal folder, and the made file would '
+                         f'name it: {folder}\nBuild from {NEUTRAL}.')
+
+
+def check_folders(path, archive, own):
     """Whoever gets the file must not learn who built it and where: the
     compiled code names the folder of the checkout. Reads every entry unpacked,
     then the file as it is."""
@@ -184,12 +216,11 @@ def check_folders(path, archive, homes):
                 yield name, gzip.decompress(data)
         yield path.name, path.read_bytes()
     for name, data in contents():
-        folder = personal_folder(data, homes)
+        folder = personal_folder(data, own)
         if folder:
             raise ValueError(
                 f'{name} names a personal folder: {folder}\n'
-                'Do not publish this file. Build it again from a clone in a neutral folder, '
-                'such as /tmp/alkion (README, "Store build").')
+                f'Do not publish this file. Build it again from {NEUTRAL}.')
 
 
 def signing_entries(text):
@@ -268,7 +299,7 @@ def verify(path, kind, signing_file, sdk):
             app_version((APP / 'pubspec.yaml').read_text()))
         check_libraries(archive, root, ABIS[kind])
         check_notices(archive, root)
-        check_folders(path, archive, own_homes())
+        check_folders(path, archive, own_folders(APP.parent, *builder()))
         if kind == 'bundle':
             check_bundle_config(archive.read('BundleConfig.pb'))
             english = '-J-Duser.language=en'
@@ -290,11 +321,18 @@ def main():
     built = parser.add_mutually_exclusive_group(required=True)
     built.add_argument('--bundle', type=Path)
     built.add_argument('--apk', type=Path)
-    parser.add_argument('--signing-file', type=Path, required=True)
-    parser.add_argument('--sdk-dir', type=Path, required=True)
+    built.add_argument('--checkout', action='store_true',
+                       help='only check, before a build, where this checkout lies')
+    parser.add_argument('--signing-file', type=Path)
+    parser.add_argument('--sdk-dir', type=Path)
     args = parser.parse_args()
+    if not args.checkout and not (args.signing_file and args.sdk_dir):
+        parser.error('--signing-file and --sdk-dir are needed')
     path, kind = (args.bundle, 'bundle') if args.bundle else (args.apk, 'apk')
     try:
+        if args.checkout:
+            check_checkout(APP.parent, *builder())
+            return
         signer = verify(path, kind, args.signing_file, args.sdk_dir)
         with path.open('rb') as stream:
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()

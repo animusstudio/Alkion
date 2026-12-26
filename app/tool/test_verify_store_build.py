@@ -127,6 +127,8 @@ class VerifyStoreBuildTest(unittest.TestCase):
             code = library(1 << 14) + b'\0' * 9
             check({'lib/arm64-v8a/libapp.so': code + b'file:///tmp/alkion/app/a.dart\0',
                    'assets/a.txt': '/home/ and /Users/ alone, /srv/anna/b, https://a.org/home/b',
+                   'classes.dex': 'Landroid/media/session/A; content://media/external/file/1 '
+                                  'https://a.org/modules/media/ann/',
                    'assets/NOTICES.Z': gzip.compress(b'a license')})
             for name, data in (
                     ('lib/arm64-v8a/libapp.so', code + b'file:///home/ann/alkion/a.dart\0'),
@@ -134,6 +136,9 @@ class VerifyStoreBuildTest(unittest.TestCase):
                     ('assets/a.json', rb'"C:\\Users\\ann\\alkion\\a.dart"'),
                     ('assets/b.json', rb'C:\Users\ann\a.dart'),
                     ('assets/c.txt', b'/srv/ann/alkion/app'),
+                    ('assets/d.txt', b'\0/media/ann/disk/a.dart'),
+                    ('assets/e.txt', b'file:///media/ann/disk/a.dart'),
+                    ('assets/f.txt', b'/run/media/ann/disk/a.dart'),
                     ('resources.arsc', '/home/ann/a.png'.encode('utf-16-le')),
                     ('assets/NOTICES.Z', gzip.compress(b'see /home/ann/LICENSE'))):
                 with self.subTest(name=name):
@@ -142,11 +147,29 @@ class VerifyStoreBuildTest(unittest.TestCase):
             # Also what is no entry's content, such as an entry's name.
             self.refused('^app.apk names', check, {'/home/ann/a.txt': ''})
 
-    def test_knows_the_home_of_who_builds(self):
-        homes = store.own_homes()
-        self.assertIn(f'{Path.home()}/'.encode(), homes)
-        for home in homes:
-            self.assertIn(home.decode(), store.personal_folder(b'\0file://' + home + b'a\0', homes))
+    def test_judges_the_checkout_by_home_and_login_name(self):
+        homes, names = {'/srv/homes/ann'}, {'ann'}
+        for folder in ('/home/bob/alkion', '/srv/homes/ann/alkion', '/media/bob/disk/alkion',
+                       '/run/media/bob/disk/alkion', '/mnt/data/ann/alkion', '/mnt/Ann/alkion',
+                       '/tmp/x-home-ann-y/alkion'):
+            with self.subTest(folder=folder):
+                self.refused(f'personal folder.*{folder}/\n.*neutral folder',
+                             store.check_checkout, Path(folder), homes, names)
+        for folder in ('/tmp/alkion', '/srv/homes/bob/alkion', '/mnt/media/alkion'):
+            store.check_checkout(Path(folder), homes, names)
+
+    def test_looks_for_the_checkout_but_never_for_the_login_name(self):
+        code = b'built by ann, root, runner\0file:///mnt/ann%20b/alkion/app/a.dart\0'
+        named = store.own_folders(Path('/mnt/ann b/alkion'), {'/root'}, {'ann'})
+        self.assertEqual(store.personal_folder(code, named), '/mnt/ann%20b/alkion/app/a.dart')
+        # Another person's checkout there says nothing about who builds here.
+        other = store.own_folders(Path('/mnt/ann b/alkion'), {'/root'}, {'runner'})
+        self.assertIsNone(store.personal_folder(code, other))
+
+    def test_knows_who_builds(self):
+        homes, names = store.builder()
+        self.assertIn(str(Path.home()), homes)
+        self.assertFalse({None, ''} & names)
 
     def test_reads_values_as_written(self):
         self.assertEqual(
