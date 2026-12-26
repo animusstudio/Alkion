@@ -27,7 +27,7 @@ import urllib.request
 
 BUNDLE = 'dev.animusstudio.alkion.dev'
 PICTURES = ('1-first-screen', '2-today', '3-plan', '4-history', '5-progress',
-            '6-profile')
+            '6-profile', '7-exercise')
 FLOW_SECONDS = 600
 START_SECONDS = 30
 TAPS = Path(__file__).resolve().parent / 'ios_files' / 'AlkionFiles.xcodeproj'

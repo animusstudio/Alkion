@@ -445,8 +445,9 @@ Profile close waits for the running cycle before the store closes.
 A development app ("Alkion Dev", `dev.animusstudio.alkion.dev`, iPhone, iOS 15 or newer, no signing)
 in `app/ios/`. `.github/workflows/ios.yml` builds it on a GitHub Mac and uses it on a simulator for
 every pull request that touches `app/`: the native file functions on the Mac itself, then first
-start, a workout, History, close and open again, the five tabs, the plain app for 30 seconds, and a
-backup saved and restored in a new installation with real taps through the system's file dialogs.
+start, a workout, the exercise page with its film, History, close and open again, the five tabs, the
+plain app for 30 seconds, and a backup saved and restored in a new installation with real taps through
+the system's file dialogs.
 On a Mac, `make -C app` runs these with `test-ios-simulator`, `save-ios-backup`, `start-ios-simulator`
 and `restore-ios-backup`. They take `SIMULATOR`, the id of a booted simulator, and `ALKION_OUTPUT`, the
 full path of an empty folder (for the restore, the folder of the save), and **remove the app and its

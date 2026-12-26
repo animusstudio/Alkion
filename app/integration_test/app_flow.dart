@@ -4,8 +4,9 @@
 // `make -C app test-ios-simulator SIMULATOR=<id> ALKION_OUTPUT=<folder>`.
 //
 // It is the real app, from its own main(), over real storage: the first
-// screen, Start on this phone, a workout with one set, History before and
-// after the runtime is closed and opened again, and the five tabs. The data
+// screen, Start on this phone, a workout with one set and the page of its
+// exercise, History before and after the runtime is closed and opened again,
+// and the five tabs. The data
 // is synthetic. It stops before the app starts on Android, on a real iPhone,
 // and where the app's folder already holds something; Linux (for trying a
 // change to it) also needs an explicit XDG_DATA_HOME.
@@ -17,6 +18,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:alkion/catalog_ui/exercise_film.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/main.dart' as app;
 import 'package:alkion/session/session_summary_screen.dart';
@@ -31,6 +33,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:video_player/video_player.dart';
 
 import '../test/support/pump_until.dart';
 
@@ -157,6 +160,7 @@ final class _Flow {
         .variantLabel(_benchPress);
     await tester.enterText(search, name);
     await _tap(find.byKey(const ValueKey('variant:$_benchPress@default')));
+    await _showExercise(l);
     await _tap(find.byKey(const Key('log-set-bar')));
     await _waitUntil(
       () => _runtime.sessions.active?.canFinish ?? false,
@@ -198,6 +202,40 @@ final class _Flow {
     await _openTab(2, find.byType(HistoryScreen), '4-history');
     await _openTab(1, find.byType(ProgressScreen), '5-progress');
     await _openTab(4, find.byType(ProfileScreen), '6-profile');
+  }
+
+  /// The page of the workout's only exercise, with its film.
+  Future<void> _showExercise(AppLocalizations l) async {
+    _step('the exercise page');
+    await _tap(
+      find.byWidgetPredicate(
+        (widget) => switch (widget.key) {
+          ValueKey<String>(:final value) => value.startsWith('block-menu-'),
+          _ => false,
+        },
+      ),
+    );
+    await _tap(find.text(l.sessionShowExercise));
+    final film = find.byType(ExerciseFilm);
+    await _waitFor(film.hitTestable(), 'the exercise page');
+    // Linux has no player: the still is all there is.
+    if (!Platform.isLinux) {
+      final player = find.descendant(
+        of: film,
+        matching: find.byType(VideoPlayer),
+      );
+      await _waitFor(player, 'the film to be ready');
+      final value = tester.widget<VideoPlayer>(player).controller;
+      await _waitUntil(
+        () => value.value.isPlaying && value.value.position > Duration.zero,
+        'the film to play',
+      );
+    }
+    await tester.pump(const Duration(seconds: 2));
+    _expectHealthy('the exercise page to settle');
+    await _picture('7-exercise');
+    await _tap(find.byTooltip(l.commonDone));
+    await pumpUntilGone(tester, film, timeout: _patience);
   }
 
   /// Only a disposable install on a simulator, or on Linux, may be driven.
