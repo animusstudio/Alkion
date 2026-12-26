@@ -487,7 +487,7 @@ phone.
 Missing, in likely order:
 
 1. The body figure: its renderer can run in `WKWebView`; until then "Artwork unavailable" shows.
-2. The workout notification, the screen staying on, the frame rate and battery saver.
+2. The workout notification, the screen staying on, the frame rate, battery saver and reduced motion.
 3. A real iPhone, signing, the `supported` variant, speed, iCloud Drive, the question about the local
    network, sign-in on a locked phone. All of it is unproven. To decide
    before: whether the phone's own iCloud backup includes Alkion's data. iOS includes it unless told
