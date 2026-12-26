@@ -252,8 +252,9 @@ that test through `make -C app test`. Host plates establish glyph legibility;
 they do not qualify Android performance or gestures.
 
 Family/collection previews use the separate explicit
-`catalogRepresentativeVariantKeys` table in `catalog_artwork.dart` (147 families,
-4 collections). These decorative previews reuse admitted owner illustrations,
+`catalogRepresentativeVariantKeys` table in `catalog_artwork.dart` (131 families
+and 4 collections, 135 groups). These decorative previews reuse the stills of
+admitted exercises,
 independently of locale and row sorting. They do not register the family as an
 exact execution or change `catalogArtworkForVariant` identity checks. The family
 thumbnail carries no equipment badge because its children can use different kit.

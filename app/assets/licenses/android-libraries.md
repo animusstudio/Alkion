@@ -3,7 +3,8 @@
 The Android app contains these libraries, not modified by Alkion. Some come with
 the plugins, some with Flutter. The Dart and Flutter packages have their own list. Licenses as
 stated by each library in the Google and Maven Central repositories, read on
-2026-12-23.
+2026-12-23, and on 2026-12-26 for those of the video player (androidx.media3,
+Guava and kotlin-bom).
 
 ## Apache License 2.0
 
@@ -33,6 +34,7 @@ Project, all libraries of these groups:
 - androidx.loader
 - androidx.localbroadcastmanager
 - androidx.media
+- androidx.media3
 - androidx.preference
 - androidx.print
 - androidx.profileinstaller
@@ -57,10 +59,13 @@ developers, and libraries by Google, Square, KeepSafe and the JSpecify authors:
 - com.google.code.gson:gson
 - com.google.crypto.tink:tink-android
 - com.google.errorprone:error_prone_annotations
+- com.google.guava:failureaccess
+- com.google.guava:guava
 - com.google.guava:listenablefuture
 - com.squareup.okio:okio
 - com.squareup.okio:okio-jvm
 - org.jetbrains.kotlin:kotlin-android-extensions-runtime
+- org.jetbrains.kotlin:kotlin-bom
 - org.jetbrains.kotlin:kotlin-parcelize-runtime
 - org.jetbrains.kotlin:kotlin-stdlib
 - org.jetbrains.kotlin:kotlin-stdlib-jdk7

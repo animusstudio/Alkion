@@ -1,8 +1,8 @@
 name: ios
 
 # Whether the app still builds for iOS and works on the simulator
-# (docs/plans/2026-12-24-ios-first-start.md and
-# 2026-12-24-ios-files-and-backups.md). Debug builds with synthetic data: it
+# (docs/plans/2026-12-24-ios-first-start.md, 2026-12-24-ios-files-and-backups.md
+# and 2026-12-25-ios-sign-in-and-sync.md). Debug builds with synthetic data: it
 # says nothing about speed, power loss or a real iPhone.
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
     runs-on: macos-26
     # More than the limits of its steps together: a step that hangs ends alone,
     # and the logs and pictures are still kept.
-    timeout-minutes: 145
+    timeout-minutes: 185
     steps:
       - uses: actions/checkout@v5
         with:
@@ -105,7 +105,7 @@ jobs:
           make -C app test-ios-simulator FLUTTER=flutter DART=dart
           SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/flow"
 
-      # The app itself, with no test code inside; the next three steps use it.
+      # The app itself, with no test code inside; the next five steps use it.
       - name: Build the app itself
         id: app
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
@@ -144,6 +144,7 @@ jobs:
       # Freshly installed once more: the backup, chosen on the first screen,
       # brings the workout back.
       - name: Restore the backup with real taps
+        id: restore
         if: ${{ !cancelled() && steps.save.outcome == 'success' }}
         timeout-minutes: 20
         env:
@@ -152,6 +153,32 @@ jobs:
           make -C app restore-ios-backup FLUTTER=flutter DART=dart
           IOS_APP=build/ios/iphonesimulator/Runner.app
           SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/files"
+
+      # The restored workout goes to the reference server, on this Mac, after a
+      # sign-in with name and password. User, password and data are made up.
+      - name: Sign in from Profile with real taps
+        id: sign_in
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.id }}
+        run: >
+          make -C app sign-in-ios-simulator FLUTTER=flutter DART=dart
+          IOS_APP=build/ios/iphonesimulator/Runner.app
+          SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/sign-in"
+
+      # Freshly installed, and in the system's own sign-in window: closed once,
+      # then used. The workout comes back from the data of the step before. The
+      # window is Apple's, as the file dialogs are.
+      - name: Sign in through the browser window with real taps
+        if: ${{ !cancelled() && steps.sign_in.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.id }}
+        run: >
+          make -C app browser-sign-in-ios-simulator FLUTTER=flutter DART=dart
+          IOS_APP=build/ios/iphonesimulator/Runner.app
+          SIMULATOR="$SIMULATOR" ALKION_OUTPUT="$RUNNER_TEMP/sign-in"
 
       # A tool that rewrites the project here would do so on every machine.
       - name: Check that the builds changed no file
@@ -182,6 +209,7 @@ jobs:
             ${{ runner.temp }}/flow/*.png
             ${{ runner.temp }}/files/*.png
             ${{ runner.temp }}/start/*.png
+            ${{ runner.temp }}/sign-in/*.png
           if-no-files-found: error
           retention-days: 7
 
@@ -199,6 +227,10 @@ jobs:
             ${{ runner.temp }}/files/*.xcresult
             ${{ runner.temp }}/start/*.txt
             ${{ runner.temp }}/start/*.log
+            ${{ runner.temp }}/sign-in/*.txt
+            ${{ runner.temp }}/sign-in/*.log
+            ${{ runner.temp }}/sign-in/*.json
+            ${{ runner.temp }}/sign-in/*.xcresult
           retention-days: 7
 
   # Decision D5: whether this Flutter builds with Xcode 27. It runs only for a

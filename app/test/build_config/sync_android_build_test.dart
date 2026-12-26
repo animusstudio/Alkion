@@ -121,6 +121,19 @@ void main() {
     });
   });
 
+  test('the main manifest drops the permissions of the video player', () {
+    expect(mainManifest, contains('xmlns:tools='));
+    for (final permission in ['ACCESS_NETWORK_STATE', 'WAKE_LOCK']) {
+      expect(
+        mainManifest,
+        contains(
+          '<uses-permission android:name="android.permission.$permission" '
+          'tools:node="remove"/>',
+        ),
+      );
+    }
+  });
+
   group('the Makefile guards its inputs', () {
     test('a store build stops without a signing file, with a server address '
         'and in a home folder', () {

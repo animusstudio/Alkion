@@ -387,7 +387,7 @@ void main() {
       'mode': () => settings.setMode('light'),
       'accent': () => settings.setAccent(accents[2]),
       'locale': () => settings.setLocaleOverride('de'),
-      'body_style': () => settings.setBodyStyle('female'),
+      'body_style': () => settings.restoreSynced('body_style', 'female'),
       'rest_compound_seconds': () => settings.setRestCompoundSeconds(200),
       'rest_isolation_seconds': () => settings.setRestIsolationSeconds(75),
       'training_rep_entry': () => settings.setRepEntry(RepEntry.range),

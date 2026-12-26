@@ -237,6 +237,9 @@ final class FakeIssuer {
   /// Replace members of the metadata; a null value removes one.
   Map<String, Object?> metadataOverride = {};
 
+  /// Answers the authorization endpoint, which is not found without it.
+  Future<void> Function(HttpRequest)? page;
+
   String get issuer => 'http://127.0.0.1:${_server.port}';
   Uri get tokenEndpoint => Uri.parse('$issuer/token');
 
@@ -296,6 +299,8 @@ final class FakeIssuer {
             ...metadataOverride,
           }..removeWhere((_, value) => value == null),
         );
+      case '/authorize' when page != null:
+        return page!(request);
       case '/token':
         if (form['grant_type'] == 'authorization_code') {
           if (redeem(form) == null) {

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../catalog/catalog_artwork.dart';
-import '../catalog_ui/catalog_artwork_edition.dart';
 import '../catalog_ui/catalog_media_widgets.dart';
 import '../catalog_ui/catalog_runtime_state.dart';
 import '../catalog_ui/catalog_scope.dart';
@@ -219,26 +218,22 @@ class SlotSummaryChips extends StatelessWidget {
   }
 }
 
-/// The recognition art for a slot: the variant of its persisted selection,
-/// in [edition]. Null for a custom exercise, a selection the bundle does not
-/// resolve, no selection, or without a catalog scope.
+/// The recognition art for a slot: the variant of its persisted selection.
+/// Null for a custom exercise, a selection the bundle does not resolve, no
+/// selection, or without a catalog scope.
 CatalogExerciseArtwork? slotArtwork(
   CatalogRuntimeState? scope, {
   CatalogSelectionEvidence? selection,
-  CatalogArtworkEdition edition = CatalogArtworkEdition.male,
 }) {
   if (scope == null || selection == null) return null;
   final variantId = scope.choiceForSelection(selection).variantId;
   if (variantId == null) return null;
-  return catalogArtworkForVariant(
-    scope.bundle.variants[variantId],
-    edition: edition,
-  );
+  return catalogArtworkForVariant(scope.bundle.variants[variantId]);
 }
 
-/// A decorative thumbnail, 52 × 56 unless sized: the slot's art in the
-/// edition the body style setting chooses, or a neutral glyph tile of the
-/// same size so a missing artwork never leaves a hole.
+/// A decorative thumbnail, 52 × 56 unless sized: the slot's art, or a
+/// neutral glyph tile of the same size so a missing artwork never leaves a
+/// hole.
 class SlotThumbnail extends StatelessWidget {
   const SlotThumbnail({
     super.key,
@@ -259,7 +254,6 @@ class SlotThumbnail extends StatelessWidget {
     final artwork = slotArtwork(
       CatalogScope.maybeOf(context),
       selection: selection,
-      edition: watchArtworkEdition(context),
     );
     if (artwork != null) {
       return CatalogArtworkThumbnail(

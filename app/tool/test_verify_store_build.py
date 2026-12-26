@@ -242,7 +242,7 @@ test "$1" != "$FAIL"
 ''')
         stand_in.chmod(0o755)
         shutil.copy(stand_in, self.app / 'android/gradlew')
-        for name in ('import_public_catalog', 'verify_body_models', 'verify_catalog_apk',
+        for name in ('import_public_catalog', 'verify_body_models', 'exercise_media', 'verify_catalog_apk',
                      'verify_android_libraries', 'verify_store_build'):
             self.app.joinpath(f'tool/{name}.py').write_text(
                 'import os, sys\n'
@@ -266,7 +266,7 @@ test "$1" != "$FAIL"
     def test_nothing_stays_after_a_failure(self):
         for target, name in (('build-store-bundle', 'store/alkion-1.2.3-45.aab'),
                              ('build-store-apk', 'store/alkion-1.2.3-45.apk')):
-            for step in ('flutter', 'verify_body_models', 'verify_catalog_apk',
+            for step in ('flutter', 'verify_body_models', 'exercise_media', 'verify_catalog_apk',
                          'verify_store_build'):
                 with self.subTest(target=target, step=step):
                     # An older file of this version goes too, another version stays.

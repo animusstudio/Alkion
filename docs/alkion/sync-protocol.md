@@ -228,6 +228,7 @@ to the sync server; with `oidc_code` (section 4.6) it holds the server's.
 | --- | --- |
 | Android, release builds | `com.animusbase.alkion:/oauth2redirect` |
 | Android, development builds | `dev.animusstudio.alkion.dev:/oauth2redirect` |
+| iOS, development builds | `dev.animusstudio.alkion.dev:/oauth2redirect` |
 | Desktop development builds (Linux) | `http://127.0.0.1:<port>/callback`, any port (RFC 8252 loopback) |
 
 Changed on 2026-12-26, before the first release: until then this table gave

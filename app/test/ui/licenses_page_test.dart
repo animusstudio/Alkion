@@ -94,16 +94,22 @@ void main() {
       );
       await settleReal(tester, ticks: 3);
       final where = describeCondition(condition);
-      final credit = find.textContaining(
-        'BodyParts3D, © The Database Center for Life Science licensed under '
-        'CC Attribution 4.0 International',
-      );
-      await scrollIntoView(tester, find.byType(AlkionLicensesPage), credit);
-      expect(
-        tester.renderObject<RenderParagraph>(credit).didExceedMaxLines,
-        isFalse,
-        reason: where,
-      );
+      // Both rows that use the BodyParts3D muscles carry its credit.
+      for (final row in const ['licenses-body', 'licenses-artwork']) {
+        final credit = find.descendant(
+          of: find.byKey(Key(row)),
+          matching: find.textContaining(
+            'BodyParts3D, © The Database Center for Life Science licensed '
+            'under CC Attribution 4.0 International',
+          ),
+        );
+        await scrollIntoView(tester, find.byType(AlkionLicensesPage), credit);
+        expect(
+          tester.renderObject<RenderParagraph>(credit).didExceedMaxLines,
+          isFalse,
+          reason: '$where, $row',
+        );
+      }
       await expectLayoutHoldsWhileScrolling(
         tester,
         find.byType(AlkionLicensesPage),
@@ -159,6 +165,11 @@ void main() {
         harness.wrap(AlkionLicensesPage(key: ValueKey(title))),
       );
       await settleReal(tester, ticks: 3);
+      await scrollIntoView(
+        tester,
+        find.byType(AlkionLicensesPage),
+        find.text(title),
+      );
       await tester.tap(find.text(title));
       await settleUntilFound(
         tester,
@@ -184,6 +195,7 @@ void main() {
       ('NOTICE.md', '../NOTICE.md'),
       ('AGPL-3.0.txt', '../LICENSE'),
       ('MIT-legacy.txt', '../LICENSES/MIT-legacy.txt'),
+      ('CC-BY-NC-ND-4.0.txt', '../LICENSES/CC-BY-NC-ND-4.0.txt'),
     ]) {
       expect(
         File('assets/licenses/$copy').readAsBytesSync(),
@@ -210,9 +222,10 @@ void main() {
       'assets/licenses/GPL-2.0-Classpath.txt',
       'assets/licenses/AGPL-3.0.txt',
       'assets/licenses/MIT-legacy.txt',
+      'assets/licenses/CC-BY-NC-ND-4.0.txt',
       'assets/catalog/LICENSE.txt',
       'assets/catalog/NOTICE.md',
-      'assets/exercise_artwork/NOTICE.md',
+      'assets/exercise_media/NOTICE.md',
       'assets/icons/NOTICE',
       'assets/google_fonts/OFL.txt',
       'assets/google_fonts/SpaceMono-OFL.txt',

@@ -1,0 +1,7483 @@
+{
+ "format": "alkion-exercise-media-v1",
+ "catalog_revision": "2026-12-22-public-catalog.1",
+ "entries": [
+  {
+   "variant_key": "alternating_arm_ski_ergometer",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {
+    "ergometer_action": "alternating_pole"
+   },
+   "person": [
+    0.327,
+    0.125,
+    0.765,
+    0.977
+   ],
+   "still_sha256": "16fa4d64e5271b64257b182f4d0e73df2686329860d0cb454ee25ce4d2e481c3",
+   "film_sha256": "e99f92dd2f28231f4bf0c9cb635953875af5cb599bc9317fa108d6c3c555de13"
+  },
+  {
+   "variant_key": "alternating_battle_rope_wave",
+   "variant_revision": 1,
+   "equipment_kind": "battle_rope",
+   "facets": {
+    "rope_action": "alternating_waves"
+   },
+   "person": [
+    0.518,
+    0.051,
+    0.976,
+    0.952
+   ],
+   "still_sha256": "6f3b048ce5ecf252719b30bb8ffd3da01bcc8c28f8a5c32362912c7fc5b793e4",
+   "film_sha256": "ca370f0ab53befdf9fc4324bcc8bd3311f5b127ce6fbf1b7b07bc021639db9ea"
+  },
+  {
+   "variant_key": "alternating_dumbbell_hammer_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "alternation": "alternating",
+    "grip": "neutral",
+    "position": "standing"
+   },
+   "person": [
+    0.302,
+    0.023,
+    0.694,
+    0.977
+   ],
+   "still_sha256": "85bfd9b125447b7c6d572cb31deb19e34ce2017e3d9652a25f5f4aba019f96d9",
+   "film_sha256": "6aa5866e691021ea2230e1e204341e2832b2ed0b8230a4a80c61e08e96f3aba1"
+  },
+  {
+   "variant_key": "alternating_heel_touch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "alternation": "alternating",
+    "knee_position": "bent",
+    "position": "supine",
+    "support": "floor"
+   },
+   "person": [
+    0.158,
+    0.096,
+    0.878,
+    0.906
+   ],
+   "still_sha256": "2246aaa14086ff20a7ece01f350282dbcd11526d6c79cd5548c649780e95e769",
+   "film_sha256": "4c63cc703ab1afce898241e1d88a2758ca2c7a1918d61645ca9b15df9e8ada40"
+  },
+  {
+   "variant_key": "arnold_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "rotating",
+    "position": "seated"
+   },
+   "person": [
+    0.333,
+    0.231,
+    0.795,
+    0.976
+   ],
+   "still_sha256": "54c1657d4a671410d19dd55b3a1cce1790c6dfa57d5fec2d01691179da98fd18",
+   "film_sha256": "622b442aaedd5f2b91401d7ec32718fa98405891ab0168b1bc9fd694910cd0a9"
+  },
+  {
+   "variant_key": "assisted_machine_dip",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "load_mode": "assistance"
+   },
+   "person": [
+    0.334,
+    0.165,
+    0.773,
+    0.755
+   ],
+   "still_sha256": "1533f72d5fcaa3ef6785793b28e59c92151d0bdc144f0ce8ef07912e9b233c17",
+   "film_sha256": "c93f4ffe27b0f375ed227f91cd6ea0e5e361342435898d462497193067ad27ba"
+  },
+  {
+   "variant_key": "assisted_pistol_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "load_mode": "assistance",
+    "support": "hand_support"
+   },
+   "person": [
+    0.17,
+    0.359,
+    0.629,
+    0.925
+   ],
+   "still_sha256": "e2bf214d36890af95590483a4716cfb3ec8b1314b325cb739c499ea3d8a45ae6",
+   "film_sha256": "07e474d1b0127d2595f64c020ede7a4b1bb421da13aee672905a595bbf3f75ba"
+  },
+  {
+   "variant_key": "assisted_pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "load_mode": "assistance"
+   },
+   "person": [
+    0.29,
+    0.023,
+    0.643,
+    0.659
+   ],
+   "still_sha256": "4501d2ae614d018974e24c1bc74c620ed83ccffb2df7b1301bb3bf450971a13f",
+   "film_sha256": "739260855ea21e1ef3c53d68043c9184d44a625af6b911642048c2500c11273f"
+  },
+  {
+   "variant_key": "atlas_stone_to_platform",
+   "variant_revision": 1,
+   "equipment_kind": "atlas_stone",
+   "facets": {
+    "load_destination": "platform"
+   },
+   "person": [
+    0.262,
+    0.023,
+    0.752,
+    0.975
+   ],
+   "still_sha256": "b2123d7eb140ad279c7fead7aef8a174a5e4e39be02bdfa2438da0a7d03bbc27",
+   "film_sha256": "b238fdfc3ad4ab15ab91bbed76705f423367a315c7d2e312125f517b9ec4b3e2"
+  },
+  {
+   "variant_key": "back_lever_hold",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "arm_position": "straight",
+    "body_orientation": "face_down_horizontal",
+    "body_shape": "straight",
+    "contraction": "isometric",
+    "position": "prone",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.176,
+    0.063,
+    0.823,
+    0.444
+   ],
+   "still_sha256": "bd513fcd10294246255b2e525466f4d445ddd1d9fc53d307a34e062e7ce0a9e9",
+   "film_sha256": "4eb00a50aa552316f34a26d6782abdf30f134cb54df02b1e59ea860526993dd3"
+  },
+  {
+   "variant_key": "back_squat",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "bar_position": "back"
+   },
+   "person": [
+    0.373,
+    0.331,
+    0.779,
+    0.976
+   ],
+   "still_sha256": "610ef5a7549ad2e21c778b6285c313e004e251a08bb9f216f134dd66834282f6",
+   "film_sha256": "ab7d9c2b579a9f82cbc5fbc4a51a6e7b76ee916b6b16160e899f1e8967b42474"
+  },
+  {
+   "variant_key": "backstroke_swimming",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "swim_stroke": "backstroke"
+   },
+   "person": [
+    0.043,
+    0.09,
+    0.818,
+    0.875
+   ],
+   "still_sha256": "eb1b8a59594ca3b3064146db0cac504095303267f91a363c850612fc8f664985",
+   "film_sha256": "db32c29b3bdb1819bf76828ab7d73cbe1db91e0fe49c7227b9cc37e7429e8777"
+  },
+  {
+   "variant_key": "ball_knee_tuck",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "stability_ball"
+   },
+   "person": [
+    0.039,
+    0.274,
+    0.809,
+    0.727
+   ],
+   "still_sha256": "4e235b66034689668ff4cdd7e24bc68a560e02365bfac2ad3e074657b3fefb32",
+   "film_sha256": "1ad14bafce5aa37da58bd7781d57434ab2af97ed81ad0dd65754a1e4fac5871f"
+  },
+  {
+   "variant_key": "ball_leg_curl",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "supine",
+    "support": "stability_ball"
+   },
+   "person": [
+    0.247,
+    0.266,
+    0.878,
+    0.733
+   ],
+   "still_sha256": "74d9c5919c785f36b2b38e050b34aa265497dce9fa35296f7b5e4d9e545fac84",
+   "film_sha256": "056a202fca2d6fc3ea87dc23e2268ae00ad30b41ec11e852b6f892db981a8753"
+  },
+  {
+   "variant_key": "ball_pike",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "support": "stability_ball"
+   },
+   "person": [
+    0.166,
+    0.192,
+    0.951,
+    0.785
+   ],
+   "still_sha256": "82c05d59a1478143de4a973ed815f59fe513a404527f9a9c6cf96522753247b5",
+   "film_sha256": "a90148a93a968ecd36cc4de4a48e7f16485992b4006445a469584d8043c451be"
+  },
+  {
+   "variant_key": "ball_reverse_hyperextension",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "prone",
+    "support": "stability_ball"
+   },
+   "person": [
+    0.023,
+    0.244,
+    0.975,
+    0.792
+   ],
+   "still_sha256": "bc94f18562d51d0463520b9b648025756160b80c4d3983c0ec49061b8a052c48",
+   "film_sha256": "cc10b4e4f491370979b004eaa7ce0e4df607b60298bb0789ba32e8acfc663b17"
+  },
+  {
+   "variant_key": "ball_supported_trunk_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "supine",
+    "support": "stability_ball"
+   },
+   "person": [
+    0.128,
+    0.147,
+    0.892,
+    0.976
+   ],
+   "still_sha256": "d0601d892abd61c5c893462965de626b0562bfa82561348e8644a74a0bde7a98",
+   "film_sha256": "d6ce350328449af21d636d6adf8db82ba6d2864795b521ea91928e47b5f2be5e"
+  },
+  {
+   "variant_key": "band_assisted_pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_assistance"
+   },
+   "person": [
+    0.281,
+    0.023,
+    0.605,
+    0.632
+   ],
+   "still_sha256": "e07fae6ea6c6ec5dfbd6ded3b0270847a92ea32ca6098efe382f783786c24931",
+   "film_sha256": "474fe32fc27e6f178b75f81b8360164e222ce993d0602a6af9b073eed381b027"
+  },
+  {
+   "variant_key": "band_curl",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "grip": "supinated"
+   },
+   "person": [
+    0.298,
+    0.024,
+    0.702,
+    0.977
+   ],
+   "still_sha256": "0a4247dccd0edbab195fd63c58361e532da00d08658fb2dcd64c3f5177e8630f",
+   "film_sha256": "bfffe4ca5e00cced934bc5c0837d054fe4fd48e760fe761a835737628e83be27"
+  },
+  {
+   "variant_key": "band_external_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {},
+   "person": [
+    0.452,
+    0.023,
+    0.907,
+    0.977
+   ],
+   "still_sha256": "afb9e9e33a7c30be90e65ac783f20c7ad88278532e26f05d6062d8c1e63d035a",
+   "film_sha256": "f8cc4869fb2cf4a8a7719e79fe804a755ba927377082f49bd25a57091f68e466"
+  },
+  {
+   "variant_key": "band_face_pull",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {},
+   "person": [
+    0.554,
+    0.05,
+    0.9,
+    0.976
+   ],
+   "still_sha256": "d00879d4f10736a0506c23f8938af24cc7969673f746665ad564b458b5dedd3b",
+   "film_sha256": "7d63c9b697ffb35c7927edb7765093c3e7ac9586b81742ea0ad174ebb93fde57"
+  },
+  {
+   "variant_key": "band_glute_bridge",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_resistance",
+    "support": "floor"
+   },
+   "person": [
+    0.112,
+    0.31,
+    0.828,
+    0.656
+   ],
+   "still_sha256": "031a93334e8472831ba91f125fb88d51269f6a40ce16efabf89f4779267e7a7e",
+   "film_sha256": "26f321e5ca018573ab31a66bc1d5bf5afa6aaeab7a3a13d16ef1c0a56cf30ec5"
+  },
+  {
+   "variant_key": "band_hip_abduction",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {},
+   "person": [
+    0.241,
+    0.024,
+    0.792,
+    0.966
+   ],
+   "still_sha256": "b5e143f52b3e391be5c656bd4b8d90c96290f9c52548d21069382a398bd855e0",
+   "film_sha256": "5983ce54ba037afc84fcab1e64848dea1f30e160ab9dd8b06e889e8da87d5a07"
+  },
+  {
+   "variant_key": "band_internal_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {},
+   "person": [
+    0.61,
+    0.024,
+    0.911,
+    0.977
+   ],
+   "still_sha256": "2e5de0ca9fb3701323b7305b616c7a50c79bcb54315177b9b3cad9a601a621b0",
+   "film_sha256": "9c049b4be86f3a29a25aa358fed263e31d4804720dcd554dea487082e87dbfa8"
+  },
+  {
+   "variant_key": "band_leg_curl",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_resistance",
+    "position": "prone"
+   },
+   "person": [
+    0.093,
+    0.235,
+    0.656,
+    0.52
+   ],
+   "still_sha256": "395bd90af2f8191d47ef6d2b6328d3732f3b337f831888fdb0aa270c26bbc2ab",
+   "film_sha256": "f6fbe78b4b6db3fb3c332e0710e072a5ccd813ea1785ce08fa8872247c526bf2"
+  },
+  {
+   "variant_key": "band_pallof_press",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {},
+   "person": [
+    0.576,
+    0.024,
+    0.878,
+    0.977
+   ],
+   "still_sha256": "19e8f4ae245b1fd97255710c9c1c450e88e85bd192001105b73af9e1b712a916",
+   "film_sha256": "aeaa8f405b718584aeb26e43e48df1b1e68b6223d97c97bbbed9f75042849584"
+  },
+  {
+   "variant_key": "band_pull_apart",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_resistance"
+   },
+   "person": [
+    0.051,
+    0.023,
+    0.949,
+    0.976
+   ],
+   "still_sha256": "6d586f588cf821ac986bb165bae783f2b481285ba8035f4e8b360a608233f5b2",
+   "film_sha256": "1ea4d2ab0853bbc72420b50162896e5f592964b2a77db9b2f7a687e93ae17e2b"
+  },
+  {
+   "variant_key": "band_pull_through",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_resistance",
+    "position": "standing"
+   },
+   "person": [
+    0.128,
+    0.12,
+    0.452,
+    0.895
+   ],
+   "still_sha256": "bb1868a8053c441562eff20bd153be7496963edbd8466dd3f8c4db1b4773f779",
+   "film_sha256": "22874f4e583a2af56a141f92573b03ecc9582c245d3dfa85a95f2289c944ed6c"
+  },
+  {
+   "variant_key": "band_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_resistance"
+   },
+   "person": [
+    0.04,
+    0.38,
+    0.967,
+    0.743
+   ],
+   "still_sha256": "284b608a9b5b4de4bb570f7b075df6a5d0dd6beadb706d362ee5b3cdbba539b0",
+   "film_sha256": "05c2a4079c2f3c4769a3fcbc2c676a124c3023da38535e1b6d07c13a6faa1b8c"
+  },
+  {
+   "variant_key": "band_pushdown",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {},
+   "person": [
+    0.552,
+    0.113,
+    0.804,
+    0.943
+   ],
+   "still_sha256": "dc132ab450cdce62ed4232c6b1c8bce0011c5052f0a3e1b16c7174454cfcbc41",
+   "film_sha256": "8d386d776b0a671a8eec16872f136612323c36ac59e7798e2979c3bf478c3039"
+  },
+  {
+   "variant_key": "band_row",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {},
+   "person": [
+    0.128,
+    0.152,
+    0.976,
+    0.775
+   ],
+   "still_sha256": "2e26fbbdc97f114cfb4caab6641939fcf279be3fc12a8f06387b623e2766bf02",
+   "film_sha256": "c95d4b920af5bc00e56ea2cc8648a240b51f2f80ece8b15eb6d10f7b3273be8d"
+  },
+  {
+   "variant_key": "band_squat",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_resistance"
+   },
+   "person": [
+    0.327,
+    0.294,
+    0.678,
+    0.976
+   ],
+   "still_sha256": "bf2f48ef50a971d78f7d236de44d5779ce01d9c754c5cbc9f5edc0d692011c3d",
+   "film_sha256": "bf6a4a60b59c0df387792e1a6ee8cc307946a887219caac7b0fbc3ead97d5a26"
+  },
+  {
+   "variant_key": "band_y_raise",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_resistance",
+    "position": "standing"
+   },
+   "person": [
+    0.244,
+    0.024,
+    0.709,
+    0.976
+   ],
+   "still_sha256": "ad21f2aeaa73ffd7a8afc056757b4296c189ce9667c131eefc41704ff5197dd3",
+   "film_sha256": "a076d220504af3efb0db8b7aba006d1ecac6158a2c6a4ac3f675e3bfa5c9e3ef"
+  },
+  {
+   "variant_key": "bar_hang",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.383,
+    0.024,
+    0.614,
+    0.877
+   ],
+   "still_sha256": "1156d880c3972e77bb305cf3c94dfb6d3bf6ecfa5f2e9d444814031ab9f59bbf",
+   "film_sha256": "766cf95d3b997c43d397f6136f6d2fabd19c1fa8c7f1f2f51ef35f36da1f5b30"
+  },
+  {
+   "variant_key": "bar_inverted_row",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "pronated",
+    "support": "fixed_bar"
+   },
+   "person": [
+    0.187,
+    0.082,
+    0.856,
+    0.917
+   ],
+   "still_sha256": "f35f4081b9f64e3fe8b09d6430b675510b3fc3b581b2084cc4a3b87c2280f335",
+   "film_sha256": "b3f5bc9aa342c469f2dcbe8bfd65420a9c30d9bc66596825b6d558c0144820e3"
+  },
+  {
+   "variant_key": "bar_muscle_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "pull_style": "strict",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.408,
+    0.08,
+    0.622,
+    0.648
+   ],
+   "still_sha256": "9633efb9fcda4352407d5b89e16863666b52f5bac4ec8fa324cf547dfddd0058",
+   "film_sha256": "fe0071b853b88e8faf599dd0d49421e27f58645880300bd15d0f16c39e5e86e3"
+  },
+  {
+   "variant_key": "barbell_bench_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "angle": "flat",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.292,
+    0.184,
+    0.91,
+    0.977
+   ],
+   "still_sha256": "109b00127f891603a3dfc396509f46e31c766b5ff1d2199aac59cb0e12cc05e0",
+   "film_sha256": "7858bdc1f9bfc71aa4647d6ca458a1bd7d936d975d230b5bcee23bfa02779b63"
+  },
+  {
+   "variant_key": "barbell_bulgarian_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "rear_foot_bench"
+   },
+   "person": [
+    0.335,
+    0.268,
+    0.725,
+    0.977
+   ],
+   "still_sha256": "2187b5a0d89be4e28a28a722445cb39e979018973b85a1d94c8265f79aa836c1",
+   "film_sha256": "659f7064e39038576bbc1bbd9c14ff0df023ab91891b282a98b7e673698f14ce"
+  },
+  {
+   "variant_key": "barbell_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.28,
+    0.023,
+    0.685,
+    0.919
+   ],
+   "still_sha256": "e5a2016d4da163811408aef2f8e00b183699e444ad76ee854176bfa7accf01bf",
+   "film_sha256": "359667950009bcd4cd4ef9d38f307053fb5088807333ba8ef8914ae43845193b"
+  },
+  {
+   "variant_key": "barbell_clean",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "lift_type": "clean"
+   },
+   "person": [
+    0.384,
+    0.34,
+    0.71,
+    0.94
+   ],
+   "still_sha256": "9d94e97be01ddf8eabd9ae1db52a36c9fb4725a0f83049ad578224b978c32d39",
+   "film_sha256": "4a5c5376bbf1fe515c366649d72f38bbb8c4e3d3a781bd207b230acd0c129d0e"
+  },
+  {
+   "variant_key": "barbell_clean_jerk",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "lift_type": "clean_and_jerk"
+   },
+   "person": [
+    0.28,
+    0.179,
+    0.704,
+    0.918
+   ],
+   "still_sha256": "60f591c7d7c0e4cb4419373e3bee1a107c1779840e6192d558d393a69646b505",
+   "film_sha256": "1f38a6fd2419259293fb65e950ac7e1112b2c070aba99b9a963f72778dc15599"
+  },
+  {
+   "variant_key": "barbell_cuban_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "elbow_position": "bent",
+    "grip": "pronated",
+    "position": "standing",
+    "rotation_path": "shoulder_rotation_only",
+    "upper_arm_position": "horizontal"
+   },
+   "person": [
+    0.297,
+    0.037,
+    0.772,
+    0.977
+   ],
+   "still_sha256": "6525218a201ff98efe24b3f7d7d3390703a2bbafca9bc1cf38a62672222240b8",
+   "film_sha256": "a0c3f2f2e5e174f2fb5c9bd28282c58dcc1318f20236903c5ef663682dbd404d"
+  },
+  {
+   "variant_key": "barbell_curl",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip": "supinated",
+    "position": "standing"
+   },
+   "person": [
+    0.318,
+    0.024,
+    0.703,
+    0.976
+   ],
+   "still_sha256": "96cacbee02c3a2b3d0ea57640cf7e1cbef68881eaec0850d31d8f35f75133590",
+   "film_sha256": "5115f156c766757ad5d787bd0589a42e7526a5eff63433b037671cf4a2b1a06b"
+  },
+  {
+   "variant_key": "barbell_deficit_deadlift",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "stance": "conventional",
+    "support": "standing_platform"
+   },
+   "person": [
+    0.379,
+    0.315,
+    0.755,
+    0.848
+   ],
+   "still_sha256": "a29ef2a5ce9b219710da53342ce3b7ee4bd3cc074caff71e7694a5453aa90e87",
+   "film_sha256": "ca6616b58d502c23570e3d0bd4ff7fb6cff8d4ee89ed25077ba3b2bc80dfef62"
+  },
+  {
+   "variant_key": "barbell_floor_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "supine",
+    "support": "floor"
+   },
+   "person": [
+    0.139,
+    0.34,
+    0.823,
+    0.747
+   ],
+   "still_sha256": "316514a21b6a18778fb77f7fc4675929946514da1b9509c60189629f545ad08a",
+   "film_sha256": "053df5e83bc8c39b1f7b49860087facf52a5cae93dd30239c4c94f1ca30eeb61"
+  },
+  {
+   "variant_key": "barbell_glute_bridge",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "support": "floor"
+   },
+   "person": [
+    0.067,
+    0.326,
+    0.875,
+    0.666
+   ],
+   "still_sha256": "e31a96d396a6c51e52c96a10ab06dd486d2a8466f091ff3be5607349dcc317b3",
+   "film_sha256": "0eacccd1024b5546f4e4fc3ca0f452e5c02efab72ece16f9441b79049744e748"
+  },
+  {
+   "variant_key": "barbell_good_morning",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {},
+   "person": [
+    0.256,
+    0.273,
+    0.668,
+    0.976
+   ],
+   "still_sha256": "1595e22c7f21ca19c9e3f366f21633f473794ae4684790122cac839fa743ed7d",
+   "film_sha256": "9b6bc931f7b1501ffcfccb2afcfff81c4085dee016758fb864d7c6cd1ab9bdf4"
+  },
+  {
+   "variant_key": "barbell_hang_clean",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "lift_start": "hang",
+    "lift_type": "clean"
+   },
+   "person": [
+    0.291,
+    0.022,
+    0.62,
+    0.968
+   ],
+   "still_sha256": "4a2c0d16e95159262a74198945d02ee1a1774b5f254390bbca89c8c1acbf99ac",
+   "film_sha256": "90579cd3f8e111e9e6284d8b12864eb5c58c0f25d2a3d13ec77a20fbd3ce5411"
+  },
+  {
+   "variant_key": "barbell_hip_thrust",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "support": "upper_back_bench"
+   },
+   "person": [
+    0.052,
+    0.304,
+    0.976,
+    0.787
+   ],
+   "still_sha256": "a1330ae026647300a4647380dda4cf40b982a138c21807177a3150369742cd31",
+   "film_sha256": "566c39c2577fa06a557c8436d9c0b838f23bb4adf164f67c9f969bf54320d2e8"
+  },
+  {
+   "variant_key": "barbell_jm_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "elbow_path": "forward_outward",
+    "position": "supine",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.024,
+    0.25,
+    0.924,
+    0.909
+   ],
+   "still_sha256": "4594d5514c3b6f466b4f75203f719a197684060b1533294459f0a7e9a9528c61",
+   "film_sha256": "98cb4165cd5d6357b34972aa7a4256df518de2b2b30f64b6ceec105202bca306"
+  },
+  {
+   "variant_key": "barbell_larsen_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "angle": "flat",
+    "leg_support": "extended_off_floor",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.024,
+    0.277,
+    0.801,
+    0.746
+   ],
+   "still_sha256": "f6d6ee4730f5783149f2ae6f9cc24e138d7dca89ee2440e64fc0720b16edc194",
+   "film_sha256": "e65ac18d9b1110fdb3a1e13c627b8a1e625e002465e892e5d4bb98aa50d017e6"
+  },
+  {
+   "variant_key": "barbell_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "step_direction": "forward"
+   },
+   "person": [
+    0.097,
+    0.249,
+    0.613,
+    0.976
+   ],
+   "still_sha256": "2dc92b9e4db2ee620d53876b789d1f4791e71c63a7d36cd4684e4fa291dcdb42",
+   "film_sha256": "c68bb19cb707a77923434d1b70cd0618e772879e7e3319af434720344fd5f221"
+  },
+  {
+   "variant_key": "barbell_overhead_squat",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "bar_position": "overhead"
+   },
+   "person": [
+    0.311,
+    0.337,
+    0.621,
+    0.977
+   ],
+   "still_sha256": "bd1ae4401b7f29fda915094e344074ab675668751cfb24ca529cfdaeac382bfc",
+   "film_sha256": "23da481a73f2026e71bd55b43ea8c95a47dfe58847b6ff8c41a88517669076bf"
+  },
+  {
+   "variant_key": "barbell_pendlay_row",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip": "pronated",
+    "position": "bent_over",
+    "row_start": "from_floor"
+   },
+   "person": [
+    0.24,
+    0.023,
+    0.861,
+    0.85
+   ],
+   "still_sha256": "b3c458accc83a2683f3dbb6776781576095cced5d447c7363ddb3ae997a56245",
+   "film_sha256": "9d808961d643b781c490d4932499a4da4fde7bf7841af909bd9f7b424f976c57"
+  },
+  {
+   "variant_key": "barbell_power_clean",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "catch_depth": "power",
+    "lift_start": "floor",
+    "lift_type": "clean"
+   },
+   "person": [
+    0.335,
+    0.111,
+    0.617,
+    0.924
+   ],
+   "still_sha256": "b8c0750b5add18560ec87872b371abd056b5ebadd1e33227701e3bd7aa35adab",
+   "film_sha256": "3687dc2ca2e3f29d58d1d070239cbb96dce39a8335cdd82c417933fae9191294"
+  },
+  {
+   "variant_key": "barbell_power_snatch",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "catch_depth": "power",
+    "lift_start": "floor",
+    "lift_type": "snatch"
+   },
+   "person": [
+    0.366,
+    0.147,
+    0.624,
+    0.935
+   ],
+   "still_sha256": "0fd089811d146454dc75131240f16296aa4b50c0627c0f7d7f1eca888396fe4b",
+   "film_sha256": "7ed8ad7c88441355b1d3d9b39e454dad2952ccc38165570176ec4272a25210da"
+  },
+  {
+   "variant_key": "barbell_preacher_curl",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip": "supinated",
+    "support": "preacher_bench"
+   },
+   "person": [
+    0.282,
+    0.027,
+    0.735,
+    0.977
+   ],
+   "still_sha256": "9fae3efcc2b6e38291cee7ca04dca492b0e31aca69234424ca121d00aa376b1d",
+   "film_sha256": "f5ba6b6bee40550d5583dbbfc970063f183946865ebe3f83fb7e686a1d68e227"
+  },
+  {
+   "variant_key": "barbell_push_jerk",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "catch_stance": "parallel",
+    "lift_type": "jerk"
+   },
+   "person": [
+    0.417,
+    0.142,
+    0.633,
+    0.976
+   ],
+   "still_sha256": "873d856cf45573d23d51edd1b6d5d9bfac944ae611d36f1172653051e9f9ea9e",
+   "film_sha256": "e45806912103a1828de31a79a63de90c9daf5cc2b4167a426111c5ad5032e489"
+  },
+  {
+   "variant_key": "barbell_push_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.376,
+    0.288,
+    0.585,
+    0.976
+   ],
+   "still_sha256": "b0125f167dbd18169361f0565f9b1bc651a5e9ca471a936ebcd688e806712467",
+   "film_sha256": "9bf0fb054e48397e34ab8d496c76fc209b6b9b2b5d302909330e76932fb90721"
+  },
+  {
+   "variant_key": "barbell_rdl",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {},
+   "person": [
+    0.273,
+    0.313,
+    0.684,
+    0.977
+   ],
+   "still_sha256": "22ecb47f4b5549cf7ddd9d61094e90ca22270d20ae30e0ea1c12f9a97ffcb2c3",
+   "film_sha256": "cc3d48c1c68532c2de6cf2473834721cf4366e9e7b22f901808f21199a65c241"
+  },
+  {
+   "variant_key": "barbell_reverse_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "step_direction": "reverse"
+   },
+   "person": [
+    0.334,
+    0.242,
+    0.706,
+    0.976
+   ],
+   "still_sha256": "15e381e70509e0d9c1c23a029d3ab20b0c1625498cb1c4043b506bee4b18a008",
+   "film_sha256": "398a34ff6874b1ae2c2042a40fd340b8fbd8db18cc3d2ee0ee71b8e31a53eb6b"
+  },
+  {
+   "variant_key": "barbell_rollout",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "kneeling"
+   },
+   "person": [
+    0.092,
+    0.431,
+    0.955,
+    0.695
+   ],
+   "still_sha256": "dc6fbb6b9e9ac03ec6bf75eef4eee5215cc11fd3c3a8a20b02efbbc1034903c9",
+   "film_sha256": "461f8d4d5e109511c237df2e5527d83516565f8bf359447bba242185b12e5943"
+  },
+  {
+   "variant_key": "barbell_row",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip": "pronated",
+    "position": "bent_over"
+   },
+   "person": [
+    0.236,
+    0.023,
+    0.653,
+    0.977
+   ],
+   "still_sha256": "7adcdf8315c84e9ea5d438c1a0d70e1aab2e877c5624c1e531d4b6e983ad6a46",
+   "film_sha256": "06264eded7866fa02dac726c5ed363af2ed69a07dcc4286e836e8a0ec21ec3da"
+  },
+  {
+   "variant_key": "barbell_shrug",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {},
+   "person": [
+    0.359,
+    0.052,
+    0.67,
+    0.948
+   ],
+   "still_sha256": "b75b4f6cebaa60882a159227c79047012aa76ca1b608be3f474ae6f3e3863801",
+   "film_sha256": "6a335402770014dec7ee4765cc4a5e81de43b659cf01251983a998e683210a79"
+  },
+  {
+   "variant_key": "barbell_skull_crusher",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "supine",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.034,
+    0.218,
+    0.786,
+    0.977
+   ],
+   "still_sha256": "dea61a52a5448b93427d0b08ddf7ff67869cef1884a0f65748958518c139d37f",
+   "film_sha256": "58ced5741b7570c0291f734de677f19f6b4e7b51f81613c77201a5cb735d4e85"
+  },
+  {
+   "variant_key": "barbell_snatch",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "lift_type": "snatch"
+   },
+   "person": [
+    0.382,
+    0.337,
+    0.655,
+    0.935
+   ],
+   "still_sha256": "030ac68dfd444ff947882d605881ba9c177c81b776af3f6ac4cf57704d247187",
+   "film_sha256": "561a38d478f2405debd192f057a407231b3bd080788bfde2610db4fb1f0d51b6"
+  },
+  {
+   "variant_key": "barbell_stiff_leg_deadlift",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "knee_position": "nearly_straight",
+    "range": "from_floor"
+   },
+   "person": [
+    0.298,
+    0.38,
+    0.724,
+    0.924
+   ],
+   "still_sha256": "37bed6a664b4141a341c5da926b997164a041d9b7804bfc10c344ed3a0a60836",
+   "film_sha256": "ce8b105f803c5a3c7104050986a8d0f20260dad7097137f27c83c1f9ba783d5e"
+  },
+  {
+   "variant_key": "barbell_upright_row",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {},
+   "person": [
+    0.249,
+    0.024,
+    0.73,
+    0.977
+   ],
+   "still_sha256": "e50289a45b3725c85d5e8dd9af2edd3c82c11d088507f3375b3a6ffd618e24c5",
+   "film_sha256": "1a06cbd95251da380e1feb0ccd513ca5910062f48374952bd34356f5feb9317b"
+  },
+  {
+   "variant_key": "barbell_wrist_curl",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "wrist_action": "flexion"
+   },
+   "person": [
+    0.228,
+    0.024,
+    0.769,
+    0.977
+   ],
+   "still_sha256": "152dbe6c46035debd6218dbc12c2c38bdf983533164761db715c7d9383efc3e6",
+   "film_sha256": "80487c74f691b3ec1fd2242d11fbd8c74ebcf347a4f3fcbb1953a74b2c362dd7"
+  },
+  {
+   "variant_key": "battle_rope_power_slam",
+   "variant_revision": 1,
+   "equipment_kind": "battle_rope",
+   "facets": {
+    "rope_action": "simultaneous_slam"
+   },
+   "person": [
+    0.112,
+    0.152,
+    0.54,
+    0.967
+   ],
+   "still_sha256": "50a87a0cb7768067481e1192eb412fc4a938cdc8926b7f1078179694b3dbf29d",
+   "film_sha256": "4be214b14839a00ff41927a130df1457363a9c450f61ee415912087689d745de"
+  },
+  {
+   "variant_key": "bayesian_cable_curl",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "arm_path": "behind_body",
+    "attachment": "single_handle",
+    "grip": "supinated",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.516,
+    0.023,
+    0.925,
+    0.976
+   ],
+   "still_sha256": "a9901909f8adeb911ea2a48ddeb6d88e76d483d7d8ad50eaac8c2325509c8767",
+   "film_sha256": "8badcbced41db35c956fdd8a7fe5291ea9c0e01bc6124b62a865e392b404a99b"
+  },
+  {
+   "variant_key": "belt_squat",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "load_attachment": "belt"
+   },
+   "person": [
+    0.287,
+    0.206,
+    0.681,
+    0.846
+   ],
+   "still_sha256": "3f70dd6f185fefb2aadd6be66e415bf5fc841cdbfef4088edc56b7e3089fd387",
+   "film_sha256": "53d9067a440a45ef1cf3d70c953f3122ac8f441ac09fe88a73d6a0c8fc3f514e"
+  },
+  {
+   "variant_key": "bench_dip",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "bench_behind_body"
+   },
+   "person": [
+    0.206,
+    0.155,
+    0.916,
+    0.817
+   ],
+   "still_sha256": "3066725667f3f454da5220da1c7dcfcec7d19915cd7e30ceeb989846d789218d",
+   "film_sha256": "8770da592f66e21fff683e71082fcb13f084f93e88b5f1f2dd99a62f5805e1ad"
+  },
+  {
+   "variant_key": "bench_reverse_hyperextension",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "prone",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.031,
+    0.15,
+    0.976,
+    0.596
+   ],
+   "still_sha256": "137f23394e4f2d100f008153a20f082902d176bdde8b98e5f21004108abffb1f",
+   "film_sha256": "9d6515bb32fa8a8e1d5663bf1a55083a4173a642a65f66bc8dfb02cbf696ddb4"
+  },
+  {
+   "variant_key": "bent_over_dumbbell_reverse_fly",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "bent_over"
+   },
+   "person": [
+    0.073,
+    0.054,
+    0.91,
+    0.977
+   ],
+   "still_sha256": "fdf7182813cf4d8c39156637d28f7999b44bb2bddbf3a0db2a9983ab0f8c6142",
+   "film_sha256": "8778717c60403008aa11f5dc327683b025459a49a38ca1d9eac090b45d2237df"
+  },
+  {
+   "variant_key": "block_clean",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "lift_start": "blocks",
+    "lift_type": "clean"
+   },
+   "person": [
+    0.357,
+    0.227,
+    0.689,
+    0.913
+   ],
+   "still_sha256": "3d43abf1a592102bf2271a2a44ca44a15165877fbc95ffe7611696b0492062c6",
+   "film_sha256": "86930dc390e7796a6cf517edaea97e71232d7ac9aa4f42e88bd952cf4c17fd0f"
+  },
+  {
+   "variant_key": "bodyweight_back_extension",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "back_extension_bench"
+   },
+   "person": [
+    0.195,
+    0.024,
+    0.821,
+    0.87
+   ],
+   "still_sha256": "4f68053b71d528a7cecfad0cf491c50c6c06d7e590e54abb5bf22775f0d9da44",
+   "film_sha256": "4f5455d9c290a19ffb0d558b0dad85b709e6cc0722343981ec5eb2a00474bc0f"
+  },
+  {
+   "variant_key": "bodyweight_bulgarian_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "rear_foot_bench"
+   },
+   "person": [
+    0.214,
+    0.258,
+    0.853,
+    0.913
+   ],
+   "still_sha256": "920a31cf06e4f9d9b651a024ccefe6f5b8dd6c5d27f5f49a7c8968cae06991e9",
+   "film_sha256": "7b935d9428cd1b55c933a29fac13fc11bdce32544e52948e5ef76e3757f6205b"
+  },
+  {
+   "variant_key": "bodyweight_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.387,
+    0.024,
+    0.638,
+    0.921
+   ],
+   "still_sha256": "4bbb312db3d7d2a4243148d11bd5e135fb43d665cb8ff66f9a2c1b37697c312e",
+   "film_sha256": "ece076813c83bdb5a3b67cc19117b689fe03eb4d225661e71a7eccbd2c1a1718"
+  },
+  {
+   "variant_key": "bodyweight_forward_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "step_direction": "forward"
+   },
+   "person": [
+    0.242,
+    0.238,
+    0.61,
+    0.976
+   ],
+   "still_sha256": "7169f5b657680adc04b448c0d74935eff807106adf8dc5f379225c36abc8d4ef",
+   "film_sha256": "d1fa9b4c8bd5099737a909d6a7ff647d6a42e5463916ff4a54cf4256553a09b4"
+  },
+  {
+   "variant_key": "bodyweight_glute_bridge",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor"
+   },
+   "person": [
+    0.139,
+    0.323,
+    0.927,
+    0.652
+   ],
+   "still_sha256": "4d44148bd33f91b060b12be3812882430f1192a86b15ce1381aab4dd8fa1bb99",
+   "film_sha256": "e95dd52bcb7a0221ecf7df3c83dfe96fd88264f8ad2b132d6c7f332dbc102782"
+  },
+  {
+   "variant_key": "bodyweight_jump_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "jump_action": "squat"
+   },
+   "person": [
+    0.372,
+    0.024,
+    0.756,
+    0.814
+   ],
+   "still_sha256": "e65169175f0d094c7e6221050b53e571e41124978eb8d493d001bd2e37cd19cc",
+   "film_sha256": "e836045e75560450e0603ac73f6b2b25376748ac369ba37d43357eaca3f454a2"
+  },
+  {
+   "variant_key": "bodyweight_lateral_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "step_direction": "lateral"
+   },
+   "person": [
+    0.237,
+    0.317,
+    0.735,
+    0.977
+   ],
+   "still_sha256": "11c9d85dd934f5d063ae7b8bef1142fdfb76ca8b68c5a02266b24d717e72317f",
+   "film_sha256": "ab55b2734023fd80f3c7d56f1a095967396ae4272c9b503493cc95334f10d6ca"
+  },
+  {
+   "variant_key": "bodyweight_reverse_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "step_direction": "reverse"
+   },
+   "person": [
+    0.187,
+    0.248,
+    0.717,
+    0.977
+   ],
+   "still_sha256": "263d16d37633089756c40c4498273d739ba04c45f88f58ab5cc59b5accf1b78f",
+   "film_sha256": "e51a1dadacda6ac9468d91687ccc9a4970b3385f4fad61738f4ae48c497584cd"
+  },
+  {
+   "variant_key": "bodyweight_sissy_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "squat_style": "sissy"
+   },
+   "person": [
+    0.232,
+    0.279,
+    0.712,
+    0.976
+   ],
+   "still_sha256": "490c0c8b2c5e85e91adace6cdfe8b6f790230d00652830aadfc39046071da904",
+   "film_sha256": "5fefeeb42f6813c5ee086294639f61cccdf1f9241be5195004a8be3fc25173b9"
+  },
+  {
+   "variant_key": "bodyweight_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.193,
+    0.211,
+    0.761,
+    0.977
+   ],
+   "still_sha256": "7e95c0ae0e162030333f8e39cf4fbaf7c3242a39a55506f6f4a41b3083e1ff1f",
+   "film_sha256": "4bdbd61219999ab3dc396f239aeed7e4e07f35d9039ff1f50321691a3d871e13"
+  },
+  {
+   "variant_key": "bodyweight_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {},
+   "person": [
+    0.225,
+    0.337,
+    0.775,
+    0.976
+   ],
+   "still_sha256": "a1aa5d4c15ebc2822392f1c798690057d68b011c5cb7153b004dedfeeb6e5373",
+   "film_sha256": "d66d66258c255c0e7df6c60cecf45e533a29f2e1b33b9fd3f16141e2c617a204"
+  },
+  {
+   "variant_key": "bodyweight_step_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "box"
+   },
+   "person": [
+    0.367,
+    0.193,
+    0.676,
+    0.912
+   ],
+   "still_sha256": "0267788f5015957e23c81e0069c9dcecac3c504ffb6cec17dd8b26b507695c1a",
+   "film_sha256": "36fc2390a670e5129c2689ef84f9b3f20035e9b37bcfd064af695c10f1be0b4b"
+  },
+  {
+   "variant_key": "bodyweight_tibialis_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {},
+   "person": [
+    0.307,
+    0.075,
+    0.619,
+    0.949
+   ],
+   "still_sha256": "3eaabd8cfbc59082ecc177cc7835a1667662e4ed960dc603ebf0882cf3faa1b0",
+   "film_sha256": "11fc32f29d5e1c52d870875869cca649082ad5be3beccd352c978aa18f21f884"
+  },
+  {
+   "variant_key": "bodyweight_walking_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "step_direction": "walking"
+   },
+   "person": [
+    0.201,
+    0.231,
+    0.804,
+    0.96
+   ],
+   "still_sha256": "c9a47b888a84e227a19b1a594596f29fe73cf1cc02c60110547b7ae42db1575c",
+   "film_sha256": "76f36bc5cc506c1e33bc01d12b086344b97b62d34e84dfdd34452306aecfc8d1"
+  },
+  {
+   "variant_key": "box_jump",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "box"
+   },
+   "person": [
+    0.182,
+    0.179,
+    0.642,
+    0.75
+   ],
+   "still_sha256": "843681bf3aadad4e13b3459f5a9d0b0c7ee64316dc4589da28b147075e50d219",
+   "film_sha256": "d95dc2b71411ce22624155f50e2fac252d1c0da57d8edea9215a0d3750abdbda"
+  },
+  {
+   "variant_key": "box_squat",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "support": "box"
+   },
+   "person": [
+    0.287,
+    0.335,
+    0.662,
+    0.937
+   ],
+   "still_sha256": "b096e5ede62eabac6c65516b18058c4e122ac4ba632f1fca37a211323a4db342",
+   "film_sha256": "e17800107f9a1461c4a2766a47aaf8192e19ea8945242d88a0f088f077027027"
+  },
+  {
+   "variant_key": "breaststroke_swimming",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "swim_stroke": "breaststroke"
+   },
+   "person": [
+    0.25,
+    0.23,
+    0.908,
+    0.618
+   ],
+   "still_sha256": "0ea13dc23ce49e672c96780e752c7943fcb1c75475fc9d10602f985c05948291",
+   "film_sha256": "85e6d74974b4990dd941c0c8b12c3f0a4184997ba38b8cb535a5dd1c425c642c"
+  },
+  {
+   "variant_key": "broad_jump",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {},
+   "person": [
+    0.275,
+    0.034,
+    0.842,
+    0.881
+   ],
+   "still_sha256": "fcfe1320e2437b9e5cbcd93f1f3f152c16dee771c1b35bc8b4958dc69d341f6f",
+   "film_sha256": "fac8cde203e26632fec7b1af9c5d73c15a0d6bca1eba21da14e5a926f8ad670e"
+  },
+  {
+   "variant_key": "burpee_step_back",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "burpee_style": "step_back",
+    "support": "floor"
+   },
+   "person": [
+    0.072,
+    0.543,
+    0.775,
+    0.948
+   ],
+   "still_sha256": "c1b3bd8c0cbb19edcd4f9d62ed38bc82ab0f3d1ce9e7d6cac155ae7dc90dbde6",
+   "film_sha256": "4c4d0e58cd56c9895347ad9756fd8b49f035d035f161bb9653eaa2cfdd91b10e"
+  },
+  {
+   "variant_key": "burpee_with_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "burpee_style": "push_up_jump",
+    "support": "floor"
+   },
+   "person": [
+    0.312,
+    0.604,
+    0.819,
+    0.95
+   ],
+   "still_sha256": "86f20f12621c3ba12cabc4b04da4dafd158dae4a4860a2c5cf26266b4eed074e",
+   "film_sha256": "9a42dbd2c7447bba3154ab36c0cbd33e435899c8980c7eeceafe8482fabb9c3d"
+  },
+  {
+   "variant_key": "butterfly_swimming",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "swim_stroke": "butterfly"
+   },
+   "person": [
+    0.006,
+    0.24,
+    0.816,
+    0.487
+   ],
+   "still_sha256": "c07f3fdceb55f1187ab05165b74baf00c75e0f1d1a47fe4986ead7cf048df727",
+   "film_sha256": "7cdbe76e0d6e284e934154291ae60f921f37956811992aa5ac07e0bbe26a755d"
+  },
+  {
+   "variant_key": "cable_bar_preacher_curl",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar",
+    "grip": "supinated",
+    "support": "preacher_bench"
+   },
+   "person": [
+    0.156,
+    0.026,
+    0.693,
+    0.943
+   ],
+   "still_sha256": "b9d5426c9dadb3217120220358b3e0fd0ed32a42c28a4f1e10cd34442b6bfb68",
+   "film_sha256": "c59497809c969b63614c65613ec3ee225b44dc18a129012aa7f87de0234207e7"
+  },
+  {
+   "variant_key": "cable_chest_press",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle_pair",
+    "position": "standing"
+   },
+   "person": [
+    0.433,
+    0.023,
+    0.941,
+    0.925
+   ],
+   "still_sha256": "7729f11bda0752d58143095565ac914cab28c02f0c3c31207fcf20981d7d791d",
+   "film_sha256": "1681ea35470be45a8a3f95b86d8792b3354f6812161e14bc2531c5a5c033aaff"
+  },
+  {
+   "variant_key": "cable_crunch",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "rope",
+    "position": "kneeling"
+   },
+   "person": [
+    0.078,
+    0.347,
+    0.662,
+    0.887
+   ],
+   "still_sha256": "e9a9843c132426803803fad92a6529f16e7b4a7b1f2a7785d72860801389988a",
+   "film_sha256": "06e38696f9e87f5214dc171f7a9642180d827458afb5f9633005a4f5a6b1e2b5"
+  },
+  {
+   "variant_key": "cable_external_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.421,
+    0.023,
+    0.887,
+    0.976
+   ],
+   "still_sha256": "18b4fc699cbcd287064dff2b69f3bedea987c7464db08711f83b9b1045b3d1da",
+   "film_sha256": "ecf5b318144ff194c13ef846f893abd21181f1d392dbc206e9f526089c23f480"
+  },
+  {
+   "variant_key": "cable_fly_high_low",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle_pair",
+    "cable_path": "high_to_low"
+   },
+   "person": [
+    0.446,
+    0.148,
+    0.735,
+    0.87
+   ],
+   "still_sha256": "bae64103e59eb3cc09eaace514191a76e0a9377d8de14739f8239d81e770451a",
+   "film_sha256": "4acb092ccdd01fb8faeb05f10fee9c959e29fa2a416fbb8137d2db28bee50f6c"
+  },
+  {
+   "variant_key": "cable_fly_low_high",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle_pair",
+    "cable_path": "low_to_high"
+   },
+   "person": [
+    0.229,
+    0.068,
+    0.564,
+    0.91
+   ],
+   "still_sha256": "78956ffd2afc8dfdf36c34d0c8da6b9f1ffaa6ece43f5ce638fa3460f4a1af44",
+   "film_sha256": "969cc02db938c19121c6f18015c74f75ddf09c93b1a5f489471d1e965d534f87"
+  },
+  {
+   "variant_key": "cable_fly_mid",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle_pair",
+    "cable_path": "mid"
+   },
+   "person": [
+    0.492,
+    0.149,
+    0.793,
+    0.913
+   ],
+   "still_sha256": "25798a871355de392dd5e531b05fc872adce84059706810de6b62627130d3478",
+   "film_sha256": "45cdcf628a2eed2f919e44cb4fdedd74f9a82063fe7a22053e14b0bf02e08c87"
+  },
+  {
+   "variant_key": "cable_front_raise",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar"
+   },
+   "person": [
+    0.202,
+    0.042,
+    0.656,
+    0.976
+   ],
+   "still_sha256": "42890d76439da53a7ecd8ec8da84bed34005b71ad55f2a3fec2ba9a7ef3084ef",
+   "film_sha256": "65c1f64833fda516002ce2494c202c7945c0189fd3203ee2c09aafb6e8f0f3a3"
+  },
+  {
+   "variant_key": "cable_hip_abduction",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "ankle_cuff",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.138,
+    0.025,
+    0.704,
+    0.964
+   ],
+   "still_sha256": "de4c3480febc0e16e083221ae71fb8067ae64c70c0f4b01d553a123de98c894a",
+   "film_sha256": "8138024719f4ff8b71fd2800cb0b93eff1978faf87f4f2d373433736dbf14920"
+  },
+  {
+   "variant_key": "cable_hip_adduction",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "ankle_cuff",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.353,
+    0.024,
+    0.835,
+    0.917
+   ],
+   "still_sha256": "5ea688effaef34d86bb2e6f3d29a5538f830fb491be6785b5c4d2defd9510575",
+   "film_sha256": "8b2f1f93af7f7d99df71c7c01d0ebac79329605107ef72927979ed0909860733"
+  },
+  {
+   "variant_key": "cable_hip_kickback",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "ankle_cuff",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.076,
+    0.025,
+    0.809,
+    0.977
+   ],
+   "still_sha256": "255a186f91677e5db8b83e24124f67269058eb2f09ed5efd5fb19f9ef98b0b1e",
+   "film_sha256": "a8ac7746a27037826561aa697d381e018d2b5e38714147da692f2a4aacb961d3"
+  },
+  {
+   "variant_key": "cable_internal_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.625,
+    0.024,
+    0.932,
+    0.967
+   ],
+   "still_sha256": "613c6250c8f03eae5f15916eddd4db9e096c7ba226cfcc2e321f39c179445bd5",
+   "film_sha256": "b5ab12f57bce4c60991d7fb4f96fd9219badec4f039a8d4b87396b0650e5de01"
+  },
+  {
+   "variant_key": "cable_kickback",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.063,
+    0.048,
+    0.683,
+    0.96
+   ],
+   "still_sha256": "fad74bf7a574fc35b22ab232c197524f7ed6dbe7d147dd0e4e1786e03f6ea84d",
+   "film_sha256": "5ab0ea4d56e2f2d3d1d0a538dbd230e8bfd3c802f54efbc9bc1536154a17b21b"
+  },
+  {
+   "variant_key": "cable_lateral_raise_cuff",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "cuff",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.036,
+    0.023,
+    0.595,
+    0.977
+   ],
+   "still_sha256": "cd4915b17b12f33aa4bdfc7758210ff6f871d429738223b067a2a113760d3121",
+   "film_sha256": "f357d2ecb7e814b4bed62e8cfc8e099b4acbab47540e2a416b510559920c12e3"
+  },
+  {
+   "variant_key": "cable_lateral_raise_handle",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.39,
+    0.029,
+    0.976,
+    0.971
+   ],
+   "still_sha256": "aa53c460f7e4b018df94b38fa95eacb5511c5e19643ea7a93a70ccb9906cf8e3",
+   "film_sha256": "9db9bf6a2b095f6a199f53595ee3abc994be216919191d80da1520c8177755b7"
+  },
+  {
+   "variant_key": "cable_leg_curl",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "ankle_cuff",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.242,
+    0.024,
+    0.679,
+    0.943
+   ],
+   "still_sha256": "9decfe7c4925f7af794524bf3dafce80d85de4beb0b96d0cf8aaa4cbb0b19f25",
+   "film_sha256": "05eb3561e79159c1904579ed2c63b276cda58f7ce73be0e8c5bfce8e02c660e9"
+  },
+  {
+   "variant_key": "cable_leg_extension",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "ankle_cuff",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.303,
+    0.086,
+    0.977,
+    0.94
+   ],
+   "still_sha256": "8a1d06539b1d3751bb7d1a08b905cc6ee7e596be58b81a8f9f1ddac986c5dba8",
+   "film_sha256": "a50c0df82e4b3e5b0260fe2043397859c080e7ca7ee972c54209fbfc398a2823"
+  },
+  {
+   "variant_key": "cable_lying_extension",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar",
+    "position": "supine",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.161,
+    0.313,
+    0.976,
+    0.908
+   ],
+   "still_sha256": "5cb0e3a12afcb20c911d81f85444ad202fad48150770262857033afba422ef92",
+   "film_sha256": "fd4458f1243a06d0e08a050813140b2b2754d4196957b41ffd8bb6258cf92624"
+  },
+  {
+   "variant_key": "cable_pallof_press",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle"
+   },
+   "person": [
+    0.442,
+    0.077,
+    0.813,
+    0.977
+   ],
+   "still_sha256": "d0c9577d5e5083405558a03dad876815df4fa33c225b6419d6bce816ba71cbff",
+   "film_sha256": "81200fa000df8655c305a4290055e3decee7f21b01da64f977631d521b3b7ee3"
+  },
+  {
+   "variant_key": "cable_pull_through",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "rope",
+    "position": "standing"
+   },
+   "person": [
+    0.518,
+    0.209,
+    0.903,
+    0.907
+   ],
+   "still_sha256": "4f778d56dcbbbda66c2f1b92359a20c24991c6dde2e361862334affa141c189c",
+   "film_sha256": "11cf22d97724f26996c3fcc11c026a2cd54bd1ffff8f493b360fa9573ee00ac3"
+  },
+  {
+   "variant_key": "cable_reverse_fly",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle_pair"
+   },
+   "person": [
+    0.024,
+    0.124,
+    0.801,
+    0.922
+   ],
+   "still_sha256": "fe95e2232c7348b4b98d06ee92539cfb70c56aef49e98c97d2c0eceb29bda3ad",
+   "film_sha256": "419f82cc2039b8934b20ecc16c33ddf75f005574651fa6f24f33a97069ee3fb5"
+  },
+  {
+   "variant_key": "cable_row_triangle",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "triangle_handle",
+    "grip": "neutral",
+    "position": "seated"
+   },
+   "person": [
+    0.214,
+    0.04,
+    0.911,
+    0.723
+   ],
+   "still_sha256": "c7a2e3705e3bf11d2357addf0f5befb394473c7b797f411edb6c4e092ce049c4",
+   "film_sha256": "26e90445ad65e50ad4caca6c71ad3867165dcd156f42d91b2c04c5d77ea5a21b"
+  },
+  {
+   "variant_key": "cable_row_wide",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "wide_bar",
+    "grip_width": "wide",
+    "position": "seated"
+   },
+   "person": [
+    0.079,
+    0.164,
+    0.81,
+    0.711
+   ],
+   "still_sha256": "2c46bcbb6a47556673c82d469f8c4beb621a86b3b2252d7611b75b997ca36841",
+   "film_sha256": "d2c575fd967805c1db4244e844ea252bf604c901bbcbf6f0716338224a6c68c2"
+  },
+  {
+   "variant_key": "cable_side_bend",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.356,
+    0.023,
+    0.723,
+    0.977
+   ],
+   "still_sha256": "82080187193fa42ff9246dd3a4041f510aa81e9965f04315b320a43a4c3a56e7",
+   "film_sha256": "78c21ee8fa6707f6ff72f910279df6cdd084d2a2ca8e911e0b1cd2f9ac565db9"
+  },
+  {
+   "variant_key": "cable_straight_arm_pulldown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar"
+   },
+   "person": [
+    0.419,
+    0.118,
+    0.837,
+    0.976
+   ],
+   "still_sha256": "35f4bf66820579cff1f8451a018fede6c61bd70aa20b91908de9cceb5e16ff45",
+   "film_sha256": "cc0cd8212db1e829b6bd0ba8e328c5ab13a03ba63fbea663e53134ae02519682"
+  },
+  {
+   "variant_key": "cable_straight_bar_curl",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar",
+    "grip": "supinated"
+   },
+   "person": [
+    0.232,
+    0.023,
+    0.572,
+    0.895
+   ],
+   "still_sha256": "77c7feb9675dca9dcbb08e6efbd2626d984c312d566128e43df9e1d9f33498d2",
+   "film_sha256": "cee8e46f005b1afd17d36f995e44b275ea57076d3edb449a66774df38beac999"
+  },
+  {
+   "variant_key": "cable_upright_row",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar"
+   },
+   "person": [
+    0.275,
+    0.024,
+    0.57,
+    0.91
+   ],
+   "still_sha256": "f3b2e08400c0caf5b9df54e97528dbc38baecc4b7723f4dcb2def038ac51b885",
+   "film_sha256": "627fbdd578ffcb4c5c5961dadfc1f75ebe40b28a4d9336d0c3b6e43276a82368"
+  },
+  {
+   "variant_key": "cable_woodchop",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle"
+   },
+   "person": [
+    0.576,
+    0.148,
+    0.913,
+    0.974
+   ],
+   "still_sha256": "f25c7dc772d47b26979f7076aecb8da57116ef1aa2f8fb0a1255987fdbd68ba8",
+   "film_sha256": "fb4c8df7d3035fa185713dd98c4912ea57c34fbbf2941f16ef87a7c27a3a5854"
+  },
+  {
+   "variant_key": "cable_wrist_curl",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar",
+    "wrist_action": "flexion"
+   },
+   "person": [
+    0.306,
+    0.086,
+    0.802,
+    0.85
+   ],
+   "still_sha256": "a8a475720aa13ccae0bee57aedd24263ba3581fc6941a16367e8cdbba3f86aa3",
+   "film_sha256": "a5957f3e9c8c101dc938774fc24aa5166d2b4fa8ef8fa50febcc1d29ac738169"
+  },
+  {
+   "variant_key": "cable_y_raise",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle_pair"
+   },
+   "person": [
+    0.264,
+    0.023,
+    0.831,
+    0.976
+   ],
+   "still_sha256": "000607918bc22f4c4067039fd47b3caa21c128e297194d6cde0459fa130ba815",
+   "film_sha256": "2890d4db0f185867e13931a14334dc4a2b6c1475a8d38a82347847a8893feb94"
+  },
+  {
+   "variant_key": "captains_chair_knee_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "captains_chair"
+   },
+   "person": [
+    0.36,
+    0.024,
+    0.699,
+    0.742
+   ],
+   "still_sha256": "b3ccbc0f44a512eca7ae2e61ac9b4b0f1fb617d85a80ecf2910f5c25ea594bbd",
+   "film_sha256": "c0fef1cb6fa1733f0a40be5c3fb80e2f8b009e9e0afae90cca2f229491ddb5b1"
+  },
+  {
+   "variant_key": "chest_supported_barbell_row",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip": "pronated",
+    "support": "chest_pad"
+   },
+   "person": [
+    0.192,
+    0.038,
+    0.977,
+    0.962
+   ],
+   "still_sha256": "e3de12e49499ebdf7016e5e03e3e6c9f030ba4cbb5c5a472876c795a66b34bbb",
+   "film_sha256": "3393151acc87f8b1fbe06614107b5337a23773dd786910c85bfb13849cc96b9d"
+  },
+  {
+   "variant_key": "chest_supported_dumbbell_row",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "support": "incline_bench"
+   },
+   "person": [
+    0.095,
+    0.023,
+    0.905,
+    0.977
+   ],
+   "still_sha256": "074e2325075330874a069b611d77cf51d2a30664623eb13bcacff53cc69c873e",
+   "film_sha256": "f2e685bc1073f7abd3ae9a66aa380c446c018bf6fef134e4382a195cbf8ded09"
+  },
+  {
+   "variant_key": "chest_supported_reverse_fly",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "support": "incline_bench"
+   },
+   "person": [
+    0.066,
+    0.05,
+    0.977,
+    0.966
+   ],
+   "still_sha256": "53e7f522f702d0421fa96925e3f3ae43d2ef34cb22328d93062dc53e098b50b9",
+   "film_sha256": "c2c5cd03be09515d15fda7cded2af7b9d95f7614c368f26ce557bbf543d342b0"
+  },
+  {
+   "variant_key": "chin_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "supinated"
+   },
+   "person": [
+    0.284,
+    0.023,
+    0.555,
+    0.655
+   ],
+   "still_sha256": "6438c45da431a3a017e533be88ef0fbd1df40b7a4852c2411b5419876426670f",
+   "film_sha256": "72443d8c09069af20d5f31d25fab29df45f34a820cea29af1b42ccf43eb3dea5"
+  },
+  {
+   "variant_key": "close_grip_bench_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip_width": "close",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.078,
+    0.225,
+    0.976,
+    0.823
+   ],
+   "still_sha256": "0cf6b02a98afed1712b8e6b94606149f893c8e7c5cdcd65ada35225559f43392",
+   "film_sha256": "9f8d3f1fa958624f65c91f4cc2eab105d702d08341c019002fb9bc46aefbc34d"
+  },
+  {
+   "variant_key": "close_grip_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip_width": "close",
+    "support": "floor"
+   },
+   "person": [
+    0.041,
+    0.424,
+    0.971,
+    0.734
+   ],
+   "still_sha256": "34a15f5748e0f1ba476524daeac31f83c2ed43a2828c22678a7b584cf1be7c42",
+   "film_sha256": "6d00814c875ef29f924091a90f2a4c3291dac5d3c4fa32d87ea8044c68a2e0a4"
+  },
+  {
+   "variant_key": "concentration_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "supinated",
+    "laterality": "unilateral",
+    "position": "seated",
+    "support": "inner_thigh"
+   },
+   "person": [
+    0.16,
+    0.024,
+    0.877,
+    0.977
+   ],
+   "still_sha256": "66feb4c4fd640616b196fd7a346f40091b090968c3229b4c81f1bfd94dad483e",
+   "film_sha256": "c38bc10d596c0e903cb45944570e705de2d09f5a8cc887b1cba156b939e407d3"
+  },
+  {
+   "variant_key": "conventional_deadlift",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "stance": "conventional"
+   },
+   "person": [
+    0.232,
+    0.318,
+    0.616,
+    0.891
+   ],
+   "still_sha256": "e1a59aa42441932887dcd1d765edda3cc1d2db8fd287fe19200eb9adf8bae35c",
+   "film_sha256": "8a90f9275b256492244c47be47bcc43ef22ac8ff072ffce8477cef2f8ab2ee1b"
+  },
+  {
+   "variant_key": "cross_body_hammer_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "curl_path": "cross_body",
+    "grip": "neutral"
+   },
+   "person": [
+    0.341,
+    0.023,
+    0.67,
+    0.976
+   ],
+   "still_sha256": "ec8692aab0f65033f39df978c8caab5f97703b281911a6ee195a1490b428df4d",
+   "film_sha256": "dfa001440efb27db8348a0f6fb08d776ce5801d6b89f0f0352bc4cc5e9689088"
+  },
+  {
+   "variant_key": "decline_barbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "angle": "decline",
+    "support": "decline_bench"
+   },
+   "person": [
+    0.172,
+    0.223,
+    0.977,
+    0.735
+   ],
+   "still_sha256": "17f6837281db8fef8569c08c3a43c017bc533c4cf348403f6142b7ffc1355755",
+   "film_sha256": "3d717ac06ddd32a5ee5c9cc2e30f74022e134c39b5bbfdf7db2e9457194595ff"
+  },
+  {
+   "variant_key": "decline_dumbbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "angle": "decline",
+    "support": "decline_bench"
+   },
+   "person": [
+    0.024,
+    0.159,
+    0.96,
+    0.672
+   ],
+   "still_sha256": "94b1f1544318885ecbbab3fe877e9166cfe028aa6ef9d5c27ce1f72bbf49d2b8",
+   "film_sha256": "7a5b0244011fef6933df20ff2af88ad307e6d746d23a64f09179efdfa059350d"
+  },
+  {
+   "variant_key": "decline_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "angle": "decline"
+   },
+   "person": [
+    0.023,
+    0.342,
+    0.841,
+    0.706
+   ],
+   "still_sha256": "4b35835a02a990ff02a35ebdcf5e03bf2e92be5f6306f36404c866d3686b2549",
+   "film_sha256": "0fe608417fb8e30a6af7796ec5a8570b0193036358dc4c1129eaa720dbcc982c"
+  },
+  {
+   "variant_key": "decline_sit_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "decline_bench"
+   },
+   "person": [
+    0.193,
+    0.08,
+    0.964,
+    0.707
+   ],
+   "still_sha256": "b0b512ad59cbc04f174c8621eae468bfe474d453aec22fa392f17b14578fbb8b",
+   "film_sha256": "534f9499389991a34eaf234083efaf418015033a2e153e1ab36092247a90d893"
+  },
+  {
+   "variant_key": "double_under_jump_rope",
+   "variant_revision": 1,
+   "equipment_kind": "jump_rope",
+   "facets": {
+    "rope_passes": "double"
+   },
+   "person": [
+    0.36,
+    0.122,
+    0.692,
+    0.908
+   ],
+   "still_sha256": "c31fe32a640e861ce39543e9d1d12e6c7b9fa56891fa3bc5b551dfa89250528e",
+   "film_sha256": "e43755d7beb141ae2702cf94e8c160d1b36460f05212710e91a0f1f26437ff3e"
+  },
+  {
+   "variant_key": "dowel_shoulder_pass_through",
+   "variant_revision": 1,
+   "equipment_kind": "dowel",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.148,
+    0.042,
+    0.736,
+    0.976
+   ],
+   "still_sha256": "1dbff3b4c20df09ef553936ef3623d9e4eeeea595d6c563b1b5aa27f1768c37a",
+   "film_sha256": "fdad38b72415ea41e9b130559b3d548c650ac02162e08f350c4036a094cab879"
+  },
+  {
+   "variant_key": "dumbbell_bench_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "angle": "flat",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.073,
+    0.163,
+    0.976,
+    0.747
+   ],
+   "still_sha256": "791c944002740f966d759b3f132ab21e868ac3d9f56ef168efc778577048a47e",
+   "film_sha256": "032afa9b7e90e572afdb0907c199d8567517e425cb29b45b289d2bbf07608e7f"
+  },
+  {
+   "variant_key": "dumbbell_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.351,
+    0.023,
+    0.635,
+    0.919
+   ],
+   "still_sha256": "bc1f32d39541a871d31535b8b97c0b0d9a2e29c01225eab6a354d1391a84ec27",
+   "film_sha256": "d918b69ba5f21b111ab3f28484225bd0ee97b480028dc10433f7b9a0c615adee"
+  },
+  {
+   "variant_key": "dumbbell_cuban_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "press_sequence": "pull_rotate_overhead"
+   },
+   "person": [
+    0.283,
+    0.175,
+    0.691,
+    0.977
+   ],
+   "still_sha256": "cde481b5b33247cea7dcd3453a410d0877a37a34b990c07163dacc5766a0acb7",
+   "film_sha256": "0fb51ba255115e09ad6069b5bd2de8b8f4d3a203b391c4f55a5fda276fdad27b"
+  },
+  {
+   "variant_key": "dumbbell_deadlift",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {},
+   "person": [
+    0.344,
+    0.202,
+    0.699,
+    0.976
+   ],
+   "still_sha256": "5f1d21885143a32d330cc6c248698856e93e40bc81566f7315fcbf81163a0e56",
+   "film_sha256": "4de9b97acb19797ce69bd6b238e279256caf1d31d55c8ed36167b0c32b51a1d8"
+  },
+  {
+   "variant_key": "dumbbell_farmer_carry",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "carry_position": "farmer"
+   },
+   "person": [
+    0.335,
+    0.032,
+    0.672,
+    0.955
+   ],
+   "still_sha256": "858ce29161bce12b2da6c89a5551ea372aabe73fe29c6dff3b92323f9c438b81",
+   "film_sha256": "570d6a6a5dadab72499514da9be93e436cf1a67198db0796e047cff87fc71b20"
+  },
+  {
+   "variant_key": "dumbbell_floor_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "supine",
+    "support": "floor"
+   },
+   "person": [
+    0.102,
+    0.343,
+    0.884,
+    0.692
+   ],
+   "still_sha256": "a5edd2c61481a85f9ebbee8750aa4ec22ef44f71dca8210e4b7e960f1fe67fe5",
+   "film_sha256": "0410b202e5199e63229ca62491b4130014839d69dd88efbcbafab3aec764783f"
+  },
+  {
+   "variant_key": "dumbbell_forward_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "step_direction": "forward"
+   },
+   "person": [
+    0.391,
+    0.227,
+    0.837,
+    0.976
+   ],
+   "still_sha256": "9179f02f908e7aa517168e6f77d9f51e85b0964eb00df246538bbeaf10ad2f9f",
+   "film_sha256": "827db3d8fcc76b434aa0f4f6761a65781ca05fb6cdf31b65f74bbe4dbdc1d617"
+  },
+  {
+   "variant_key": "dumbbell_front_raise",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.237,
+    0.024,
+    0.743,
+    0.977
+   ],
+   "still_sha256": "f87ba10bd7adf0a3643d65a76fa052df6f8418b4fdb89fdf5985cf6809933899",
+   "film_sha256": "e6fe1d4b5d9428f5f40e2e5181b8baab67054e978964d19f5021288085437271"
+  },
+  {
+   "variant_key": "dumbbell_front_squat",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "bar_position": "front"
+   },
+   "person": [
+    0.326,
+    0.265,
+    0.668,
+    0.977
+   ],
+   "still_sha256": "60c80fd1919da6aac5281380a0475c5350bb426f635a759a1dda04771561ae84",
+   "film_sha256": "04b73e2c9daeb27ea6e8d9ff299183f37b715ab5cef78c0610b600633efbf69b"
+  },
+  {
+   "variant_key": "dumbbell_hammer_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "neutral",
+    "position": "standing"
+   },
+   "person": [
+    0.318,
+    0.024,
+    0.7,
+    0.976
+   ],
+   "still_sha256": "dc15b97d9c00111fd07c316c9ede5546deff5c4f482d029ac5a18ac884eaff64",
+   "film_sha256": "203424b6c3603558c0337c94d4276c17d30ea92f908c44110af81996c8ecc87b"
+  },
+  {
+   "variant_key": "dumbbell_hip_thrust",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "support": "upper_back_bench"
+   },
+   "person": [
+    0.023,
+    0.237,
+    0.882,
+    0.838
+   ],
+   "still_sha256": "c0e7e4c057b09ff1d5e73553aa1e6671f923900d0fd46473e0b62ad8aed03533",
+   "film_sha256": "a5a1f6bf2a76d8f2d140ed2590c696f7d5fd317b77dd3484cf58cc18df70a2fa"
+  },
+  {
+   "variant_key": "dumbbell_kickback",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.024,
+    0.084,
+    0.977,
+    0.916
+   ],
+   "still_sha256": "0fd15cff929837ab2ba8a56da17b6eebfaf758f757cb62dbf4a2c345dfac8ccc",
+   "film_sha256": "6be9b8f32ae9b5d179244e6b2e0ec640cc66d182f4defee8e5da7956a283c9d9"
+  },
+  {
+   "variant_key": "dumbbell_lying_extension",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "supine",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.024,
+    0.321,
+    0.961,
+    0.882
+   ],
+   "still_sha256": "7b6079b5d4d9d1c6152158b31a273898e0b9566cdde8254a090e9c7a9ba29ba2",
+   "film_sha256": "7102c65729e16faace74ebac20eed28a6843b58fbaf56b1f1133fb5ab51d8a3a"
+  },
+  {
+   "variant_key": "dumbbell_overhead_extension",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "arm_path": "overhead"
+   },
+   "person": [
+    0.245,
+    0.132,
+    0.8,
+    0.976
+   ],
+   "still_sha256": "2328bc157e76a7e09563d198f6646fbdb306f92e3ac2bdae7f37cc5de507e2cf",
+   "film_sha256": "13f9656762f4501ddc29aae0db5733ac758811e5c95809c7a9e2464965d376d4"
+  },
+  {
+   "variant_key": "dumbbell_preacher_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "supinated",
+    "support": "preacher_bench"
+   },
+   "person": [
+    0.194,
+    0.026,
+    0.752,
+    0.977
+   ],
+   "still_sha256": "fb84a830cf3ce3edf7a3b163fabdd11b6c1be26b5bb85558180356a2fff07664",
+   "film_sha256": "0ddbb5ce9c9b1810aa7229b169e69f2b9e46c45d122ee7b873eeb4856385c44a"
+  },
+  {
+   "variant_key": "dumbbell_pullover",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "support": "flat_bench"
+   },
+   "person": [
+    0.027,
+    0.267,
+    0.976,
+    0.912
+   ],
+   "still_sha256": "928473e1f11aa30c25cc789e72cf03158e83648272e062948d6e9b07a31564d1",
+   "film_sha256": "68518186571781e78abfa3c946baa20d3a535e82372af1a0b4cc15ce62ded07e"
+  },
+  {
+   "variant_key": "dumbbell_push_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.372,
+    0.238,
+    0.657,
+    0.977
+   ],
+   "still_sha256": "53e72893883917ac01fe984a175edd0ce4a9e93a93e2909267c92bf59c081abc",
+   "film_sha256": "6c72721acb1b875e246fb478dfab67eca401b5881eba37da9e99d6679df347a7"
+  },
+  {
+   "variant_key": "dumbbell_rdl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {},
+   "person": [
+    0.317,
+    0.307,
+    0.683,
+    0.976
+   ],
+   "still_sha256": "13d83485054399442097464d1ec98b2324c8594946757e2382f67c4034be7c93",
+   "film_sha256": "da6ce11a3bef016c4dacb76fb467b9963894ac1974931177b54308d0a24b3122"
+  },
+  {
+   "variant_key": "dumbbell_reverse_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "step_direction": "reverse"
+   },
+   "person": [
+    0.213,
+    0.243,
+    0.761,
+    0.977
+   ],
+   "still_sha256": "626c8c27baa8dae1ee6601c14dae030ada337bba9e91825ad7dc4f044c6bd9eb",
+   "film_sha256": "d18731a4fab61ae414bc3c7eadc729460bf5fabafffdab4c18806bda9111982c"
+  },
+  {
+   "variant_key": "dumbbell_row",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.023,
+    0.043,
+    0.977,
+    0.957
+   ],
+   "still_sha256": "36a4ced2454facc686b57cc195f488669acd97edd18de0ee5394578e77d3ee0e",
+   "film_sha256": "63f85aa8cfc4e02be897b72a81db4e2a638545cce5fcdf07a7843a3b1a0d3559"
+  },
+  {
+   "variant_key": "dumbbell_scaption",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "raise_plane": "scapular"
+   },
+   "person": [
+    0.06,
+    0.024,
+    0.938,
+    0.977
+   ],
+   "still_sha256": "ded6091208e81a9bfbd945502039cfeed41c41b1020360100e07e76c04ba4394",
+   "film_sha256": "f5ad4058c3d83fcc9ac3880cfe31bbf391be05bbfbc22e90c29467663406b9d0"
+  },
+  {
+   "variant_key": "dumbbell_shrug",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {},
+   "person": [
+    0.338,
+    0.023,
+    0.681,
+    0.976
+   ],
+   "still_sha256": "22ae644399c4ef48b5814253c01980747dc516e9c86de6d33a46e0379ba522f3",
+   "film_sha256": "b99f44dd2600bdade1b5a1ede8fca353e468b0cf7ff6c80a8dc2a33dbe22a6cd"
+  },
+  {
+   "variant_key": "dumbbell_side_bend",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.308,
+    0.023,
+    0.594,
+    0.977
+   ],
+   "still_sha256": "3303875951e2ec8044503f3455403fd9a1b90ebb6f4d7e6c473b097f09b1cae2",
+   "film_sha256": "a8e2f2ae008b781798fdc240db2f2514e1d3625bdc87df04fa0951b558900ab5"
+  },
+  {
+   "variant_key": "dumbbell_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.257,
+    0.204,
+    0.702,
+    0.977
+   ],
+   "still_sha256": "7e5d603f255e6085c5f2a402831b7fd33f750808adb3fc2861c5c42d3e08c87b",
+   "film_sha256": "4e72261bab5ceb078c6b5cd5adf4c87dd717b02e790c20956b5d9759743f94e5"
+  },
+  {
+   "variant_key": "dumbbell_step_up",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "box"
+   },
+   "person": [
+    0.361,
+    0.193,
+    0.624,
+    0.91
+   ],
+   "still_sha256": "2cf470641e7d84dbecfaba626efe95b10ff68ac281a26cb326435af9cfc43b21",
+   "film_sha256": "401479b341d0afa45d82ec506cd50d010733becd3571acb89f27055c4c619da1"
+  },
+  {
+   "variant_key": "dumbbell_stiff_leg_deadlift",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "knee_position": "nearly_straight",
+    "range": "from_floor"
+   },
+   "person": [
+    0.258,
+    0.439,
+    0.741,
+    0.977
+   ],
+   "still_sha256": "e0ddc689646630611b12ced4d3ec9011156fb840d62ef64548e2c90311179514",
+   "film_sha256": "b205b96fb9ea421a49136a211dad809eb619ee1c137860767ec451a692c0ae5e"
+  },
+  {
+   "variant_key": "dumbbell_suitcase_carry",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "carry_position": "suitcase",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.345,
+    0.032,
+    0.688,
+    0.969
+   ],
+   "still_sha256": "e6144a07edc025d592cd0b602a1b82b89cf0a4a5efc2ec034cda3a248f1222ed",
+   "film_sha256": "bac88dc0e798c442c6460be0c31c7fe97bc9cc331a30f3219502d7e703eceefe"
+  },
+  {
+   "variant_key": "dumbbell_tate_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "elbow_path": "lateral",
+    "position": "supine",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.117,
+    0.172,
+    0.885,
+    0.977
+   ],
+   "still_sha256": "fe85ff336052a66c2987c790f03f406ef828344dd0e59c5602650b1a6c3096da",
+   "film_sha256": "a95bbaa7ae4671ab5e30c212ca57b6afac9ec6882f681f6530a2f988405f0ae8"
+  },
+  {
+   "variant_key": "dumbbell_wrist_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "wrist_action": "flexion"
+   },
+   "person": [
+    0.091,
+    0.023,
+    0.706,
+    0.976
+   ],
+   "still_sha256": "2234e8464453d77eebe1b12c957d5bfedf2fc3f98acf1514aa2df35f1ab47c5b",
+   "film_sha256": "69cd8e73f76b242744a912f695abcceae94604cf4e9442edcf4f0ce6b3246194"
+  },
+  {
+   "variant_key": "dynamic_v_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "support": "floor"
+   },
+   "person": [
+    0.348,
+    0.24,
+    0.791,
+    0.71
+   ],
+   "still_sha256": "2708bbbc657df0e7aea845f20d67b568803460a6ad19bea88bc06c72aba9978e",
+   "film_sha256": "51346b42da372f2188c172e3ee8b9cbfdc97a38ef8e0ba8b2764fb85e72d890d"
+  },
+  {
+   "variant_key": "elliptical",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {},
+   "person": [
+    0.432,
+    0.023,
+    0.836,
+    0.817
+   ],
+   "still_sha256": "dd65d4412ce415f3461a16db3c43031ebd15bfef6f8c5dbc3452a19526eeff13",
+   "film_sha256": "d422f0bdb5d63e24405157b9f1c2ae36039082dcf6f17cda39437fcc184de336"
+  },
+  {
+   "variant_key": "ez_bar_curl",
+   "variant_revision": 1,
+   "equipment_kind": "ez_bar",
+   "facets": {
+    "grip": "semi_supinated",
+    "position": "standing"
+   },
+   "person": [
+    0.313,
+    0.024,
+    0.667,
+    0.976
+   ],
+   "still_sha256": "a53eab70967fe96a9d9e422dd6bdde57f552bd19fe2d78c0fc46bf0978a43432",
+   "film_sha256": "80616f0c190e4e9d6c5744fc05cfd30d991f66625a413ee0675140c0dbdc59f4"
+  },
+  {
+   "variant_key": "ez_overhead_extension",
+   "variant_revision": 1,
+   "equipment_kind": "ez_bar",
+   "facets": {
+    "arm_path": "overhead"
+   },
+   "person": [
+    0.333,
+    0.157,
+    0.588,
+    0.977
+   ],
+   "still_sha256": "40cd2ea32e48d4ae2a16ae9278140b860e63c43e97a76694e9a2061a455b62e1",
+   "film_sha256": "265dab89570201c8d152c3df05fd4fc42f5130a95d4496ddc913e6ce91ffd0ab"
+  },
+  {
+   "variant_key": "ez_preacher_curl",
+   "variant_revision": 1,
+   "equipment_kind": "ez_bar",
+   "facets": {
+    "grip": "semi_supinated",
+    "support": "preacher_bench"
+   },
+   "person": [
+    0.243,
+    0.027,
+    0.725,
+    0.976
+   ],
+   "still_sha256": "86ea92dc8ff99833eb46e9e0d3124a6367fe692ba6fc0f6cbc6e6aad2484eb69",
+   "film_sha256": "74e33b92e59bcb13e8b1939df65af4183151919617ca7dff908feabc789664aa"
+  },
+  {
+   "variant_key": "ez_skull_crusher",
+   "variant_revision": 1,
+   "equipment_kind": "ez_bar",
+   "facets": {
+    "position": "supine",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.118,
+    0.355,
+    0.976,
+    0.903
+   ],
+   "still_sha256": "5cf823a504f23460cd4f0093fed37e6cf9e5d4b2d821e4e3a552bcc8d7f7e112",
+   "film_sha256": "8c657cee5ea5e5870bf197268c3d7285272ace082ff5e251d627e88e2b7ecaa1"
+  },
+  {
+   "variant_key": "ez_upright_row",
+   "variant_revision": 1,
+   "equipment_kind": "ez_bar",
+   "facets": {},
+   "person": [
+    0.288,
+    0.023,
+    0.757,
+    0.977
+   ],
+   "still_sha256": "a60823ec7ede105e1ee48d478fe1daeb442f2fb77a0d21b763f2b270272f785d",
+   "film_sha256": "760f60223d097b3f64566df1271f1e0a94e0c6afcd346c4a9f79085270592cdc"
+  },
+  {
+   "variant_key": "flat_dumbbell_fly",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "angle": "flat",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.081,
+    0.206,
+    0.949,
+    0.977
+   ],
+   "still_sha256": "8a724acba39909a03f360a4569297ab87c8b8a444bc5a142ceca545b2afc013e",
+   "film_sha256": "9256d3d03456a76a8a869ced595842e7c5998bd3c48cba18fafc800c48f1d91a"
+  },
+  {
+   "variant_key": "floor_bear_crawl",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "quadruped",
+    "support": "floor"
+   },
+   "person": [
+    0.109,
+    0.183,
+    0.923,
+    0.769
+   ],
+   "still_sha256": "0ef9debad980543f89eede2d29ba526da76d966d2850f9ec7c9e2fe717fe5ff4",
+   "film_sha256": "55ae1105f353e5767477ed2f9b107c46058b81820f26e7cf3a57203bda04a1ca"
+  },
+  {
+   "variant_key": "floor_bicycle_crunch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "alternation": "alternating",
+    "position": "supine",
+    "support": "floor"
+   },
+   "person": [
+    0.192,
+    0.144,
+    0.893,
+    0.712
+   ],
+   "still_sha256": "6d2b7a81779bf1c35b9d7c349a18b0011f7852dfa7ae4e4e9be973a78ad57ba7",
+   "film_sha256": "b601e001c23f093572d98f22105d7b7986cfe681354d2513424df51f3e2182bf"
+  },
+  {
+   "variant_key": "floor_crunch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor",
+    "trunk_action": "upper_body_curl"
+   },
+   "person": [
+    0.135,
+    0.29,
+    0.968,
+    0.67
+   ],
+   "still_sha256": "ea9d2dde509354040c9a1b672ed6f7671a6bcab36ccd168834ab07d2126581b7",
+   "film_sha256": "97c3848be3499fc9b395c1e607b05df7d66f4724cd97d9238eb655451e40d952"
+  },
+  {
+   "variant_key": "floor_dead_bug",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "supine",
+    "support": "floor"
+   },
+   "person": [
+    0.13,
+    0.277,
+    0.964,
+    0.675
+   ],
+   "still_sha256": "1ca1a5450598466b6fa14ffc3333b49bca0bf13e8f15f4b14f6554e978d6e5ae",
+   "film_sha256": "801ad0856ac63d8e64cd0508d27235ce414991467c50a1112047a9b05daee1e0"
+  },
+  {
+   "variant_key": "floor_downward_dog",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "pike",
+    "support": "floor"
+   },
+   "person": [
+    0.08,
+    0.194,
+    0.929,
+    0.767
+   ],
+   "still_sha256": "a70db73f5de050b7b0937a2e76936312e82d30f5193710007ff63a45e1d4b234",
+   "film_sha256": "cffc134f6246297d9555c24b18a1c5b531a4cf9b5842e5f5d7df8e112f95b9ef"
+  },
+  {
+   "variant_key": "floor_hollow_hold",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "supine",
+    "support": "floor"
+   },
+   "person": [
+    0.039,
+    0.255,
+    0.938,
+    0.597
+   ],
+   "still_sha256": "8090f3b6b83b4162f734588591bae452fd5ffe7e9a9a8b1ccbb52f537a825e8f",
+   "film_sha256": "60ad93906465d41b5580f33b886ce8ef8abea740d15eccfb72b2b93092c5dc10"
+  },
+  {
+   "variant_key": "floor_mountain_climber",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor"
+   },
+   "person": [
+    0.101,
+    0.252,
+    0.977,
+    0.747
+   ],
+   "still_sha256": "fbcc0012cfcce0f10aecf0c29219a9bd86cf3c10027b57edbad7fd6e7278aeb7",
+   "film_sha256": "ab65988ca439cfdcfc32a51d851e4d7cd1448e91c6e59629cffeaab1f7a18a7d"
+  },
+  {
+   "variant_key": "floor_sit_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor"
+   },
+   "person": [
+    0.054,
+    0.231,
+    0.77,
+    0.769
+   ],
+   "still_sha256": "b72b264ce46e48a2938ad165e2ee4960e5472da48cffb8624e9d6d56f283c0d6",
+   "film_sha256": "eb8157e9a446661be425ddd34aabc97932ecdfb0fda50287db144a47b4c242e1"
+  },
+  {
+   "variant_key": "forearm_plank",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor"
+   },
+   "person": [
+    0.06,
+    0.373,
+    0.946,
+    0.636
+   ],
+   "still_sha256": "6f9efe7b44eb25e899b86f8b948c0511f4d526405a2cbd86e35add81fb8a7fac",
+   "film_sha256": "ce7cbd098d7245f864930b0c2e9f56ce2e895e1d27b7e20f4e7c288e7150ca81"
+  },
+  {
+   "variant_key": "front_crawl_swimming",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "swim_stroke": "front_crawl"
+   },
+   "person": [
+    0.076,
+    0.324,
+    0.899,
+    0.628
+   ],
+   "still_sha256": "d8b93f536d836542de468960a1c49fa459f8384266bc0460cfde07462c900d4e",
+   "film_sha256": "54a8097c5172e9577cec4b377257b9342c991c28a1f029187524a857f7eee008"
+  },
+  {
+   "variant_key": "front_lever_hold",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "arm_position": "straight",
+    "body_orientation": "face_up_horizontal",
+    "body_shape": "straight",
+    "contraction": "isometric",
+    "position": "supine",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.187,
+    0.025,
+    0.947,
+    0.328
+   ],
+   "still_sha256": "3a23b53250f3b2e16466e65e443b1b852cd2812f211c3382ecfa4b1d3cc9a619",
+   "film_sha256": "9e13a0cea09ce09ae8818d45da83b76fc660eae23317d661f40de2a27e543203"
+  },
+  {
+   "variant_key": "front_squat",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "bar_position": "front"
+   },
+   "person": [
+    0.402,
+    0.329,
+    0.744,
+    0.976
+   ],
+   "still_sha256": "9e5300e8ec3c35155bbc7c2a310582e3d9c336591644e95e6cb621359feeffbe",
+   "film_sha256": "f136797deef7dd980337b67920649e15c4ff2161d52bd4d138092f01f8f42d39"
+  },
+  {
+   "variant_key": "ghd_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "glute_ham_developer"
+   },
+   "person": [
+    0.137,
+    0.187,
+    0.809,
+    0.687
+   ],
+   "still_sha256": "f3148902423f70f00ff47f1f14f52734bd6cd776358d47416305494d12ce0369",
+   "film_sha256": "4fc3e950a6332d5f8ab937c4dab245cffedd85e91aae17aa83b08ef2e8fe8292"
+  },
+  {
+   "variant_key": "goblet_squat",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "bar_position": "goblet"
+   },
+   "person": [
+    0.325,
+    0.323,
+    0.675,
+    0.976
+   ],
+   "still_sha256": "eec6c41932ae10bd7a24b309ac672f9510c9532f0659e3e6cdc4589d91ffa96f",
+   "film_sha256": "7ac90a6ce88eefd13ef5572a0008b261724da4857b20d2b1fe9ef62b4bf01793"
+  },
+  {
+   "variant_key": "hack_squat",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "machine_path": "hack"
+   },
+   "person": [
+    0.246,
+    0.167,
+    0.906,
+    0.848
+   ],
+   "still_sha256": "db6ac1869a91aad7d8aac29a00740f668401f051f442d363a532d3557309a0d3",
+   "film_sha256": "15132ca97b1a4f0bb3ef83f50dbe8c8715c64aa393350b40dd9f329c7dc955fb"
+  },
+  {
+   "variant_key": "half_kneeling_ankle_rock",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "half_kneeling",
+    "support": "floor"
+   },
+   "person": [
+    0.074,
+    0.037,
+    0.941,
+    0.893
+   ],
+   "still_sha256": "113b630e1ab603f948e5c4aea556f87854ea89aaf2739f7df6b19029911095ed",
+   "film_sha256": "dc50497c7e5730a675c867de2c7fe47dd5a4957d1ccdf4b4d491ee0b0d80678b"
+  },
+  {
+   "variant_key": "half_kneeling_hip_flexor_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "half_kneeling",
+    "support": "floor"
+   },
+   "person": [
+    0.127,
+    0.043,
+    0.871,
+    0.896
+   ],
+   "still_sha256": "ff3c2a56d61bdb70533c18128222b493435cb7a5f613b9bd690efff283c56598",
+   "film_sha256": "e42e74f47ddf517174b098d195c441d6869056055759feff155edd93521629b6"
+  },
+  {
+   "variant_key": "hammer_preacher_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "neutral",
+    "support": "preacher_bench"
+   },
+   "person": [
+    0.285,
+    0.026,
+    0.797,
+    0.976
+   ],
+   "still_sha256": "43ce13ac9e634867ea7f4178497e33480b97318f80560b8f10afab070cc5b73d",
+   "film_sha256": "d86c1e675bfb0bf8d28da83c85c27f133426614fd06930202b1b03981f018a20"
+  },
+  {
+   "variant_key": "hand_gripper_close",
+   "variant_revision": 1,
+   "equipment_kind": "hand_gripper",
+   "facets": {},
+   "person": [
+    0.0,
+    0.025,
+    0.976,
+    1.0
+   ],
+   "still_sha256": "a7c3960344172a1e5d6ee84be5b8a0ef0a6d2fe1bc198b7192984c01a78873d6",
+   "film_sha256": "57ab24aa2d86a74716465a095cabdde5c8b37effe62638029a5ae5718f6b81bc"
+  },
+  {
+   "variant_key": "hand_suspension_chest_press",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "suspension_trainer",
+    "suspension_contact": "hands"
+   },
+   "person": [
+    0.21,
+    0.357,
+    0.746,
+    0.976
+   ],
+   "still_sha256": "fbe4f89166ba23729ad27a957971c7e15723c02aa435334325ef070da635972d",
+   "film_sha256": "666dc51ed14c9fde95aa9f5095d4b2b31f29ac8e9abe22329acc1e48b728b1ed"
+  },
+  {
+   "variant_key": "hand_suspension_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "load_mode": "assistance",
+    "support": "suspension_trainer",
+    "suspension_contact": "hands"
+   },
+   "person": [
+    0.154,
+    0.339,
+    0.678,
+    0.977
+   ],
+   "still_sha256": "d0f6d5f25407a9c5b8370cdcaadb6bb2231ae96b9a2d75b164426519611abf2b",
+   "film_sha256": "a7b90fcaffe78f54b56d75f74b2124b07dfe8afe1beddad7e0d60d80f56f23a7"
+  },
+  {
+   "variant_key": "hang_clean_power_catch",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "catch_depth": "power",
+    "lift_start": "hang",
+    "lift_type": "clean"
+   },
+   "person": [
+    0.25,
+    0.202,
+    0.586,
+    0.971
+   ],
+   "still_sha256": "810ca0a551e9f51c2875b74ab11ddce9816c87cd2d1dfd0e3811fed616b3e1bf",
+   "film_sha256": "c225c15cd3bd80a4db3a5d3d6c82acbb6d6804e45cfe3df85598352ab2359fc0"
+  },
+  {
+   "variant_key": "hang_power_snatch",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "catch_depth": "power",
+    "lift_start": "hang",
+    "lift_type": "snatch"
+   },
+   "person": [
+    0.356,
+    0.222,
+    0.701,
+    0.976
+   ],
+   "still_sha256": "d1ca7c7cbf101ef1c7764390e5e21bd35bbb8fcb9c187850b0f3372628d9a34a",
+   "film_sha256": "d29ad62efe27e600a6d43d1e4eb20b6c03e8760dc4503466167c3c05476fdf90"
+  },
+  {
+   "variant_key": "hanging_knee_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "bent",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.35,
+    0.024,
+    0.626,
+    0.713
+   ],
+   "still_sha256": "1b054f16d28f5de93d0899e2a83f5f7440a22ed196bae9a297b99ff2aa61baf3",
+   "film_sha256": "e1164c4db47e93941bdc8b444f63bd467fceb26e24b8a5eae6ab5c519a37d264"
+  },
+  {
+   "variant_key": "hanging_l_sit",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.22,
+    0.025,
+    0.678,
+    0.53
+   ],
+   "still_sha256": "b54e72f9fd0893d0f3ccae40a44acddfa478948d2409a519a1e236c9cbfec3b0",
+   "film_sha256": "e9a8453fc2cfead0de522b5854eb581469aa1097540a302085f1b8e97fafd33f"
+  },
+  {
+   "variant_key": "hanging_leg_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.346,
+    0.024,
+    0.767,
+    0.543
+   ],
+   "still_sha256": "fda9e9c83d2154cebbc500dd84e4d274bc8773d8f92965f0080f3b36bd0e1f88",
+   "film_sha256": "8e30c5f437daa74a3a7c7fabfc6f41e22017fc0a088a3aa59faca649ac8aaf9d"
+  },
+  {
+   "variant_key": "hanging_scapular_pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "arm_position": "straight",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.365,
+    0.024,
+    0.635,
+    0.896
+   ],
+   "still_sha256": "fba15fba43a58ef1428dac811cab60d33a34b46747369184d150af41081fab93",
+   "film_sha256": "1bc8f9171f2759a1e6edcfe784e355eb443f55ea2c15bba4b67cc65a4f2aeff6"
+  },
+  {
+   "variant_key": "hanging_toes_to_bar",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "range": "to_bar",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.38,
+    0.029,
+    0.76,
+    0.463
+   ],
+   "still_sha256": "d9525b8e178639e5908440088dc1e2f85c579d46f23e3fb088ecd3084165e8ba",
+   "film_sha256": "e35652f903a1d7c3ddede30fe46b079604d1fb2d00d1c3746068e8e1e933a9c1"
+  },
+  {
+   "variant_key": "hanging_windshield_wiper",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "rotation_path": "leg_sweep",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.308,
+    0.119,
+    0.932,
+    0.556
+   ],
+   "still_sha256": "c3e0d394bab536c10a8f9487c2199299188a4e4d969d7fc5e1839e3a97e11260",
+   "film_sha256": "e8b73c5b4ce0b7117a9b6411b93a1aacf8c10daa96537a5b5fe3766b2752e329"
+  },
+  {
+   "variant_key": "heel_elevated_goblet_squat",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "bar_position": "goblet",
+    "support": "heel_wedge"
+   },
+   "person": [
+    0.348,
+    0.332,
+    0.652,
+    0.949
+   ],
+   "still_sha256": "07a6209176f7e5c63370942792259a6938f9bd8acaebf0a082c2cd235acaddbc",
+   "film_sha256": "1aede9a989cf32ef63041115b2d22859659bb8ba9d73b25008b880cfafd362d7"
+  },
+  {
+   "variant_key": "high_plank",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "arm_position": "straight",
+    "support": "floor"
+   },
+   "person": [
+    0.023,
+    0.267,
+    0.976,
+    0.751
+   ],
+   "still_sha256": "f1fe64c9fe84cb39a41e0d110528ee454354e7c44348c1ba2e28151a8d1f2e01",
+   "film_sha256": "56afa2069f53f4248a0be53675b2040893d366bddeaa5d76615ad3fc23af4b9f"
+  },
+  {
+   "variant_key": "high_plank_scapular_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "arm_position": "straight",
+    "support": "floor"
+   },
+   "person": [
+    0.023,
+    0.255,
+    0.957,
+    0.745
+   ],
+   "still_sha256": "1c199e7ecde165e0308aee9657a800fc21b6e278731cda3519d5b9114dac8b01",
+   "film_sha256": "28611dc01f4c48041397a7cb16c138d21918bd5779e5be044a9c6aec5e7fdfd7"
+  },
+  {
+   "variant_key": "hip_airplane",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "hip_action": "open_close_rotation",
+    "laterality": "unilateral",
+    "position": "bent_over",
+    "support": "hand_support"
+   },
+   "person": [
+    0.109,
+    0.045,
+    0.971,
+    0.977
+   ],
+   "still_sha256": "3da22d59a25590e8d4c34742816ed4983fe26568eda2358d20e4e9f0ae1c97f7",
+   "film_sha256": "d99d3322c4f713757f5f3da91d15ebf63a3eb06ab82a962583551b1281beed53"
+  },
+  {
+   "variant_key": "horizontal_leg_press",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "machine_path": "horizontal"
+   },
+   "person": [
+    0.187,
+    0.147,
+    0.863,
+    0.697
+   ],
+   "still_sha256": "127ab33a5d55887f19cfead3e5a241707e138fc073cf5f25c973b3438a3cf97a",
+   "film_sha256": "3a706f8ede32b6f2225b860a38df893696ed59b6fa02e40bd847ebd33e10af1c"
+  },
+  {
+   "variant_key": "incline_barbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "angle": "incline",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.336,
+    0.275,
+    0.922,
+    0.977
+   ],
+   "still_sha256": "afb4a59899c95761b16dbcdf089c6a111d29704dbe11aae058bf9318e8e48c25",
+   "film_sha256": "bb9979eb6361d581192e8d3ddc05196dfd27280f6550aa15292dccf83cd9a08b"
+  },
+  {
+   "variant_key": "incline_cable_fly",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "angle": "incline",
+    "attachment": "single_handle_pair",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.024,
+    0.21,
+    0.595,
+    0.942
+   ],
+   "still_sha256": "cddbc693162597a18c60e0b7339620d5030014ebb9babd4bb2db6a595c0a1f0f",
+   "film_sha256": "9371b38df86d1733ca630c14075fa2a0102ebadaee045650bd25b513e256c7a4"
+  },
+  {
+   "variant_key": "incline_cable_press",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "angle": "incline",
+    "attachment": "single_handle_pair",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.321,
+    0.293,
+    0.92,
+    0.893
+   ],
+   "still_sha256": "491f12ace7454d1a204679b8341b467790618002aad4231a60f8aeb83922d56c",
+   "film_sha256": "0e2181863f59d579a19c45941c86478da860ff55663a1ddc0283b867ce9315be"
+  },
+  {
+   "variant_key": "incline_dumbbell_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "supinated",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.202,
+    0.062,
+    0.977,
+    0.938
+   ],
+   "still_sha256": "ea800528987de6309ebd06aa8bcd4d515a5d7a4e732d44f8ccd3e2057c4598aa",
+   "film_sha256": "b0220ed6b7567e66e383d92d8e06be6e27b179fae549cb209a640084cb7e2056"
+  },
+  {
+   "variant_key": "incline_dumbbell_fly",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "angle": "incline",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.061,
+    0.227,
+    0.977,
+    0.971
+   ],
+   "still_sha256": "afa98f90f84e7e1b1dc886340aa700ae12d8921822a1cfe8f2ab196f7e8a6eee",
+   "film_sha256": "841bc702032d5e84a7227be43a8ce3ff43cb48c3027ef2876916a88f80033c94"
+  },
+  {
+   "variant_key": "incline_dumbbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "angle": "incline",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.186,
+    0.206,
+    0.856,
+    0.977
+   ],
+   "still_sha256": "a8ed76b550274698125b22fe19551ede6948d8de84e6ea4ab9bf07ac502ccd32",
+   "film_sha256": "52fe4e2eefa89f2505fd65969a9541abe106a934c1561c52dc3aeb5fd4b9371f"
+  },
+  {
+   "variant_key": "incline_dumbbell_y_raise",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "prone",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.097,
+    0.046,
+    0.894,
+    0.977
+   ],
+   "still_sha256": "dc210ac3e1199376b6d1480a3fef1cc29b499fe8e6fa9835f12cc784d3c4fbe3",
+   "film_sha256": "9e8f1ca3bb41c98dd8b2f433215c59db110d2e87bf1595fd8d5968932c7cd0ba"
+  },
+  {
+   "variant_key": "incline_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "angle": "incline"
+   },
+   "person": [
+    0.029,
+    0.159,
+    0.889,
+    0.789
+   ],
+   "still_sha256": "89b3dd79c3362a179853119c9a892ff1c582ead35a1af5fd4f50c93caa660871",
+   "film_sha256": "82e555972642e312298bbf5bd83dc071ae6b18324a2628c785705c7a68bb6a89"
+  },
+  {
+   "variant_key": "jump_assisted_pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "pronated",
+    "load_mode": "jump_assistance",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.425,
+    0.04,
+    0.617,
+    0.78
+   ],
+   "still_sha256": "6fdf1e1f892f37c22aac3d24a4b1279f129d36f8737a75a8dda01e333fc69251",
+   "film_sha256": "55b5dee4d8a725e3a7caaa345fb32ff863ae76b6b3d09ddd1b92bb3d4a2b1cb5"
+  },
+  {
+   "variant_key": "jump_rope",
+   "variant_revision": 1,
+   "equipment_kind": "jump_rope",
+   "facets": {},
+   "person": [
+    0.27,
+    0.191,
+    0.662,
+    0.942
+   ],
+   "still_sha256": "62acc6e981fa86a03357b3300923890e5465cee0bb7ad058c1ea4ca17ddb5df6",
+   "film_sha256": "a849b16bce889576e8d5c6ede077998a0d656ec2ab2c999001474648565c2c31"
+  },
+  {
+   "variant_key": "kettlebell_bent_press",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "laterality": "unilateral",
+    "press_action": "bent_press"
+   },
+   "person": [
+    0.348,
+    0.085,
+    0.686,
+    0.977
+   ],
+   "still_sha256": "23078860780e1dc7607c651d2568ecc57a8bd1c4d1fba612b1b9211a3b3f45b6",
+   "film_sha256": "0b0132bbc11da0e952cd7030bd79dfecd3e39895d8ee638ce9374237b8418f69"
+  },
+  {
+   "variant_key": "kettlebell_deadlift",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {},
+   "person": [
+    0.308,
+    0.243,
+    0.69,
+    0.977
+   ],
+   "still_sha256": "869f03adc2cb4086f6a027857833b6d3e9d69bd6cb46e44d464cfc010089f8e3",
+   "film_sha256": "fc4bdcf5a4542bc79b7a25ba4d16fe92ee23771863d9722137e70a633bd21c61"
+  },
+  {
+   "variant_key": "kettlebell_farmer_carry",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "carry_position": "farmer"
+   },
+   "person": [
+    0.325,
+    0.032,
+    0.675,
+    0.958
+   ],
+   "still_sha256": "61143286e010827c3b5d9861b34bbbfe60dd462469b565230104781affe3dd8d",
+   "film_sha256": "e74e629d9443535219cd7d6ea4d9c797be641b79657cc70668b00484650189ee"
+  },
+  {
+   "variant_key": "kettlebell_figure_eight",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "transfer_path": "around_legs"
+   },
+   "person": [
+    0.106,
+    0.068,
+    0.812,
+    0.977
+   ],
+   "still_sha256": "87be7f0aa97c9136d3e5dd3fe23d336f693b92d5ce37ed05d715c9270f44afc2",
+   "film_sha256": "25aba4a65627188726e099e48a76ebaf29bc8e07a80ec171348e89da7e48f026"
+  },
+  {
+   "variant_key": "kettlebell_goblet_squat",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "bar_position": "goblet"
+   },
+   "person": [
+    0.322,
+    0.256,
+    0.661,
+    0.977
+   ],
+   "still_sha256": "1af8caeaac906cbeafab575da39cfc8c5cad46f2b5d28d084e8a4a715c57825f",
+   "film_sha256": "4a4b1da98011c93961fa15489d54e2b826d05312878a0fff44d7ec57d1ca71fe"
+  },
+  {
+   "variant_key": "kettlebell_rack_carry",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "carry_position": "rack"
+   },
+   "person": [
+    0.335,
+    0.029,
+    0.635,
+    0.957
+   ],
+   "still_sha256": "3c5dd1152139c6b7f4ff31b176028389fde9bab9d4b96cda666dc1dbe8db7ee4",
+   "film_sha256": "4079d2179c6ed9a5ee390a8c1da6e838219491346e62f272862cc7ddfd38fe7e"
+  },
+  {
+   "variant_key": "kettlebell_reverse_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "carry_position": "rack",
+    "step_direction": "reverse"
+   },
+   "person": [
+    0.259,
+    0.204,
+    0.606,
+    0.976
+   ],
+   "still_sha256": "ac2abad023e10534c5e4dc76c4e6a14125e447d75cae8864cae51023092ff7ce",
+   "film_sha256": "69a17a53e987cfa7602deeab08c3a1eb567dd0548f130b91fd1860acb9e5c6ef"
+  },
+  {
+   "variant_key": "kettlebell_turkish_get_up",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.273,
+    0.259,
+    0.783,
+    0.937
+   ],
+   "still_sha256": "025c36d4ab1665aa6876fb34e3fdf41f697786b0ff69bb2114e73705249d915a",
+   "film_sha256": "e8251e946945b4598ea196838de8b6042080436bb18facbb02c6de1cfde338d6"
+  },
+  {
+   "variant_key": "kettlebell_windmill",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.322,
+    0.141,
+    0.691,
+    0.977
+   ],
+   "still_sha256": "22331bf22d60a1035ba9a65b06e9e962f5956403ef7d127ea7b4c8d82dce564b",
+   "film_sha256": "1eac4ca6a7f2ee9a722fd6a2fa85a07b2e9968ee3f844b7c2fa5718d885d788b"
+  },
+  {
+   "variant_key": "kipping_chest_to_bar",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "contact": "chest_to_bar",
+    "pull_style": "kipping",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.33,
+    0.045,
+    0.61,
+    0.604
+   ],
+   "still_sha256": "621958d6fd6c237da08421eea38f84b82d13228802abb63431510743fae2100e",
+   "film_sha256": "89a7448cfcb2c64445dcdb3b83d6cde21c8600d236ff055cf02d2a8d984dfbae"
+  },
+  {
+   "variant_key": "kneeling_ab_wheel",
+   "variant_revision": 1,
+   "equipment_kind": "ab_wheel",
+   "facets": {
+    "position": "kneeling"
+   },
+   "person": [
+    0.051,
+    0.431,
+    0.976,
+    0.75
+   ],
+   "still_sha256": "2cc4f5e1c7cc7b91bd031fdebf476d0a84fdf5341ffe819edcc7ec147efd78ee",
+   "film_sha256": "59cc8eacdc19299b0643fd94e8a48b1607f41823697a4a294372e1dba85c419c"
+  },
+  {
+   "variant_key": "kneeling_bench_lat_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "kneeling",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.023,
+    0.308,
+    0.977,
+    0.664
+   ],
+   "still_sha256": "4ecccd97f36cd82bda76288a07ce1a7debc5c8cd567ca3bedf4b2c3b344b8192",
+   "film_sha256": "60d1150d7c3d2f3134ce41de15dc4f78f745ae2c7f2db4b35e8cd04fb539bde4"
+  },
+  {
+   "variant_key": "kneeling_child_pose",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "kneeling",
+    "support": "floor"
+   },
+   "person": [
+    0.083,
+    0.383,
+    0.922,
+    0.697
+   ],
+   "still_sha256": "38543af736ce5c86d517e2513058fcd2f2631c28d7d4a451770a94737dc4e0a1",
+   "film_sha256": "ef272a8a9d6c4fe0e349d0688cad4b1559b934c8c160ab9fdc6bd3d3dc5ed02e"
+  },
+  {
+   "variant_key": "kneeling_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "kneeling"
+   },
+   "person": [
+    0.123,
+    0.287,
+    0.957,
+    0.79
+   ],
+   "still_sha256": "20477539f03444d4edb0c4d2cfb137b297a4c61026c73df4babc6ab6b8d3552a",
+   "film_sha256": "f1fd2dffa0583b352e7ed0bbea2dda277b7ea446fdc2196edc314569d0e02bd8"
+  },
+  {
+   "variant_key": "kneeling_reverse_nordic",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "kneeling",
+    "support": "floor"
+   },
+   "person": [
+    0.122,
+    0.202,
+    0.727,
+    0.907
+   ],
+   "still_sha256": "75e0f08e8f11038d6e5ac563078b292493e3b4226598ec3c6d6ade9b53a59924",
+   "film_sha256": "f9d8f2cb22a26fc572c163c3e8fa38134a48916d726b190c40ed4755cfe44704"
+  },
+  {
+   "variant_key": "landmine_press",
+   "variant_revision": 1,
+   "equipment_kind": "landmine",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.028,
+    0.047,
+    0.398,
+    0.968
+   ],
+   "still_sha256": "85d2c0c90e583912590c38cde9b8a406ad316cd1b72b812f0d3817e47627777d",
+   "film_sha256": "0fbc07ac6b01513249abb086d0082e8a5dd5ae063301ed1bda791e11bad6c2d9"
+  },
+  {
+   "variant_key": "lateral_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "step_direction": "lateral"
+   },
+   "person": [
+    0.179,
+    0.261,
+    0.768,
+    0.977
+   ],
+   "still_sha256": "67fa763a731e0099f44c24cecff5ed6fcc3bafbb86ecd10357aa720d73afcf14",
+   "film_sha256": "783630dcaf3f248f587e3dd54d11dfcaeae7f37195c8d8119275e417f080a206"
+  },
+  {
+   "variant_key": "leg_press_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "support": "leg_press"
+   },
+   "person": [
+    0.03,
+    0.222,
+    0.773,
+    0.831
+   ],
+   "still_sha256": "cbeab3d9309baea74f506c08159ddcf6f072c0cffffd689133e24eb80e8b60c1",
+   "film_sha256": "f072ba625d0f65bd3db2204cb7169d0e4e72019e44cf8adf09cb61ae1d5a338a"
+  },
+  {
+   "variant_key": "loaded_wrist_roller",
+   "variant_revision": 1,
+   "equipment_kind": "wrist_roller",
+   "facets": {},
+   "person": [
+    0.322,
+    0.024,
+    0.674,
+    0.977
+   ],
+   "still_sha256": "3c55ff86eb6ebe428436a2f895aa6da1152a4c1f21479be507c9e0136672f70b",
+   "film_sha256": "59ed55076d2f87b1d0d60f0e87fdad07adef95ca2ee61b16641860e43904f81f"
+  },
+  {
+   "variant_key": "lying_leg_curl",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "prone"
+   },
+   "person": [
+    0.127,
+    0.261,
+    0.976,
+    0.644
+   ],
+   "still_sha256": "8819444805d67df2cfe7a9b662297c297f468477fd0b613c5ab9841d7b93e414",
+   "film_sha256": "25c52bb1d4d9c7e151ad93b7e3b78bd4dcc781f9a8f0514bd53c1fae0104aa24"
+  },
+  {
+   "variant_key": "lying_leg_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor"
+   },
+   "person": [
+    0.116,
+    0.259,
+    0.802,
+    0.786
+   ],
+   "still_sha256": "d954a52f57a01f15b73a64d562f48a771437ad18876e599ec8ff7792c7079f20",
+   "film_sha256": "1045472f497bf5d6604600c5ec07d5449e7ac5b004c649abad1d423623103537"
+  },
+  {
+   "variant_key": "machine_back_extension",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.399,
+    0.03,
+    0.915,
+    0.767
+   ],
+   "still_sha256": "7260f2d1ed8d2eb062718f3f396fa2ab7ea3469087269939bc87b6ce9405d395",
+   "film_sha256": "a2a12224407d877117e28afdbeffd0e648cfe3a99369d5314db5803a0e4a17e5"
+  },
+  {
+   "variant_key": "machine_crunch",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {},
+   "person": [
+    0.347,
+    0.103,
+    0.824,
+    0.977
+   ],
+   "still_sha256": "4fb46856fe7a454a802ddbcc75cb1bf4df4f22e9d1ddbaeddcdcdd184b3a1e98",
+   "film_sha256": "b32bc3a5ed313bfe5499431b40ca3f04eca34c02d19aad95ad568b78a9ff559b"
+  },
+  {
+   "variant_key": "machine_flat_press",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "angle": "flat",
+    "position": "seated"
+   },
+   "person": [
+    0.22,
+    0.058,
+    0.787,
+    0.976
+   ],
+   "still_sha256": "72f8e479dcfa153aef168bb8cd2df74b358e243e5943eb8222ae06a535e2f1c4",
+   "film_sha256": "93c2aa446c01d4ffe07493848373a36d86d7fcb0d017248b4f56fa8c1c41e3e1"
+  },
+  {
+   "variant_key": "machine_fly",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.251,
+    0.124,
+    0.948,
+    0.976
+   ],
+   "still_sha256": "249629a87f95c25027439e3cd60ffa813a686c76a8ad023ae6ad98be99be05bd",
+   "film_sha256": "92c712c428c4d0e5200061043f54af7d666f915864d0df0557fd8b098682a890"
+  },
+  {
+   "variant_key": "machine_high_row",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "pull_path": "high"
+   },
+   "person": [
+    0.128,
+    0.134,
+    0.683,
+    0.873
+   ],
+   "still_sha256": "95b20486c843e5ff5160d870db21fbf6fac1f9c936e990cf8818dd393863e898",
+   "film_sha256": "1115348315440fabd1a7ee5a9f2d0ab3534970e432341197303c5f47d2ba028a"
+  },
+  {
+   "variant_key": "machine_hip_abduction",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.243,
+    0.023,
+    0.862,
+    0.953
+   ],
+   "still_sha256": "ea74f223de356e9ffb5f29ca204220fe2bc49a19071424e54856f12cf991ee60",
+   "film_sha256": "a0c4e2441209d17a5775456b8d51128079767ff79988b92acfa8e4da2fb904d2"
+  },
+  {
+   "variant_key": "machine_hip_adduction",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.254,
+    0.023,
+    0.751,
+    0.954
+   ],
+   "still_sha256": "98a5bbf3df5dc320ee1a8fcb5be45610c1ca53a5362608b49d9583eb85b13342",
+   "film_sha256": "f7a5c1cd1d330cfab31c33ab669d2142d18e8e3db97b5bccfa11b9d4c62b3566"
+  },
+  {
+   "variant_key": "machine_hip_kickback",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.086,
+    0.024,
+    0.834,
+    0.864
+   ],
+   "still_sha256": "896bf132f3b7dcbd0bafaffe476dbafbf784de6e9c90a967b14911157248f58c",
+   "film_sha256": "f2228cdad12472d1e2c0631e45406f6f11b5e92c68e5627206e44775d88e621a"
+  },
+  {
+   "variant_key": "machine_hip_thrust",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {},
+   "person": [
+    0.023,
+    0.284,
+    0.876,
+    0.856
+   ],
+   "still_sha256": "2c582d46427bf5ba2c8c8dd310057b8434baf9ad862245de0abdf94522c995ae",
+   "film_sha256": "8dfeeba67faf621165d2ed6ba7e50c34c4de8a2548795d4530cc3197444eb8b1"
+  },
+  {
+   "variant_key": "machine_incline_press",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "angle": "incline",
+    "position": "seated"
+   },
+   "person": [
+    0.27,
+    0.26,
+    0.836,
+    0.976
+   ],
+   "still_sha256": "80acd2ebc0be9756dfb586613827c2621c4289208772559b666bdd92c5a66118",
+   "film_sha256": "87e367b76db4e5f296f5d302cabd7a2253fa38d00f24e28d894f1fe2be27284a"
+  },
+  {
+   "variant_key": "machine_lateral_raise",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.212,
+    0.096,
+    0.807,
+    0.977
+   ],
+   "still_sha256": "503b486386f081d4822429416bd1ecab08121d0faa80bf98ab58d18f01be878e",
+   "film_sha256": "489bbd91bd6c13447db5d86989d109151d1efe50b8a2cfc398108e1d769e10f3"
+  },
+  {
+   "variant_key": "machine_leg_extension",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.218,
+    0.085,
+    0.918,
+    0.693
+   ],
+   "still_sha256": "e5d953c94838c9dfa46e22bc5fcd0baeab53f59db90f8f583f14cd31cf0f99a7",
+   "film_sha256": "72b4e1c97140c58f5b3f042b5551e4c243c5ecbe4c66ff579744b1e29f95a250"
+  },
+  {
+   "variant_key": "machine_overhead_extension",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "arm_path": "overhead"
+   },
+   "person": [
+    0.321,
+    0.044,
+    0.862,
+    0.966
+   ],
+   "still_sha256": "674961a0eedd48781d9843afcbda0ac9c5e6903704c68f4884a52ec16f79b0c8",
+   "film_sha256": "7ec1503d7b3ceb8a640dfbf56a3357ef6465e2d74dd9e9bc3dd4900348ad4cb3"
+  },
+  {
+   "variant_key": "machine_preacher_curl",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "support": "integrated_preacher_pad"
+   },
+   "person": [
+    0.122,
+    0.027,
+    0.619,
+    0.976
+   ],
+   "still_sha256": "ba1ecfdf96a02391d5bb1ba3ba283d7d2cb036f7adcea3e7154e998cdb38b447",
+   "film_sha256": "cf101ee12aa9bf1b5c1941821c20c0c7cb7ead82eb8bd7f550cfd235403a1398"
+  },
+  {
+   "variant_key": "machine_preacher_curl_unilateral",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "integrated_preacher_pad"
+   },
+   "person": [
+    0.287,
+    0.026,
+    0.8,
+    0.976
+   ],
+   "still_sha256": "fed5175658723a15980e6ff1561fd6631c88c22f46721946501662055e3f9eb4",
+   "film_sha256": "5d9e9008d07abdde055cd1a8f49d446d51bf671b6ae50913a685b73e753d1df6"
+  },
+  {
+   "variant_key": "machine_pulldown",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {},
+   "person": [
+    0.334,
+    0.238,
+    0.808,
+    0.89
+   ],
+   "still_sha256": "2e0be8a0d653004ab4ac08fe6060b9edb131170e816df957741adde09915b988",
+   "film_sha256": "d2295f453c1909e522c92dd4419d36f852f23057c892721422429bef7583975a"
+  },
+  {
+   "variant_key": "machine_pullover",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {},
+   "person": [
+    0.387,
+    0.067,
+    0.901,
+    0.897
+   ],
+   "still_sha256": "60cabaf1d02767671100f2c78433d4bcb1adc60bb35a0badd03b7c1a092a1f6d",
+   "film_sha256": "212304a7f3945c2f33d68d8e140c88d96d012cb03c622f8557b7a68aa661c1e1"
+  },
+  {
+   "variant_key": "machine_reverse_fly",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.064,
+    0.163,
+    0.941,
+    0.838
+   ],
+   "still_sha256": "31f8aad920e5d17f0370a7354b6df4427d311bfa09c8a6181e2fb3931a33c531",
+   "film_sha256": "2c0f862ec0886728dd3dab1c8d41869d463075d22f06cf777107650fbfbc17f2"
+  },
+  {
+   "variant_key": "machine_reverse_hyperextension",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "prone"
+   },
+   "person": [
+    0.023,
+    0.066,
+    0.956,
+    0.572
+   ],
+   "still_sha256": "bad84bc6fa380d7f9f6923bb3cb0965966bcaf47f65ad47ab9c766973169ef2c",
+   "film_sha256": "765b63d52523af53c36d0ca6c0bca43ae138b03e962cad3fd30ce7fd42282b9e"
+  },
+  {
+   "variant_key": "machine_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {},
+   "person": [
+    0.264,
+    0.026,
+    0.879,
+    0.943
+   ],
+   "still_sha256": "ab68b1e349175b078bc7dc0837cca3dde1f062d0fe2fa9dbf9d8d91b4db13f80",
+   "film_sha256": "23faf914a9de24be76ec0c47e8fd6442c3e43fef5d96be4a37c6559b4d66d0b2"
+  },
+  {
+   "variant_key": "machine_seated_dip",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.082,
+    0.023,
+    0.723,
+    0.868
+   ],
+   "still_sha256": "aeefaddfefb30832298a32f7d05596c7f944db6e0c2813bf727ae1a0ff70d77f",
+   "film_sha256": "897b6497998274a1f015e1411f318f2377eed2e15b75b98cafa6931f31145375"
+  },
+  {
+   "variant_key": "machine_shoulder_press",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.328,
+    0.234,
+    0.781,
+    0.977
+   ],
+   "still_sha256": "4418e9ced2d68bbd5fc287ef8832970a72e2f91fa8734a0e4ea2f530e9986237",
+   "film_sha256": "5f2b4adf16116e5ffe0cdbcb2e762a2254a336e9fa7e7e4e5c64768900ddbfa3"
+  },
+  {
+   "variant_key": "machine_shrug",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {},
+   "person": [
+    0.234,
+    0.024,
+    0.508,
+    0.895
+   ],
+   "still_sha256": "7dde454c7f4aa6ad56e1268f99a06f56f5db797af468a94da294a3d0956d3e75",
+   "film_sha256": "2af1262f9d4c3dfd11dd552f2cd0125774300cb20b8fde24b0884e146f0a57d7"
+  },
+  {
+   "variant_key": "machine_supported_row",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "support": "chest_pad"
+   },
+   "person": [
+    0.157,
+    0.052,
+    0.752,
+    0.865
+   ],
+   "still_sha256": "335771fa56145e28578d8257de5238ff0a20a2b93bcc67c470e445a0fe6006af",
+   "film_sha256": "de831942e9c5f83e429b7f88b0ca228d669f0ab212d49c80fcbdcf07a502771b"
+  },
+  {
+   "variant_key": "machine_tibialis_raise",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {},
+   "person": [
+    0.211,
+    0.023,
+    0.942,
+    0.867
+   ],
+   "still_sha256": "c4aca75dec7e3712da9a7ca4f2bfc03172cd48ae45e354090df8e43df14e5165",
+   "film_sha256": "fa12f9faf8875d418f8de22024d36ef28d1f38563c2bef8b83059dda95a45390"
+  },
+  {
+   "variant_key": "marble_pickup",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "seated",
+    "support": "chair"
+   },
+   "person": [
+    0.0,
+    0.0,
+    1.0,
+    0.766
+   ],
+   "still_sha256": "bf6977b5249175423102fcdd03b8301888c9822bfa90594c43d61a387589e30f",
+   "film_sha256": "55587cc4296cfbdc0f775f728c6ffe32782f1c731490ce31d738add3bd349c3a"
+  },
+  {
+   "variant_key": "negative_pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "contraction": "eccentric_only",
+    "grip": "pronated",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.328,
+    0.116,
+    0.631,
+    0.751
+   ],
+   "still_sha256": "b85aae6d9dca14fe32e36e67222228590dcf22fe88bfd35ccbb4c17e31b92c95",
+   "film_sha256": "bb4e483514b57cfd0df8564ee5e31706b8587c05c95514bbfe3225ef8f19762c"
+  },
+  {
+   "variant_key": "neutral_bar_curl",
+   "variant_revision": 1,
+   "equipment_kind": "neutral_grip_bar",
+   "facets": {
+    "grip": "neutral"
+   },
+   "person": [
+    0.365,
+    0.024,
+    0.714,
+    0.976
+   ],
+   "still_sha256": "b40dc8cc9f902144c8841b17bcb1f8dfeb8530ad456280eb73b6c5ec9f83d17f",
+   "film_sha256": "a6fd66382f19ccf2596ac4679f1852ec0e9b95b541ca96f74fd27e19599f4afb"
+  },
+  {
+   "variant_key": "neutral_dumbbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "neutral",
+    "position": "seated",
+    "support": "backrest"
+   },
+   "person": [
+    0.202,
+    0.235,
+    0.681,
+    0.976
+   ],
+   "still_sha256": "78f28fd13bf516a5487ef2a9e2f2015ebdc218a73e0ba9ad853f2f9ee34ff2de",
+   "film_sha256": "206470112304c8062651ba655cb5ad26422bc670178149688251043a795b9e42"
+  },
+  {
+   "variant_key": "neutral_pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "neutral"
+   },
+   "person": [
+    0.448,
+    0.024,
+    0.712,
+    0.716
+   ],
+   "still_sha256": "9ac9630b2c2b614f3c91fe43d1c674a3aefffed8d07674fe357c670679216b0f",
+   "film_sha256": "9c571a6cd0edb10912ba06c2894ea91364afd98220bb4b1b27d0e9270a8d956c"
+  },
+  {
+   "variant_key": "neutral_pulldown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "triangle_handle",
+    "grip": "neutral"
+   },
+   "person": [
+    0.225,
+    0.313,
+    0.662,
+    0.927
+   ],
+   "still_sha256": "3c6ae0c77f5b5eb9ecbb6b0559dcd9b8e07b007ddd18570df1a161017ea05349",
+   "film_sha256": "525edf93a0da5a69ea64ee766de649c38608d0ceecf02fdb8d75fd28633a1952"
+  },
+  {
+   "variant_key": "neutral_seated_machine_chest_press",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "grip": "neutral",
+    "position": "seated",
+    "support": "backrest"
+   },
+   "person": [
+    0.125,
+    0.045,
+    0.744,
+    0.972
+   ],
+   "still_sha256": "ca77802888fafc962a81f5b9e5ad7f9c3d46a64448f31a07ac5ceefbfb74137e",
+   "film_sha256": "0ecde49fed1de3c13ae20effbb50e56911a616859ef8367f6a9b86d9ff1ecd08"
+  },
+  {
+   "variant_key": "nordic_curl",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "kneeling",
+    "support": "ankle_anchor"
+   },
+   "person": [
+    0.111,
+    0.19,
+    0.902,
+    0.942
+   ],
+   "still_sha256": "0ea130b2c15aa34260019088a3fa3ae30be04238ee13e37a9f8982646e81ebed",
+   "film_sha256": "7d9c0bdefb0d26767a4715314115af42ca7743955baf35edce29cc7c3b0d6491"
+  },
+  {
+   "variant_key": "nordic_walking",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "walking_poles"
+   },
+   "person": [
+    0.432,
+    0.039,
+    0.87,
+    0.898
+   ],
+   "still_sha256": "b381a3213eb34db88ca69be0c9c787f4786bdc3c0b92110c85abc775d5610258",
+   "film_sha256": "0715b68f5f094bdd62fb679abd1dc8c5b240045b8ceacda6cd2e90440dfb2666"
+  },
+  {
+   "variant_key": "outdoor_cycling",
+   "variant_revision": 1,
+   "equipment_kind": "bicycle",
+   "facets": {},
+   "person": [
+    0.271,
+    0.023,
+    0.744,
+    0.872
+   ],
+   "still_sha256": "ecaf89023d91bc37be32b5af91a6e8995451d341beb4c99db0cb293853dc6c02",
+   "film_sha256": "e0cf8b1ccb340cc3cc1f8463b8f55932c8d5b44046b3a6fbf60f4625463e2c72"
+  },
+  {
+   "variant_key": "outdoor_running",
+   "variant_revision": 1,
+   "equipment_kind": "none",
+   "facets": {},
+   "person": [
+    0.258,
+    0.024,
+    0.726,
+    0.897
+   ],
+   "still_sha256": "30802b8566c77f587c4d6a0f79cb3c88124d657a153c2abe074939ac122e9212",
+   "film_sha256": "44974709fd98469d8b360ebeab67d34202595fdb7bc679bd8387fbe808973c03"
+  },
+  {
+   "variant_key": "outdoor_walking",
+   "variant_revision": 1,
+   "equipment_kind": "none",
+   "facets": {},
+   "person": [
+    0.275,
+    0.038,
+    0.696,
+    0.938
+   ],
+   "still_sha256": "5372939dda4080fe5752068aabb25bb9d3a69c89aefd89957c3b11e408325586",
+   "film_sha256": "b976c9461d5553cd2614aa2ef059a4af2615c315fd2d5388ded8ff43c7588960"
+  },
+  {
+   "variant_key": "parallel_bar_dip",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "parallel_bars"
+   },
+   "person": [
+    0.271,
+    0.172,
+    0.71,
+    0.768
+   ],
+   "still_sha256": "4fc1877912fc61e835ad57a8f8b54ed3e6a546d63455c74950b09793a10f8a8a",
+   "film_sha256": "455d9e34a7aafdc2249838cb15242a0029655239e66e581b67b5d96607257725"
+  },
+  {
+   "variant_key": "parallel_bar_l_sit",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "support": "parallel_bars"
+   },
+   "person": [
+    0.232,
+    0.035,
+    0.83,
+    0.527
+   ],
+   "still_sha256": "dd4308eec878302269a5fe060df9e2d9e9fe0c3e8b2d22d22c4cd940199f0048",
+   "film_sha256": "30c251ce3b4ef5975c8bc3327872835b66bcf60bb2b23977a9074bf762978200"
+  },
+  {
+   "variant_key": "pendulum_squat",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "machine_path": "pendulum"
+   },
+   "person": [
+    0.582,
+    0.284,
+    0.906,
+    0.891
+   ],
+   "still_sha256": "dd0c232eb530c108deea922f488fab23e8058ad65907fd6c70eb2f0b7e7a9c66",
+   "film_sha256": "d65b44de6fdd329181f5be416de747db56deb4b5c3bdbbb892975e1e475541e1"
+  },
+  {
+   "variant_key": "pike_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "pike",
+    "support": "floor"
+   },
+   "person": [
+    0.064,
+    0.249,
+    0.956,
+    0.878
+   ],
+   "still_sha256": "dccd3ab1cc6e441b085249bc15e273792be31ebafcb340fc2024bd3c4f1e15a1",
+   "film_sha256": "e3be07d4b8f0c66958b555718fc6dea247177f85d5a2ef10ad1babfbcb324556"
+  },
+  {
+   "variant_key": "pin_squat",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "bar_position": "back",
+    "support": "rack_pins"
+   },
+   "person": [
+    0.338,
+    0.377,
+    0.731,
+    0.912
+   ],
+   "still_sha256": "a241631dcdca760e5c2b3d85c8abc9584987ebb2d30e13309837aedfe23410ce",
+   "film_sha256": "bbdac28e4765a11a70775ac084a1a08c4b95102f70dd8c03fae3b2018c7d2054"
+  },
+  {
+   "variant_key": "pistol_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "squat_style": "pistol"
+   },
+   "person": [
+    0.203,
+    0.408,
+    0.797,
+    0.977
+   ],
+   "still_sha256": "0747f003303f2c40ffe3accf61bde9f3c01d4c65406d30b646af7f1fdeb6cae5",
+   "film_sha256": "35fe5384d558c630383162554ca80d0ee655390bb8b2b4ea68fad995e51eca6a"
+  },
+  {
+   "variant_key": "plate_front_raise",
+   "variant_revision": 1,
+   "equipment_kind": "plate",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.268,
+    0.024,
+    0.731,
+    0.977
+   ],
+   "still_sha256": "c0416440134a90f0686ad243c0a0d857f596e59a9ee9584f9adb9d0bafa1a1c6",
+   "film_sha256": "7c1113e0434d7b456c3bd76d9cf07b2c18b0fd99b8ad19ab4f62f1f91ab3467d"
+  },
+  {
+   "variant_key": "plate_russian_twist",
+   "variant_revision": 1,
+   "equipment_kind": "plate",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.202,
+    0.026,
+    0.686,
+    0.87
+   ],
+   "still_sha256": "48e1ef327bc1e39404c1aa6f474fbd0dc28360983418b073d4d2ed944724f472",
+   "film_sha256": "55e725998e3f42c7451ccc4acb999bcacff19546394e20f8fa85894905f56ff8"
+  },
+  {
+   "variant_key": "plate_squeeze_press",
+   "variant_revision": 1,
+   "equipment_kind": "plate",
+   "facets": {
+    "press_action": "squeeze_forward"
+   },
+   "person": [
+    0.296,
+    0.024,
+    0.692,
+    0.977
+   ],
+   "still_sha256": "f52218752b22954bdf2517080512f56969b485e926f6d6641cba095e241f4028",
+   "film_sha256": "045fe088eda31cc3e1d41a535a26496f0a99944b2b7b68c6c2a68ee39ad83aa7"
+  },
+  {
+   "variant_key": "pogo_hop",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "jump_action": "pogo_rebound",
+    "jump_direction": "vertical",
+    "landing": "bilateral"
+   },
+   "person": [
+    0.401,
+    0.024,
+    0.698,
+    0.856
+   ],
+   "still_sha256": "a970063dfba4df020c795355889af6e2f9c10ee1b5c864d2bcab4c13c3570899",
+   "film_sha256": "c07146817ba0f4a70c353cd2106a1b1fb9e68e31f8f0b4460f617ddcccf4c43b"
+  },
+  {
+   "variant_key": "prone_superman",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "prone",
+    "support": "floor"
+   },
+   "person": [
+    0.045,
+    0.312,
+    0.951,
+    0.564
+   ],
+   "still_sha256": "558f273286fc7f92bdc4393acaf328326dd63a20b818124289f0fc338c6a2d08",
+   "film_sha256": "83197bff9dad1ae90c5fc8cb44e376d53215d06cbae43627ba1edc2246d06f49"
+  },
+  {
+   "variant_key": "pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "pronated"
+   },
+   "person": [
+    0.343,
+    0.024,
+    0.666,
+    0.676
+   ],
+   "still_sha256": "3d4167f6281c8bee8a50829efe0a6be04c576ce81baedea84999978fc4ab3dcb",
+   "film_sha256": "3a602cc1316723d8a349df31737a77a0fa9e161fc73ebcf67efd1ed01a306a6a"
+  },
+  {
+   "variant_key": "push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor"
+   },
+   "person": [
+    0.031,
+    0.376,
+    0.955,
+    0.796
+   ],
+   "still_sha256": "dff4cfa22e7b42e170dc61076199db8327ce9bc9ac53031f1786d4fd6745292a",
+   "film_sha256": "8dd81476b65fc90c824a836a5f911987e3223de4d8a3b62caad6ba9436450390"
+  },
+  {
+   "variant_key": "quadruped_bird_dog",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "quadruped",
+    "support": "floor"
+   },
+   "person": [
+    0.089,
+    0.313,
+    0.977,
+    0.627
+   ],
+   "still_sha256": "f95cbd069626b053c5e44ee634c421db0946863986a270842052ba8becd862a0",
+   "film_sha256": "7d6e750b6eabdf878c2f3d97e4fbb79ba85a3da87eeb03d2f4662576b4c1f5ec"
+  },
+  {
+   "variant_key": "quadruped_cat_cow",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "quadruped",
+    "support": "floor"
+   },
+   "person": [
+    0.103,
+    0.25,
+    0.883,
+    0.752
+   ],
+   "still_sha256": "135624f96c618136bd0853a29eb04e33712d2cb0d403aac67149f3e09ba5f43e",
+   "film_sha256": "db5672432c169ae6f08c240e7143fab74f351b558a0b36147a3151178f9f9441"
+  },
+  {
+   "variant_key": "quadruped_thoracic_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "quadruped",
+    "support": "floor"
+   },
+   "person": [
+    0.138,
+    0.11,
+    0.956,
+    0.813
+   ],
+   "still_sha256": "786816c52dff915bdec27df43d44c553e8b5882c716bf73f1f3760327b52a627",
+   "film_sha256": "5106072cd6bf789862326ceff7d453b99357ee2ae1089344cb28cb51f548758a"
+  },
+  {
+   "variant_key": "rack_pull",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "range": "from_rack"
+   },
+   "person": [
+    0.317,
+    0.143,
+    0.617,
+    0.903
+   ],
+   "still_sha256": "9353d97c880f1aa2a32cc01d115c7352ff67bcd39f7c820af879c31c141d5e62",
+   "film_sha256": "943761f43c77029a27fd08f3b019b28f8863dd3dccb3f786c1d1c841696b29fa"
+  },
+  {
+   "variant_key": "rear_foot_elevated_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "rear_foot_bench"
+   },
+   "person": [
+    0.311,
+    0.253,
+    0.851,
+    0.976
+   ],
+   "still_sha256": "cdaa8fde18b7858b0956abe61cff375b5a7c27fa3ab1c3357d4d048509e6a9fb",
+   "film_sha256": "67a4146c1daedc40adc175a1340cb91f02b3e324a6bbc101d0496d632b515f45"
+  },
+  {
+   "variant_key": "reverse_barbell_curl",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip": "pronated"
+   },
+   "person": [
+    0.307,
+    0.023,
+    0.69,
+    0.977
+   ],
+   "still_sha256": "8821ab4e0e1b933ca655ffffbd21340247cf86ab8a2014ffe80e2668dd17b5f9",
+   "film_sha256": "feaa9c14e7f665173188f9ddda16a7505c4879ceee71d9fe0a7f0db1270a3120"
+  },
+  {
+   "variant_key": "reverse_cable_curl",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar",
+    "grip": "pronated"
+   },
+   "person": [
+    0.454,
+    0.023,
+    0.78,
+    0.933
+   ],
+   "still_sha256": "b80706a4e66a8a0b111610373f33643d48fc5ccdb45d9e9a92b666e43a8e4f28",
+   "film_sha256": "edc1e8d2f061a6b665bd6d769a085293221b882f5a829192924ad22628942c87"
+  },
+  {
+   "variant_key": "reverse_crunch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor",
+    "trunk_action": "pelvic_curl"
+   },
+   "person": [
+    0.181,
+    0.118,
+    0.93,
+    0.805
+   ],
+   "still_sha256": "c6e484a2c6d4fb5851048022b58cabede623bfeb584b635a674fa7395301130c",
+   "film_sha256": "000c52ecb36716ef4690786b692d55a0653408e4b25a3325a9ed23f2847eaedf"
+  },
+  {
+   "variant_key": "reverse_dumbbell_wrist_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "wrist_action": "extension"
+   },
+   "person": [
+    0.294,
+    0.023,
+    0.908,
+    0.977
+   ],
+   "still_sha256": "75a30b87b5ef9f2e372ce7334f28c71e30edacd1a4375be2582a6c38dc5aa0e7",
+   "film_sha256": "873e7b21f5a1a3d492fd0c43c5aa1e168984fd847e6513211c544e4afc2c0c36"
+  },
+  {
+   "variant_key": "reverse_pushdown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar",
+    "grip": "supinated"
+   },
+   "person": [
+    0.51,
+    0.074,
+    0.777,
+    0.919
+   ],
+   "still_sha256": "7e79bc7b44bc0a2c3327144016d3c8531ab149e9ee552d8000489107bbc30058",
+   "film_sha256": "562f6a6b36ebbde71fd25d4e72afee3f986ebdae3665a2805ca8f5b3c38347da"
+  },
+  {
+   "variant_key": "ring_dip",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "rings"
+   },
+   "person": [
+    0.306,
+    0.297,
+    0.631,
+    0.857
+   ],
+   "still_sha256": "b58ffa8f2b51713ee8160bb2af9ba44773c93182ef88128bec3871bba52f738b",
+   "film_sha256": "6abfa596a7816dec005831c9292fe82efc052f0cf7c89eab08513bc4d1cccab5"
+  },
+  {
+   "variant_key": "ring_inverted_row",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "rotating",
+    "support": "rings"
+   },
+   "person": [
+    0.108,
+    0.352,
+    0.761,
+    0.897
+   ],
+   "still_sha256": "e4422bbbfe80dcad003678bd3fb2a53c8d5e457102da81505108f60bbb721d1f",
+   "film_sha256": "6325bf9b3d520107adfec576fc564f130e326f331ec8f1e34296a0bc88464634"
+  },
+  {
+   "variant_key": "ring_l_sit",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "support": "rings"
+   },
+   "person": [
+    0.191,
+    0.085,
+    0.679,
+    0.521
+   ],
+   "still_sha256": "995a3f520b811b18953f2ef378273873c5334b8d77c6e6ebc64c105ddfbfca8d",
+   "film_sha256": "8b7304f803dbad8b55bdb4c9abc82e78c5b8e5ade7c384e7bceaa4982b8c4b41"
+  },
+  {
+   "variant_key": "ring_pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "rotating",
+    "support": "rings"
+   },
+   "person": [
+    0.358,
+    0.121,
+    0.628,
+    0.779
+   ],
+   "still_sha256": "4e74a9b7001d42df481dc138a798c326156b1093b0a904791fca53039a41854a",
+   "film_sha256": "94a0e6010473e55ff9c1ba0cde9491b34c31e3c635e2859d29c23780d0693a56"
+  },
+  {
+   "variant_key": "ring_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "rings"
+   },
+   "person": [
+    0.088,
+    0.454,
+    0.742,
+    0.845
+   ],
+   "still_sha256": "2189cee366941f94a2ec1e2f34fcc4c9252e45e3b9458158ff6e6ac25e83f2e5",
+   "film_sha256": "a9d5bad7fff93773cc0e8c985ff023caddd83facc18c05975d14686e75842907"
+  },
+  {
+   "variant_key": "ring_support_hold",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "arm_position": "straight",
+    "contraction": "isometric",
+    "support": "rings"
+   },
+   "person": [
+    0.365,
+    0.066,
+    0.637,
+    0.883
+   ],
+   "still_sha256": "54f230c8b2bcfbf706af123edd0c4d9126ac83c0171e10bcd9b8ed166ef979bd",
+   "film_sha256": "8d58f4c964d7c8e746820a189283647bbf102075f61bcd55d8c4a5af1a689297"
+  },
+  {
+   "variant_key": "rope_face_pull",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "rope"
+   },
+   "person": [
+    0.388,
+    0.024,
+    0.847,
+    0.977
+   ],
+   "still_sha256": "05bd2e0308b38d29997075bfb6fdac035138a19e0970ff7d8f36826226d8ab91",
+   "film_sha256": "2be9f84ac4b78f125e0caa5be16eda0e8eb837e31f4ef73dfc338005202dc5c3"
+  },
+  {
+   "variant_key": "rope_hammer_curl",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "rope",
+    "grip": "neutral"
+   },
+   "person": [
+    0.454,
+    0.023,
+    0.77,
+    0.902
+   ],
+   "still_sha256": "6d56bf2e0234cd1e45e1c896b5419b25e9f3174b9dd7c79c058115b773b17b72",
+   "film_sha256": "1b64543ccc856ced7679b4fc4a117f9e2a455eb5b7cfd5d79c59a5b437639d37"
+  },
+  {
+   "variant_key": "rope_overhead_extension",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "arm_path": "overhead",
+    "attachment": "rope"
+   },
+   "person": [
+    0.543,
+    0.04,
+    0.78,
+    0.976
+   ],
+   "still_sha256": "fd1839d682bdca857baf053eb8b73678faff988963f0d16f68b20c67cacbbc93",
+   "film_sha256": "ea3b74ca95f1a77acb18d106e7c3b688f6f8e3f6eba20683301b4914e9d9be02"
+  },
+  {
+   "variant_key": "rope_pushdown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "rope"
+   },
+   "person": [
+    0.471,
+    0.079,
+    0.759,
+    0.976
+   ],
+   "still_sha256": "1c6aa35386f12b7100039a56f03e11d5063f87d09d9cf71ff92a5e2955176673",
+   "film_sha256": "7b56e31dd988972e99e50b3483010f7c75b58aca5a5d50099282e60c0508d2aa"
+  },
+  {
+   "variant_key": "rope_straight_arm_pulldown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "rope"
+   },
+   "person": [
+    0.166,
+    0.12,
+    0.574,
+    0.977
+   ],
+   "still_sha256": "046472386a52bd59ae55e0069358d0f87984262abedb521fafe483a3472ea468",
+   "film_sha256": "ed10588b481f8b7f7424fe90585527dc72ef6c0c377462654c3e1009d0a76864"
+  },
+  {
+   "variant_key": "rowing_ergometer",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {},
+   "person": [
+    0.073,
+    0.059,
+    0.807,
+    0.671
+   ],
+   "still_sha256": "4b519864071bee61c3bb60cfe1c0dfd5b49a7c66d8e46cabfb8a59ef792c39fa",
+   "film_sha256": "6b4272c49de72fa72f466bc4913b403d4548d1aaa59818fd07aed8a2ed8fbdc1"
+  },
+  {
+   "variant_key": "safety_bar_good_morning",
+   "variant_revision": 1,
+   "equipment_kind": "safety_bar",
+   "facets": {},
+   "person": [
+    0.271,
+    0.235,
+    0.605,
+    0.976
+   ],
+   "still_sha256": "bfc4e80d815c5d62c1140d1b0ae3d2dd73d42df1ee373bd5feee1a6cd01c2c3f",
+   "film_sha256": "3f2ac89fa8034fd496b2acc24cf6bce300a4d15840ba722a2b7cd412f78dd4ff"
+  },
+  {
+   "variant_key": "safety_bar_squat",
+   "variant_revision": 1,
+   "equipment_kind": "safety_bar",
+   "facets": {},
+   "person": [
+    0.25,
+    0.286,
+    0.598,
+    0.977
+   ],
+   "still_sha256": "40d0acaea91992294a606f9248009f9e8fae3bb58479e884ac0dc38db80f0be9",
+   "film_sha256": "0b7a3a578c4b9672557b24d0f9b8ef4869206fa72e6095a0279fc44df00f6b63"
+  },
+  {
+   "variant_key": "sandbag_bear_hug_carry",
+   "variant_revision": 1,
+   "equipment_kind": "sandbag",
+   "facets": {
+    "carry_position": "bear_hug"
+   },
+   "person": [
+    0.325,
+    0.025,
+    0.688,
+    0.938
+   ],
+   "still_sha256": "9d2464e0a96c9d7b1e4bc74829e2d8627bfb3b5f4222362123edcc1ac5f3dac9",
+   "film_sha256": "7386b5fa6dff0809dc9e1e67d4a0aa1855f4ff84237c86b435bbe26c30d13f0a"
+  },
+  {
+   "variant_key": "sandbag_bear_hug_hold",
+   "variant_revision": 1,
+   "equipment_kind": "sandbag",
+   "facets": {
+    "carry_position": "bear_hug",
+    "contraction": "isometric"
+   },
+   "person": [
+    0.349,
+    0.023,
+    0.662,
+    0.969
+   ],
+   "still_sha256": "d88754f92682771c66bd9a62a3667d62922f34dea3faf043b0849a80c9d49f17",
+   "film_sha256": "0717339e3c561c99a3efbe95807e4142b5213d31b349692c972bd1f28c69d171"
+  },
+  {
+   "variant_key": "seated_90_90_switch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "hip_setup": "ninety_ninety",
+    "position": "seated",
+    "support": "floor"
+   },
+   "person": [
+    0.122,
+    0.062,
+    0.855,
+    0.884
+   ],
+   "still_sha256": "ed6886fa6e5df8ada0aa98f4d85c3cda6accd572e6084063db06d875a87ee75d",
+   "film_sha256": "12fcd05240dc5ab9933cb27ab2b6f5e0941ab2a8cda78b9c44b55d349ccd8a66"
+  },
+  {
+   "variant_key": "seated_ankle_pump",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "laterality": "unilateral",
+    "leg_support": "extended_off_floor",
+    "position": "seated",
+    "support": "chair"
+   },
+   "person": [
+    0.047,
+    0.023,
+    0.953,
+    0.943
+   ],
+   "still_sha256": "f5813e66d8ce62b1aa14b7ef82399a5df721560fcfd01434619ba1a35c9db2da",
+   "film_sha256": "632dd3afbb559d7c47bb316dedcb031ea0d40c583552dff2e2eabf6dd9f1b956"
+  },
+  {
+   "variant_key": "seated_band_ankle_plantarflexion",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "knee_position": "straight",
+    "laterality": "unilateral",
+    "load_mode": "band_resistance",
+    "position": "seated",
+    "support": "floor"
+   },
+   "person": [
+    0.051,
+    0.101,
+    0.956,
+    0.839
+   ],
+   "still_sha256": "494fae35d7d6208cf06bc6c2293c0e308a8e779b23713369b5283f93f1850249",
+   "film_sha256": "b83a848ec2dc6befa06ad24595127f71d8eb6f997baf24f271d76210744734ac"
+  },
+  {
+   "variant_key": "seated_barbell_good_morning",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "seated",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.152,
+    0.199,
+    0.66,
+    0.862
+   ],
+   "still_sha256": "78a71653e46c8d7f722ab6dfaa52da3f8684ea8d5bb1f5f40da4830eb0e45873",
+   "film_sha256": "ee22759db1d9f53ae4a947cd7a2eba8854ab2a77863cb781c730c76afb3e9ef1"
+  },
+  {
+   "variant_key": "seated_barbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "seated",
+    "support": "backrest"
+   },
+   "person": [
+    0.155,
+    0.28,
+    0.605,
+    0.976
+   ],
+   "still_sha256": "dc71628c9ca07fb2ceb58719322f20608f1b2e5366fc826af408f28586f932f5",
+   "film_sha256": "6c6313cedefda81209f4fbefec9219ba5abe837fc577a8e90c94f50996d27c96"
+  },
+  {
+   "variant_key": "seated_butterfly_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "hip_setup": "butterfly",
+    "position": "seated",
+    "support": "floor"
+   },
+   "person": [
+    0.158,
+    0.125,
+    0.833,
+    0.823
+   ],
+   "still_sha256": "c7b4a975102d9fc43e159f23a0993a1e35855bbfcd199ade6025252ff3802a86",
+   "film_sha256": "0edcd6a93fc7666b3000e5ab2aaae0f6fd664ba17bc70f619cd5d2d704ec7648"
+  },
+  {
+   "variant_key": "seated_cable_chest_press",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle_pair",
+    "position": "seated",
+    "support": "backrest"
+   },
+   "person": [
+    0.023,
+    0.073,
+    0.561,
+    0.927
+   ],
+   "still_sha256": "bb8f424353647dc16cea8e4040c02311b32fe53986b96bc2cc3dc5fabae66ba8",
+   "film_sha256": "0c763adc5123fbb9c23cc664cb9f7ac6b552dcfb6c57e27b0490d75f4032e60a"
+  },
+  {
+   "variant_key": "seated_dumbbell_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.188,
+    0.024,
+    0.68,
+    0.837
+   ],
+   "still_sha256": "c2e128cd5c7992692dc3aa05c70d0a467ba19bcd46c5987c07ad8aa7868ef79c",
+   "film_sha256": "7327f65976ada01ecd44f468b487893929354d718a3c2dc4c2698bc815b0fd06"
+  },
+  {
+   "variant_key": "seated_dumbbell_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "supinated",
+    "position": "seated"
+   },
+   "person": [
+    0.26,
+    0.023,
+    0.801,
+    0.976
+   ],
+   "still_sha256": "d98a2bf9bb51e28939e48d8c104afc02749da7d217b0c304cf5ac08d3897550e",
+   "film_sha256": "45bc288ab69e483d0c8b5c98f1f94af115a883cd88a536bfa24e4b7ce311ecf5"
+  },
+  {
+   "variant_key": "seated_dumbbell_lateral_raise",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.058,
+    0.023,
+    0.919,
+    0.976
+   ],
+   "still_sha256": "3f7b65d23b7f91ad89975ed4d4913a116fecafcf784f6e9a690128a0e377ba2f",
+   "film_sha256": "657ff86c51a51af5d6a5b0120d9535f6cdd11e514e6f7e9790b3b433e5d83e72"
+  },
+  {
+   "variant_key": "seated_dumbbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "seated",
+    "support": "backrest"
+   },
+   "person": [
+    0.272,
+    0.235,
+    0.767,
+    0.977
+   ],
+   "still_sha256": "c71a4ce39366af0526815edb1d3706fa2ceb6e2b2215105c7310f96183db049f",
+   "film_sha256": "d370f56719971f8062d931376b17fa4e6a95d84e42970dd0327edf5e13a2231e"
+  },
+  {
+   "variant_key": "seated_hammer_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "neutral",
+    "position": "seated"
+   },
+   "person": [
+    0.171,
+    0.024,
+    0.717,
+    0.977
+   ],
+   "still_sha256": "e0b0d20e29da069e57b2259dad65f80f74104a2be7c3a0f08af8e565f2b425c7",
+   "film_sha256": "494730cc834dfe4d8d55a06e77f4ff942ab9c75be8492e45d9d5524472aaecd8"
+  },
+  {
+   "variant_key": "seated_hamstring_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "seated",
+    "support": "floor"
+   },
+   "person": [
+    0.158,
+    0.337,
+    0.865,
+    0.791
+   ],
+   "still_sha256": "c248ac406ec399bc734377f460948168f91df0deb158bd4dc6db3e2150789f02",
+   "film_sha256": "7db12d6368fdbcc0a2a5660ee26a4879293672d5442037239a667bcb955e6ea3"
+  },
+  {
+   "variant_key": "seated_hand_cycle",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {
+    "ergometer_action": "hand_crank",
+    "position": "seated"
+   },
+   "person": [
+    0.214,
+    0.024,
+    0.771,
+    0.945
+   ],
+   "still_sha256": "9f66732e958124d827446bb9740c6ea94ffba6bb6e34e567bcf530aef01e2c2f",
+   "film_sha256": "b49a20e05bb10622aac32548ec290a3309f292f3cdd2cb3f4b1f3afae1ddd5d5"
+  },
+  {
+   "variant_key": "seated_knee_extension_unloaded",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "seated",
+    "support": "chair"
+   },
+   "person": [
+    0.121,
+    0.024,
+    0.879,
+    0.977
+   ],
+   "still_sha256": "ecf7aa65dc8ff2535b9f639ff8a7ddb34b0babfcf186679bfac2355fee95239e",
+   "film_sha256": "23870e8c22645508048d62e8031bfb84d85eaf1eff84e4945b2e009eb8486f68"
+  },
+  {
+   "variant_key": "seated_leg_curl",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.177,
+    0.069,
+    0.83,
+    0.829
+   ],
+   "still_sha256": "33fb4d252926eae8c1a9fd016f93756aa054b84985bc75c84f20abcdc31fdac4",
+   "film_sha256": "8ab17b6e9e2038192e1bb24fa57ec599ddf41cbe3671271b0a3c70abe69cfaef"
+  },
+  {
+   "variant_key": "seated_machine_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.189,
+    0.024,
+    0.674,
+    0.827
+   ],
+   "still_sha256": "d6d58497140f4f98f7bffc1fcb7acbc317892753d91dc96249b60b2092d9f471",
+   "film_sha256": "31153f5b80fa2291e24c6a623c394f167e1e32175ffa7642dc2ebbe6ccd55661"
+  },
+  {
+   "variant_key": "seated_marching",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "alternation": "alternating",
+    "knee_position": "bent",
+    "position": "seated",
+    "support": "chair"
+   },
+   "person": [
+    0.225,
+    0.023,
+    0.745,
+    0.976
+   ],
+   "still_sha256": "76de6c494a0ab05f992cc3891423561d85a826df388923f653339c13383423d6",
+   "film_sha256": "df234ebdde12e24cd0d7390973173c4f3f061a7afd19f3d621e5398b4c4a46ad"
+  },
+  {
+   "variant_key": "seated_side_reach",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "alternation": "alternating",
+    "position": "seated",
+    "support": "chair"
+   },
+   "person": [
+    0.092,
+    0.045,
+    0.836,
+    0.977
+   ],
+   "still_sha256": "a86320b47afcfa57d3c1e53788a38336f7942c3c3de8ffaee2916d31f864b92e",
+   "film_sha256": "3917bba8cdadae556db4e95dd41c935a0036a268d48e5e1ef63e7362b0381e42"
+  },
+  {
+   "variant_key": "seated_ski_ergometer",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.427,
+    0.327,
+    0.774,
+    0.918
+   ],
+   "still_sha256": "883459d33b8b623cb6853a6c708bca59096960bdc11c1d7bd6fcb44137dc8a23",
+   "film_sha256": "d436247328453ce74bc0e3a34c91ab0ff316304b323dcad1b396567045a2e786"
+  },
+  {
+   "variant_key": "side_lying_external_rotation",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "side_lying"
+   },
+   "person": [
+    0.03,
+    0.249,
+    0.909,
+    0.723
+   ],
+   "still_sha256": "0d88feaea179e353fe914765ebfc4cca5d1ff9319b87123cd5b6076c5f7a064d",
+   "film_sha256": "28176a9ca28bc8a2bcbf3feb8c4322fe7a909ad157633aaa5f3a6750897e1055"
+  },
+  {
+   "variant_key": "side_lying_open_book",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "side_lying",
+    "support": "floor"
+   },
+   "person": [
+    0.033,
+    0.305,
+    0.954,
+    0.976
+   ],
+   "still_sha256": "8d4c0eff12a0224e6b1c51dbb4a760c564379638c0ed4032654474b236f67c8c",
+   "film_sha256": "5c225ac98ce0fdfa17f547704fe8bad62c0bdf2e75de786fa41c0092ff296396"
+  },
+  {
+   "variant_key": "side_lying_quadriceps_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "side_lying",
+    "support": "floor"
+   },
+   "person": [
+    0.287,
+    0.113,
+    0.88,
+    0.855
+   ],
+   "still_sha256": "184350133f7cd952fdf20482ab3e536170b1d4278fe4478b8cb7429141f6b3f4",
+   "film_sha256": "b3f27702d24402a63f4e594656fb8aa5f3197452f80db6dae3e4557bcddd9d92"
+  },
+  {
+   "variant_key": "side_plank",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "side_lying"
+   },
+   "person": [
+    0.025,
+    0.243,
+    0.924,
+    0.73
+   ],
+   "still_sha256": "86f64843f8c2a98b34975588eec560995cf6ba2c427c747cd9ad02f3173992e1",
+   "film_sha256": "05cd85c0dd8010012afbea47752ca3a824d279ebb2f15b34e5214b3d61b5ca45"
+  },
+  {
+   "variant_key": "single_arm_cable_fly",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.339,
+    0.055,
+    0.881,
+    0.976
+   ],
+   "still_sha256": "c3f33b3412ddc414a4b4a5bccb2c7d757cc594288c023108f6fa486cadd3dca1",
+   "film_sha256": "9b0a6346ec1ff053107cb40a623624a0954b7b1c69db71cdc684f9a842167305"
+  },
+  {
+   "variant_key": "single_arm_cable_row",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.116,
+    0.081,
+    0.769,
+    0.702
+   ],
+   "still_sha256": "9669cf740589c8845aa17282ab313cda76ea847415d42e2427330616f2df3f7d",
+   "film_sha256": "b5fef3cc08bde416760073d911ccf29c928b80f01c94005a93dd80e20ba395e3"
+  },
+  {
+   "variant_key": "single_arm_dumbbell_bench_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "angle": "flat",
+    "laterality": "unilateral",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.08,
+    0.194,
+    0.976,
+    0.944
+   ],
+   "still_sha256": "5cffaa452e7cecc7219691e58a03d417c02d7e850ad559c14c3eefc3d2d76f38",
+   "film_sha256": "4043ef89c6a891dc01c862fd7ca0db99727fb9d895eb8e49a80fdecbc4df7dea"
+  },
+  {
+   "variant_key": "single_arm_kettlebell_bottoms_up_press",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "implement_orientation": "bottoms_up",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.346,
+    0.269,
+    0.685,
+    0.976
+   ],
+   "still_sha256": "be2698430cb9c520ad586f0b8eb5ebcfe0cc3ee7b892181c4c4e6c653bcad24a",
+   "film_sha256": "52f6b55d152858c9ad59af9745eb4e3de3d19e0b4fdd9e16f2a9cc9d17e659cb"
+  },
+  {
+   "variant_key": "single_arm_kettlebell_press",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.324,
+    0.209,
+    0.704,
+    0.977
+   ],
+   "still_sha256": "f7cd679499a1f2846bbfb9b25853a9ef09ee2eef31cdbac7dc9132c5b91b59e9",
+   "film_sha256": "381594c2233b32258252e17ea39d76fccaf870504bcc9d83b1b61518c83de5a2"
+  },
+  {
+   "variant_key": "single_arm_kettlebell_push_press",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.413,
+    0.233,
+    0.621,
+    0.977
+   ],
+   "still_sha256": "17af988440e9bedac3313b5dc9603dbf3b8f7ca01ba386a923825f9c6498495c",
+   "film_sha256": "f1c41f96e69cc1832fea3e3b174cbcd807df2f26a485e50dccec6274d26c14bc"
+  },
+  {
+   "variant_key": "single_arm_kettlebell_row",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "bent_over"
+   },
+   "person": [
+    0.023,
+    0.046,
+    0.977,
+    0.954
+   ],
+   "still_sha256": "13bf36ac85608fa2715987bde6cb6e246f4b2f8a16d437fc7fed8c71736f73f3",
+   "film_sha256": "27166b046ee528c4b7fcdfe2c1f016aa8082984c0bd3a3654497dd0abc3746ef"
+  },
+  {
+   "variant_key": "single_arm_kettlebell_swing",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.321,
+    0.023,
+    0.687,
+    0.976
+   ],
+   "still_sha256": "cc01506375f38ed1a0b731af0ede4e95164abf34528f1bd8c182101b7cbf1ebc",
+   "film_sha256": "2591e1a96c8b13972bfe1089e8387f4a8f0a93cf2070183d382110dbf741abb0"
+  },
+  {
+   "variant_key": "single_arm_machine_row",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.188,
+    0.151,
+    0.699,
+    0.846
+   ],
+   "still_sha256": "683ecf30bb635e566e8c3086158cd867a351811ad5b54ba18d6bce495a94c846",
+   "film_sha256": "777f322db617ec6c9fde845b3fe407b72baa2814589e2649b74d2546528f2f1b"
+  },
+  {
+   "variant_key": "single_arm_overhead_extension",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "arm_path": "overhead",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.293,
+    0.16,
+    0.771,
+    0.976
+   ],
+   "still_sha256": "ba7dff422f518834bc327c1baf7be6c491670a31ef787cf4f1b9f5399041c8b0",
+   "film_sha256": "3f3256cc9e34f2b096ad0ade2b63c4d916b1dc9f23dd914254df4cb211c531bd"
+  },
+  {
+   "variant_key": "single_arm_pulldown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.317,
+    0.305,
+    0.658,
+    0.881
+   ],
+   "still_sha256": "d120db722e542dae3fbaeb17e63aa0c6e4a46baf8f6b8e4fe358a5ecba35bf59",
+   "film_sha256": "25936a491206b89cfe3457312219aea1f79ffb63ee52506e2827bed4528df906"
+  },
+  {
+   "variant_key": "single_arm_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "floor"
+   },
+   "person": [
+    0.036,
+    0.376,
+    0.966,
+    0.725
+   ],
+   "still_sha256": "e0d60028d3c5ce31b23ee7db5fc75a0a38ee88413f4e855292d93100e02acd4c",
+   "film_sha256": "48ee677cd801d61efe845b0ee2fba9ec10a813e0ee0fc5ffc2e1d259f47778ed"
+  },
+  {
+   "variant_key": "single_arm_rope_pushdown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "rope",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.208,
+    0.091,
+    0.488,
+    0.967
+   ],
+   "still_sha256": "c3a7d22c51f21fa2c2c094e994ed21bcbb4458ea6b9d19641c8a8fb665fbaf64",
+   "film_sha256": "c1830d88238abfc7ae5122b89f4971d17776f323d7fd7b0a7d7f84640327eb8c"
+  },
+  {
+   "variant_key": "single_handle_curl",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "grip": "supinated",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.222,
+    0.023,
+    0.469,
+    0.902
+   ],
+   "still_sha256": "150ab04471b52b11af0d695bdb4dbd1a10c5a4c80e313cd5663934295f159c30",
+   "film_sha256": "e74e301835bee1bd01f22db8569701d6c32aca99231bcd2c13bfe779b09517a1"
+  },
+  {
+   "variant_key": "single_handle_pushdown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.47,
+    0.089,
+    0.81,
+    0.976
+   ],
+   "still_sha256": "d7f4e164c91b87510c4ec6280a1db34106d32170f220b71099bd450ea9450b90",
+   "film_sha256": "76d0a203a448fed3bb0b689ffbfc17a165560114da9dbf1495f417a5e7ca7fad"
+  },
+  {
+   "variant_key": "single_kettlebell_clean_and_jerk",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {
+    "laterality": "unilateral",
+    "lift_type": "clean_and_jerk"
+   },
+   "person": [
+    0.346,
+    0.039,
+    0.688,
+    0.976
+   ],
+   "still_sha256": "684b8d9b29c9958260814a4fe41cdfb16d305bc86945e8300be04fbd580b06f3",
+   "film_sha256": "fa87f11661c4390a0e425f768fb122e5027d1b4e0cd4c5a32517fe9607ebb653"
+  },
+  {
+   "variant_key": "single_leg_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.33,
+    0.024,
+    0.644,
+    0.91
+   ],
+   "still_sha256": "723f0ec34d96b8c16f58b62317d66fb473155e26a8752a634447c4040a66d617",
+   "film_sha256": "9ce7856c3b8c774c14f3b99116023d1c2e96c4d077130bbed8c11f964c69bb24"
+  },
+  {
+   "variant_key": "single_leg_extension",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "seated"
+   },
+   "person": [
+    0.218,
+    0.024,
+    0.977,
+    0.88
+   ],
+   "still_sha256": "caea39db11cd3168e987eaa10784322a3cd6c4fd1ad11a48f4858d4577c2e7de",
+   "film_sha256": "aef1b5c7d8055ed54ee53aa40ac99ca7a995d9c4f34dac83523e53a8dd9db23a"
+  },
+  {
+   "variant_key": "single_leg_glute_bridge",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "floor"
+   },
+   "person": [
+    0.068,
+    0.263,
+    0.976,
+    0.792
+   ],
+   "still_sha256": "f6192cf194b73b173f3177aa7a6afb7e12022ee3f0480b01c174dfbc7de79daf",
+   "film_sha256": "a1034895cd9c810747f98ba48b60ad08d59c7263562323a53ba631d1c8527063"
+  },
+  {
+   "variant_key": "single_leg_hip_thrust",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "upper_back_bench"
+   },
+   "person": [
+    0.023,
+    0.186,
+    0.929,
+    0.8
+   ],
+   "still_sha256": "2bb9c7825b43259df7d4430802ad326f5c3a4a5977609f94b8fad4c3636f108e",
+   "film_sha256": "d56c54059ddd565a837d62e1b431b999665fabdcf377d0698f261655b1217ea2"
+  },
+  {
+   "variant_key": "single_leg_press",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.142,
+    0.255,
+    0.97,
+    0.785
+   ],
+   "still_sha256": "03c7b78554f361a3341cf0039124765349843624f4f836739f6b6b8dacea9e07",
+   "film_sha256": "d88eadde4aefbb8c21cefd6536c332f6ae1f18b7c00ef4a6c68c89a4660cebc8"
+  },
+  {
+   "variant_key": "single_leg_rdl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.025,
+    0.35,
+    0.975,
+    0.976
+   ],
+   "still_sha256": "acd47c99ab6a71e935c5e1481c5894e2df00c0e5e521d36e6047614d8323a119",
+   "film_sha256": "3d68582ecc0da06bb729de8d39178aca4d91ab178e29933ba08d998f9746a06d"
+  },
+  {
+   "variant_key": "sit_to_stand",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "chair"
+   },
+   "person": [
+    0.262,
+    0.262,
+    0.871,
+    0.976
+   ],
+   "still_sha256": "418bf3f9d1ad778d5da1b5a9014115a25d5d6c956db2711c01ccd4de33f16c99",
+   "film_sha256": "eace27d77b0f49e5003fbbc03feb4e704cc2baf3483c850fef6e8122a8dfd975"
+  },
+  {
+   "variant_key": "ski_ergometer",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {
+    "ergometer_action": "double_pole"
+   },
+   "person": [
+    0.294,
+    0.174,
+    0.663,
+    0.926
+   ],
+   "still_sha256": "01fb37c7c59f701db525c3f2962db9968d4003a704f46b016cd36a9d57bd8609",
+   "film_sha256": "1268c53acfc7858525744893ad38ecdb2d1938db80e403a5fd088b63d7b96990"
+  },
+  {
+   "variant_key": "sled_leg_press",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "machine_path": "sled"
+   },
+   "person": [
+    0.03,
+    0.24,
+    0.68,
+    0.777
+   ],
+   "still_sha256": "c3094ad9c0223cdb24907ee947666cb490de99b175c24d81dd65fb1ddc91374a",
+   "film_sha256": "0ff176826d42bc2abc5bb62f13fcf96690e8642110decbd8e365ec321a4fd1ad"
+  },
+  {
+   "variant_key": "sled_pull",
+   "variant_revision": 1,
+   "equipment_kind": "sled",
+   "facets": {
+    "sled_action": "pull"
+   },
+   "person": [
+    0.496,
+    0.041,
+    0.976,
+    0.886
+   ],
+   "still_sha256": "543b7499bbaa3b3759f1bc1869575d434d910968b297bfa7be3e01c8964355c2",
+   "film_sha256": "ff1476f1832a67297fbfcd08dd27457be6730593c0e91f4ca2e0b22175e0cd53"
+  },
+  {
+   "variant_key": "sled_push",
+   "variant_revision": 1,
+   "equipment_kind": "sled",
+   "facets": {
+    "sled_action": "push"
+   },
+   "person": [
+    0.044,
+    0.124,
+    0.803,
+    0.836
+   ],
+   "still_sha256": "05ea05b2505d36f5a9fb7b1114fb5d8d98b8b0b6747241085eb1be7af575f95a",
+   "film_sha256": "5259ca22e1a31e6ea49518bd88fe95a2d2a937d1b85c71eff8b7fe70f7349d3e"
+  },
+  {
+   "variant_key": "slider_leg_curl",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "sliders"
+   },
+   "person": [
+    0.113,
+    0.356,
+    0.867,
+    0.636
+   ],
+   "still_sha256": "66a9d7fb64b05e810ee85d7e5c70b9adab6227ad6dde4e4d1508dd902be8bcf3",
+   "film_sha256": "24169b70170221ac08c4fe3442701e1aa56b99132b6d844478893da61b615614"
+  },
+  {
+   "variant_key": "smith_bulgarian_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "rear_foot_bench"
+   },
+   "person": [
+    0.162,
+    0.276,
+    0.735,
+    0.891
+   ],
+   "still_sha256": "c94ac49d63664b36853d37b72ff531d475b42ab99301e28b9e6d6d92a296927d",
+   "film_sha256": "0db841eba40829e5fd98fd62550d741d38dc4b08d5efd6273d8b05f2fb3bce68"
+  },
+  {
+   "variant_key": "smith_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.402,
+    0.062,
+    0.673,
+    0.873
+   ],
+   "still_sha256": "64637fd06847cbb509d45189d19649e1ab51cd234e43bb636ff14a2f265cda66",
+   "film_sha256": "bfdc4f4dc3ef6b408e20efabbc9163843cb924a9c13bec0785d7de9aa93974e9"
+  },
+  {
+   "variant_key": "smith_decline_press",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "angle": "decline",
+    "support": "decline_bench"
+   },
+   "person": [
+    0.071,
+    0.204,
+    0.716,
+    0.656
+   ],
+   "still_sha256": "19728106bb1f23fd0d29a31b858c6615a827140fa30c97ce913d77f052c843c7",
+   "film_sha256": "adee0d8fe428e255ef42788e2d069c4df4df34d979adf41b5c7c0e5a25fbebb0"
+  },
+  {
+   "variant_key": "smith_flat_press",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "angle": "flat",
+    "support": "flat_bench"
+   },
+   "person": [
+    0.28,
+    0.191,
+    0.883,
+    0.977
+   ],
+   "still_sha256": "94971fc00f858a06ce4639ee88808ef93db558dbe810420e809a447cdba04ed3",
+   "film_sha256": "5600f080d61f27a17208b870d06b5b9ba65b87d7fcb1b3739f40a556c972460a"
+  },
+  {
+   "variant_key": "smith_hip_thrust",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "support": "upper_back_bench"
+   },
+   "person": [
+    0.024,
+    0.351,
+    0.973,
+    0.866
+   ],
+   "still_sha256": "82b2a06a6bb16221c5f8448acdbd5a7fae1e71a1f45581daf854d2a7f6c41c38",
+   "film_sha256": "8726b7bed3d3877ea40a7cf530c04ab5579e3e93040f02d37fc94b1573e1bd99"
+  },
+  {
+   "variant_key": "smith_incline_press",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "angle": "incline",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.287,
+    0.292,
+    0.922,
+    0.977
+   ],
+   "still_sha256": "92e2431c5e7082af7d78abe94581587926bb3ab76baf35c37d69a98d2537c4a6",
+   "film_sha256": "648ebf56ace8a1302b7235edc6370aa48822c79c2f6bff9eae7320324576ff70"
+  },
+  {
+   "variant_key": "smith_rdl",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {},
+   "person": [
+    0.363,
+    0.283,
+    0.681,
+    0.889
+   ],
+   "still_sha256": "c7d6810f7c0f5883bc08b0d96918f8ae8381b8b4b30079bfab0c8a561a045f6c",
+   "film_sha256": "07778e33960e40a863399a8c659a3a7e90a26a4b689341af0ee9176a47e4fe27"
+  },
+  {
+   "variant_key": "smith_reverse_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "step_direction": "reverse"
+   },
+   "person": [
+    0.359,
+    0.262,
+    0.688,
+    0.955
+   ],
+   "still_sha256": "ec7f5c41ba02dc53ca50e3a10c76bf60e41e63c7e23e838dffaa1d4463751244",
+   "film_sha256": "67e087cf25e55353835941202ba1792ae9ea2d02ec775dda799bdb4273340b61"
+  },
+  {
+   "variant_key": "smith_row",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "position": "bent_over"
+   },
+   "person": [
+    0.282,
+    0.076,
+    0.675,
+    0.864
+   ],
+   "still_sha256": "6fa7fdcc2e9d105f771390255c16de9c1d91bb48fe23f73db17816f0f82b8fbe",
+   "film_sha256": "d3f822fa7f962f8841f9bb8eb101595bb20a961699734520f2ecbfbe1bd87ed6"
+  },
+  {
+   "variant_key": "smith_shoulder_press",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "position": "seated"
+   },
+   "person": [
+    0.414,
+    0.292,
+    0.842,
+    0.976
+   ],
+   "still_sha256": "f5dcb99b11a42734de0b7007819a6f4f2db75c075f17283000b50588b17a7a62",
+   "film_sha256": "59099a4272c81d47e30cc53ec9488ddd6368402329b0ab07668b316ce0a212e6"
+  },
+  {
+   "variant_key": "smith_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {
+    "laterality": "unilateral"
+   },
+   "person": [
+    0.266,
+    0.232,
+    0.636,
+    0.961
+   ],
+   "still_sha256": "3b0caa2305f878a000608f5c061813eb2715c614dbdc794cd2854e8de4dc0060",
+   "film_sha256": "cde556b91f599e016a3d8ba2181fe3b2276edbc10a6237903d3b3c36c3cca0ff"
+  },
+  {
+   "variant_key": "smith_squat",
+   "variant_revision": 1,
+   "equipment_kind": "smith_machine",
+   "facets": {},
+   "person": [
+    0.36,
+    0.272,
+    0.757,
+    0.941
+   ],
+   "still_sha256": "dfbe022face77939a4bae73d92f43ffeb936f791012a6d2ec193089302dfe944",
+   "film_sha256": "3656ecdb3714d74a303f29ca62ad6cec162fddbb6f5a20939ff738dc9021c8dc"
+  },
+  {
+   "variant_key": "spider_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "supinated",
+    "position": "prone",
+    "support": "incline_bench"
+   },
+   "person": [
+    0.055,
+    0.023,
+    0.904,
+    0.844
+   ],
+   "still_sha256": "129360baf1035c55b2acb0c0204016e7a4a835568727a0b505dbc222ade136bf",
+   "film_sha256": "8bae4c86189d6009b4e9d48ad5d1ac59f0d80fdc2231fd85be03ece842e7a796"
+  },
+  {
+   "variant_key": "squat_bottom_clean_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "deep_squat",
+    "press_start": "front_rack"
+   },
+   "person": [
+    0.251,
+    0.253,
+    0.634,
+    0.976
+   ],
+   "still_sha256": "dbc86f553c2ad0ba53c15486e06183822ad564d0668eabff638172a0eef4df86",
+   "film_sha256": "96b06d212070803c7d0b18d6a468d8ce9656c817fb04a78d1589864d06dc0efd"
+  },
+  {
+   "variant_key": "squat_bottom_snatch_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip_width": "snatch",
+    "position": "deep_squat",
+    "press_start": "behind_neck"
+   },
+   "person": [
+    0.373,
+    0.247,
+    0.735,
+    0.977
+   ],
+   "still_sha256": "85e4aab481679bd3b6716542efa83ba87afa41b55b01af309ebb80b5fd0459ed",
+   "film_sha256": "9ffd7b74772dd3b152108dc1d08f5f49a89ffe6f4f475336bd0b2e96a6a0cfbb"
+  },
+  {
+   "variant_key": "squat_jerk",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "catch_depth": "squat",
+    "catch_stance": "parallel",
+    "lift_type": "jerk"
+   },
+   "person": [
+    0.377,
+    0.297,
+    0.67,
+    0.976
+   ],
+   "still_sha256": "d224b0994b8dd6d3dc78557498a90497111967bbf50cebbe4ad16d3b0af9eed0",
+   "film_sha256": "235f7d497c818850ae9c9b8f76ebd6add045fae62d7c4594fc25b32edfab4d0d"
+  },
+  {
+   "variant_key": "stair_machine",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {},
+   "person": [
+    0.297,
+    0.032,
+    0.612,
+    0.788
+   ],
+   "still_sha256": "0861ad6310f8b06311b2577902b550c63b52c342bb33a58612e0b4aab76a61b2",
+   "film_sha256": "20f5d03e170264da152ad1a1d0dd5e0e12f5d4059232c0b1467f9d733e3e8f8e"
+  },
+  {
+   "variant_key": "standing_band_chest_press",
+   "variant_revision": 1,
+   "equipment_kind": "band",
+   "facets": {
+    "load_mode": "band_resistance",
+    "position": "standing"
+   },
+   "person": [
+    0.073,
+    0.024,
+    0.584,
+    0.914
+   ],
+   "still_sha256": "f275530ea8518c88692623e33d48a6bf320a2f15c440602329cf77110ba732c6",
+   "film_sha256": "42fa11708402d57c291d8c43fa3bbcf27fb64c20ffde8ec8ec253030e92f4f30"
+  },
+  {
+   "variant_key": "standing_barbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.385,
+    0.101,
+    0.632,
+    0.976
+   ],
+   "still_sha256": "c334c64733ad78c5b9691d15a6f846ff6fbf7157a08752192c9eaa6cf58275aa",
+   "film_sha256": "10090b259d8591ceff73981ddbaac6792562d1eec079568ff5ace0eb8113c254"
+  },
+  {
+   "variant_key": "standing_chest_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.344,
+    0.024,
+    0.714,
+    0.977
+   ],
+   "still_sha256": "1e75f75c65d68e5ee8c8dba34714343007deea7f4c57a4da27b330ca8c11a0d0",
+   "film_sha256": "68c2d1f3e975faab3ff992eacc232734d93303f2e167fa71f5773c7e0d5e9e7d"
+  },
+  {
+   "variant_key": "standing_dumbbell_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "supinated",
+    "position": "standing"
+   },
+   "person": [
+    0.312,
+    0.023,
+    0.697,
+    0.976
+   ],
+   "still_sha256": "e1cede122a6b14aadcdb046563f4ce0fc5f84e217c4ffa62671f1aba09d9444d",
+   "film_sha256": "b069016d83efb8d6c0b76294afe222b490372f93e8b3e7ae7a3767b9a1a06571"
+  },
+  {
+   "variant_key": "standing_dumbbell_lateral_raise",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.07,
+    0.023,
+    0.955,
+    0.977
+   ],
+   "still_sha256": "e242f266df7daeb922232bfe4b25dc5b7c0e97aca76ccf1b33eabac963a19535",
+   "film_sha256": "b2f441ef9bae66659af4fe543cef267f5bfcf23e294c7f4b556682ea985a903e"
+  },
+  {
+   "variant_key": "standing_dumbbell_press",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.321,
+    0.219,
+    0.672,
+    0.976
+   ],
+   "still_sha256": "e5ead0efd7b127871ff2cba91b47294df62ab335ae6c07be2ddeb4621ac74baf",
+   "film_sha256": "cfe08b4e227e5991dea560cf2feb99ea3ce4ab9375fe004ef3d928668087a23d"
+  },
+  {
+   "variant_key": "standing_elephant_walk",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "standing",
+    "support": "floor"
+   },
+   "person": [
+    0.146,
+    0.022,
+    0.854,
+    0.973
+   ],
+   "still_sha256": "549ea814e8d6ad6fea6d31bf8e419c9368141d630f7b5b36f6eea9845be01d5f",
+   "film_sha256": "6a8950b5618d076df93fea5ed6c8e3891c53673a413d3d001ab2651dad6d81d9"
+  },
+  {
+   "variant_key": "standing_eye_level_rope_face_pull",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "rope",
+    "cable_height": "eye_level",
+    "position": "standing"
+   },
+   "person": [
+    0.124,
+    0.023,
+    0.52,
+    0.977
+   ],
+   "still_sha256": "fd5517b7104354b018c27ecf00b2b71e1b9245266b0e1c99f1a347b949d0c8e3",
+   "film_sha256": "693c5434d61997f5160c076ba8e646414ff266b531d05be4333acc9bd3fc296a"
+  },
+  {
+   "variant_key": "standing_hip_extension_supported",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "laterality": "unilateral",
+    "position": "standing",
+    "support": "chair"
+   },
+   "person": [
+    0.37,
+    0.024,
+    0.772,
+    0.977
+   ],
+   "still_sha256": "f8537809f2cef4fa874d9949bc75a2c98dbec06102d4bf0ad869d2140aeaea3c",
+   "film_sha256": "304a8b57125677be8a839bea993b3475d4faf70bb8d6490dd21345591e3204a9"
+  },
+  {
+   "variant_key": "standing_inchworm",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "floor"
+   },
+   "person": [
+    0.167,
+    0.49,
+    0.845,
+    0.958
+   ],
+   "still_sha256": "4eab78536fe461352debea30f422739c000a17f3cc820d9633432ca75c37e1e8",
+   "film_sha256": "bfb821bfffba5953e32c02269223f986a65076e9a12d3984e5a3a0ffaaa702d9"
+  },
+  {
+   "variant_key": "standing_jumping_jack",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.296,
+    0.031,
+    0.702,
+    0.939
+   ],
+   "still_sha256": "586959085b7bac6d86652287b13e8f3827f03dabddc06f4b9b7c94e34697dd1d",
+   "film_sha256": "0f52245a61b35fda6ef3025f1812612c5644a73b5f804ed848156d8e5e051d57"
+  },
+  {
+   "variant_key": "standing_leg_curl",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.253,
+    0.024,
+    0.724,
+    0.919
+   ],
+   "still_sha256": "d7b70883127d2749160b0a747001e35c96490272641d3e71afdaa0b7325383ad",
+   "film_sha256": "eabfc244fe1ae76ba30ea3c8d85d7076c42af83fc3e345eb5fc52823aedb7a4e"
+  },
+  {
+   "variant_key": "standing_machine_calf_raise",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "position": "standing"
+   },
+   "person": [
+    0.316,
+    0.024,
+    0.65,
+    0.92
+   ],
+   "still_sha256": "3511403a328044632cf0aa16a8904d0f7426b29b87614693df00b4b9aaf0ea22",
+   "film_sha256": "f8dbdce570a52743963a82e2c62f564b31ecbc731851fd23206fa424c2f5f011"
+  },
+  {
+   "variant_key": "standing_single_arm_cable_row",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "single_handle",
+    "laterality": "unilateral",
+    "position": "standing"
+   },
+   "person": [
+    0.185,
+    0.024,
+    0.596,
+    0.976
+   ],
+   "still_sha256": "b7244c9c173df3ee47795b87c4aff4e413c67130aa86d83c1baa03a4e6eb59ff",
+   "film_sha256": "3b69143e6bf78c9e8af60de785b940259bfc77aaea57f0afbf17d067cbc70457"
+  },
+  {
+   "variant_key": "standing_triceps_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "arm_path": "overhead",
+    "position": "standing"
+   },
+   "person": [
+    0.329,
+    0.023,
+    0.62,
+    0.976
+   ],
+   "still_sha256": "280f62ef311565224620e12ae48495d93eefaf9d977abb6444d934f956eb2d32",
+   "film_sha256": "0ebd2209e8b0d45523485bc8155de84f5de57c9b0d046aa512a9bad09f7d0c9c"
+  },
+  {
+   "variant_key": "standing_wall_ankle_rock",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "standing",
+    "support": "wall"
+   },
+   "person": [
+    0.22,
+    0.122,
+    0.81,
+    0.957
+   ],
+   "still_sha256": "fa5a5d7db98429e680d7cc050db9392d7f50471c5562588a12037dec792f033b",
+   "film_sha256": "9d2f8870386ae5c61cb61a6b92d09b9e70c2f190ef45934a26f44656c84ef2cf"
+  },
+  {
+   "variant_key": "standing_wall_calf_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "position": "standing",
+    "support": "wall"
+   },
+   "person": [
+    0.129,
+    0.049,
+    0.781,
+    0.977
+   ],
+   "still_sha256": "a917f1e391aa2b6a1ac8c9b72fc57a15796e489a55d8cb0f686d9bd41d510b79",
+   "film_sha256": "96f2598b890d151dbbdebdeef65aacfbca8d5bfcf21566cd5954da28a468d274"
+  },
+  {
+   "variant_key": "stationary_cycling",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {},
+   "person": [
+    0.3,
+    0.023,
+    0.674,
+    0.862
+   ],
+   "still_sha256": "1d416308d085cc8a6a5866b9f962e290da9aa3c0a8ad7b38b623120eebe4848d",
+   "film_sha256": "94936d5720057296d3a5d24d46f825cb654ec8a6eabf9a01431257327dca317d"
+  },
+  {
+   "variant_key": "stone_to_shoulder",
+   "variant_revision": 1,
+   "equipment_kind": "atlas_stone",
+   "facets": {
+    "load_destination": "shoulder"
+   },
+   "person": [
+    0.307,
+    0.025,
+    0.673,
+    0.976
+   ],
+   "still_sha256": "4412caeaaf42bf0c75c55b1bd5db4977c55f1e82469f91230f6f19c2a558bdfe",
+   "film_sha256": "c81400b6d2f362d4bc24f897630d9f912b8584f4918eba3ec7fc0620dfc47816"
+  },
+  {
+   "variant_key": "straight_bar_pushdown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar",
+    "grip": "pronated"
+   },
+   "person": [
+    0.256,
+    0.081,
+    0.498,
+    0.977
+   ],
+   "still_sha256": "bf1439d5e2cf29cbc79dd00c2d46ddd6ea40c5aaf13e437f8a7444d162cbdf6e",
+   "film_sha256": "8c2f358ecdf875f5be2d47a40f18482090669b5ada3936467aa516bf0af46697"
+  },
+  {
+   "variant_key": "strict_chest_to_bar",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "contact": "chest_to_bar",
+    "pull_style": "strict",
+    "support": "hanging_bar"
+   },
+   "person": [
+    0.353,
+    0.023,
+    0.66,
+    0.59
+   ],
+   "still_sha256": "93892d62a9b17062ce5b33fa415467f0aa84933c50877a78ec084b7ea2fe12fc",
+   "film_sha256": "f4ca4e285fd2b418afb5b8257a33a415b9c7772c471d09e8fdbe628eafa93709"
+  },
+  {
+   "variant_key": "sumo_deadlift",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "stance": "sumo"
+   },
+   "person": [
+    0.26,
+    0.295,
+    0.791,
+    0.965
+   ],
+   "still_sha256": "1d67b41a748a5b4177b6faea2718ca1e77a74dbce29b63dceb189d9e9d30dd00",
+   "film_sha256": "fa88ca5f8f6e8215dbb251c70c29a4e9b0d812eeaab337351f887253ef801f8d"
+  },
+  {
+   "variant_key": "supinated_barbell_row",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "grip": "supinated",
+    "position": "bent_over"
+   },
+   "person": [
+    0.373,
+    0.023,
+    0.742,
+    0.976
+   ],
+   "still_sha256": "32d7e8ed11f1b19c5e0fbea32e32ce9071217d1c657121fb75c95c1d60ce00f5",
+   "film_sha256": "51f6d378dcea24e22c45ff3bd379503bcd143045803975ba638adb02d9226859"
+  },
+  {
+   "variant_key": "supinated_pulldown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "straight_bar",
+    "grip": "supinated"
+   },
+   "person": [
+    0.259,
+    0.312,
+    0.665,
+    0.897
+   ],
+   "still_sha256": "17b5b0082178875385b17bde59bcd2db310b8570650b324b89b93bab50f57ecb",
+   "film_sha256": "9114b5c9ad49030bdfd2217d71bd8d55409ee7c86087710b1dd52297219f447d"
+  },
+  {
+   "variant_key": "supine_floor_leg_raise",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "position": "supine",
+    "support": "floor"
+   },
+   "person": [
+    0.068,
+    0.099,
+    0.653,
+    0.799
+   ],
+   "still_sha256": "787805799ab075e0ef699640f3538d3b3f3ed9a639180ab160d1c6ce91613e9e",
+   "film_sha256": "409d7de8d2dcdddddc7f91de5b7464d513db0c5a8f39f45036d951dcaf3994d3"
+  },
+  {
+   "variant_key": "supine_strap_hamstring_stretch",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "supine",
+    "support": "strap"
+   },
+   "person": [
+    0.023,
+    0.07,
+    0.892,
+    0.829
+   ],
+   "still_sha256": "107a4d08f0b9188e3fcf19bb7b2f2bf225a57de03c5068476f7221549ccd789d",
+   "film_sha256": "5b74d62e5c0b27200b56ccdcd5105208ac768421205ce5e865b4f36e0045423a"
+  },
+  {
+   "variant_key": "supine_windshield_wiper",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "position": "supine",
+    "rotation_path": "leg_sweep",
+    "support": "floor"
+   },
+   "person": [
+    0.023,
+    0.377,
+    0.976,
+    0.861
+   ],
+   "still_sha256": "e29b8c15474adbc2ed564fa8cf1f76b4a1315ee83b6de424109aedaef8b0da66",
+   "film_sha256": "a6588862e24c471d4bbc6d91b62006feb28c12b6f49bc1264f3ef81607586169"
+  },
+  {
+   "variant_key": "supported_single_leg_stand",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "contraction": "isometric",
+    "laterality": "unilateral",
+    "position": "standing",
+    "support": "wall"
+   },
+   "person": [
+    0.332,
+    0.061,
+    0.729,
+    0.949
+   ],
+   "still_sha256": "619c52ed56b8d2d1c1bf80ce234779670198adfd14d34ede4bd0e2ac6ea96362",
+   "film_sha256": "89623737260feba831d0ed59664c104ea6647eedee14e22654845492c468be51"
+  },
+  {
+   "variant_key": "suspension_fallout",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "arm_position": "straight",
+    "support": "suspension_trainer",
+    "suspension_contact": "hands"
+   },
+   "person": [
+    0.133,
+    0.433,
+    0.976,
+    0.958
+   ],
+   "still_sha256": "44829b6ad25523c4b30f169f42ccc8e945d33c0190dc35609a9bedcca7015b19",
+   "film_sha256": "a9ac795d6f16cd9f117bf3b3f2e2123f854804e0335a879ce5f9f24044558605"
+  },
+  {
+   "variant_key": "suspension_inverted_row",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "neutral",
+    "support": "suspension_trainer"
+   },
+   "person": [
+    0.264,
+    0.241,
+    0.726,
+    0.975
+   ],
+   "still_sha256": "2fd3e5ffa21c081f9d82fb262c97b037b87712e475b2b6f61d3c09c23aae367b",
+   "film_sha256": "61396fcd488689a2fa09b46070986379405734c425c43bff26cc5a5ee6a6b7cc"
+  },
+  {
+   "variant_key": "suspension_knee_tuck",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "suspension_trainer",
+    "suspension_contact": "feet"
+   },
+   "person": [
+    0.059,
+    0.441,
+    0.677,
+    0.938
+   ],
+   "still_sha256": "c4779aec24d8ca268534d50f1650bb649244be8f7d68fbfa5ce200652bd1314d",
+   "film_sha256": "3b9a5157862b8f5a43086a208f281c7cce26f8f23111994f875d3b8b346a5bdd"
+  },
+  {
+   "variant_key": "suspension_pike",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "knee_position": "straight",
+    "support": "suspension_trainer",
+    "suspension_contact": "feet"
+   },
+   "person": [
+    0.274,
+    0.376,
+    0.899,
+    0.899
+   ],
+   "still_sha256": "18b5ea5f2ad10903f62ab6251869899da555501d50cd9b1641f9031edf06fc32",
+   "film_sha256": "74807ab5bb1e320df944f9e7480e8306c1119b15e738d9efb514552bc8eb3b2c"
+  },
+  {
+   "variant_key": "suspension_power_pull",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "suspension_trainer",
+    "suspension_contact": "hands",
+    "trunk_action": "rotation"
+   },
+   "person": [
+    0.074,
+    0.336,
+    0.811,
+    0.864
+   ],
+   "still_sha256": "53b0400c8c4f85e70a6e52dd603d7fbe63cf371befba560dca43f2980e8df001",
+   "film_sha256": "d8acaebe98ccceb30f3166d94115f24c256508a136ba9ec2c556875a3b1a9434"
+  },
+  {
+   "variant_key": "suspension_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "suspension_trainer",
+    "suspension_contact": "feet"
+   },
+   "person": [
+    0.112,
+    0.601,
+    0.968,
+    0.908
+   ],
+   "still_sha256": "c9f3a15d166e956cef41b5b01b38e2df41dd7d243593c3c80f7b668269c532e4",
+   "film_sha256": "fa956429af55424e6214e2f828d9e36620fc03909903e52d4204e1e4e1457cfc"
+  },
+  {
+   "variant_key": "suspension_split_squat",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "support": "rear_foot_suspension"
+   },
+   "person": [
+    0.216,
+    0.25,
+    0.691,
+    0.977
+   ],
+   "still_sha256": "1c7719bfc47d15476bf3c6e4cb22391d00e4167bc31d847d78028739ca778f19",
+   "film_sha256": "c7893da9ff297ae2178c1050a6242fbb6c6183d3f8f3da9624b4947e36406b35"
+  },
+  {
+   "variant_key": "t_bar_row",
+   "variant_revision": 1,
+   "equipment_kind": "landmine",
+   "facets": {
+    "grip": "neutral"
+   },
+   "person": [
+    0.532,
+    0.023,
+    0.876,
+    0.811
+   ],
+   "still_sha256": "853b5ee181ee50083f2e138b0ee1863138509f7ee81c1e271ba344021b6d6ee9",
+   "film_sha256": "b9c3f4b07d15df32a7432fc7776cd8e78df9f38ece3f9fc3a15cf9adb64db27f"
+  },
+  {
+   "variant_key": "tall_clean",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "lift_start": "tall_pull_under",
+    "lift_type": "clean"
+   },
+   "person": [
+    0.285,
+    0.132,
+    0.732,
+    0.977
+   ],
+   "still_sha256": "6f4689dc7f34ae00de7c65d9433b81fd74c844e07a587e163075f39b86eacb4f",
+   "film_sha256": "e1f1b7f567efc5003d4f30186c4f4569f12184268610cb05bbe8fb8809e3c4e0"
+  },
+  {
+   "variant_key": "tire_flip",
+   "variant_revision": 1,
+   "equipment_kind": "tire",
+   "facets": {},
+   "person": [
+    0.028,
+    0.194,
+    0.488,
+    0.794
+   ],
+   "still_sha256": "24aa296ed5fc8143dad835e8ef9a166944f371cbe351d321f52b3765444ea5e0",
+   "film_sha256": "81234586af8267e72d14eec1f2585d6a1d9dd545477445cc42ab6a18b428397c"
+  },
+  {
+   "variant_key": "towel_curls",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "laterality": "unilateral",
+    "position": "seated",
+    "support": "chair"
+   },
+   "person": [
+    0.0,
+    0.0,
+    0.925,
+    0.682
+   ],
+   "still_sha256": "eb4b0655d7078b714916caf9df28b6645c4cd980cdd75bc48b6a485933367ac9",
+   "film_sha256": "3282187442fa4c29b63480aa7045017e5a086ddbf906e5ff62e10b7670dc0d68"
+  },
+  {
+   "variant_key": "trap_bar_deadlift",
+   "variant_revision": 1,
+   "equipment_kind": "trap_bar",
+   "facets": {
+    "grip": "neutral"
+   },
+   "person": [
+    0.353,
+    0.258,
+    0.671,
+    0.943
+   ],
+   "still_sha256": "f8f987dfdd75c9ac432a008c288ab2545d93629020a5a8965838e9795e69bf47",
+   "film_sha256": "8dfc239137168add0454a04fd6098d337caa2941e0cf392d7c0fa7e90bdbf90b"
+  },
+  {
+   "variant_key": "trap_bar_shrug",
+   "variant_revision": 1,
+   "equipment_kind": "trap_bar",
+   "facets": {
+    "grip": "neutral"
+   },
+   "person": [
+    0.325,
+    0.024,
+    0.697,
+    0.976
+   ],
+   "still_sha256": "2c84a962cf4083ec9e6cee728fc580cbda940af1fd47729f9e4927614288078e",
+   "film_sha256": "1e53ef5c9476287a3d8bacd2ca995aa84695f2e70fc1d47256c6b17437fbb914"
+  },
+  {
+   "variant_key": "treadmill_running",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {},
+   "person": [
+    0.317,
+    0.025,
+    0.673,
+    0.809
+   ],
+   "still_sha256": "ecfce359d60d40d4dd5ed709ef8c4211728d53711a3bf63f8ab148436ef5482e",
+   "film_sha256": "2c16a27afca125d6cf9f2072eb9f7a18dfaa5ae679dc88fcf313dcfa9051f0f7"
+  },
+  {
+   "variant_key": "treadmill_walking",
+   "variant_revision": 1,
+   "equipment_kind": "cardio_machine",
+   "facets": {},
+   "person": [
+    0.249,
+    0.034,
+    0.644,
+    0.813
+   ],
+   "still_sha256": "8e5825400e74300c8aa0a1c830a0fe7cda91bd718bd1583afddc201eb5abbf7c",
+   "film_sha256": "b42993cda65efe08c1e4cce337bee898be5e78efa610404b951c95a60fcf9e33"
+  },
+  {
+   "variant_key": "triangle_handle_t_bar_row",
+   "variant_revision": 1,
+   "equipment_kind": "landmine",
+   "facets": {
+    "attachment": "triangle_handle",
+    "grip": "neutral"
+   },
+   "person": [
+    0.078,
+    0.023,
+    0.476,
+    0.882
+   ],
+   "still_sha256": "3f6074e2dbda5dd247421c3258c0972caea65a54ae1b54402cab4e52791d9777",
+   "film_sha256": "b04b13b52d1f91a628aacc37876a98b814d0b42064198d35e2cff6b34ca81028"
+  },
+  {
+   "variant_key": "triangle_pushdown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "triangle_handle"
+   },
+   "person": [
+    0.458,
+    0.115,
+    0.774,
+    0.977
+   ],
+   "still_sha256": "9f7196614cf40354f34763fff245baa8557c52ef3f4b5372322946e17eb9b526",
+   "film_sha256": "8e182b5b34c80e89e9a2f346992b3bab784d50e5416b6f807edb267b031ec799"
+  },
+  {
+   "variant_key": "two_hand_kettlebell_swing",
+   "variant_revision": 1,
+   "equipment_kind": "kettlebell",
+   "facets": {},
+   "person": [
+    0.3,
+    0.023,
+    0.705,
+    0.976
+   ],
+   "still_sha256": "fe90334ec820c2ea6ccc3098c6be287f036e6306d9639cac769f078ec854ad8f",
+   "film_sha256": "949efa09ff8feb4712d5bc36b9ea71d4ba5d84dcb54464562435355794a2047b"
+  },
+  {
+   "variant_key": "v_bar_pushdown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "v_bar"
+   },
+   "person": [
+    0.232,
+    0.083,
+    0.488,
+    0.914
+   ],
+   "still_sha256": "112ed8e715cb3628b6c12902fc21d249faa522650901b83ac0ef840b3fd8a452",
+   "film_sha256": "3223b023f333f476f6255c18b3aad7edfdface0f57a608fffcc4176755b28a25"
+  },
+  {
+   "variant_key": "vertical_leg_press",
+   "variant_revision": 1,
+   "equipment_kind": "machine",
+   "facets": {
+    "machine_path": "vertical"
+   },
+   "person": [
+    0.096,
+    0.264,
+    0.656,
+    0.849
+   ],
+   "still_sha256": "3190830e7684a71950e441ddac46893de320d52361ddb7546613df737dfef407",
+   "film_sha256": "5634b825fe20ab5b79f64066f8622bf53a6cbfcba6c9f69561da232f42d0444a"
+  },
+  {
+   "variant_key": "walking_lunge",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "step_direction": "walking"
+   },
+   "person": [
+    0.282,
+    0.222,
+    0.706,
+    0.976
+   ],
+   "still_sha256": "5b26e09375c11df56c61fe96db5a12bf42524750fe872a5a85ab9350bce31e65",
+   "film_sha256": "485750c99af4dee54ecc7e149035c24c3b1a6dc97d120ccfd5a922f323c88402"
+  },
+  {
+   "variant_key": "wall_handstand_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "inverted",
+    "support": "wall"
+   },
+   "person": [
+    0.425,
+    0.11,
+    0.7,
+    0.977
+   ],
+   "still_sha256": "e9f3117ad3a9c1b73a9de75c17e4091ac60c589cdfb22eb821dbfb873ba798b4",
+   "film_sha256": "4602a4e7a4f29e3899f1c95a02c0d6390033e0534f3587b614f2c81c3d3eb825"
+  },
+  {
+   "variant_key": "wall_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "position": "standing",
+    "support": "wall"
+   },
+   "person": [
+    0.248,
+    0.098,
+    0.705,
+    0.934
+   ],
+   "still_sha256": "4de1db9f2cde0fd0f4d754225c119036e468fc1743307c988486f7474ba4fd27",
+   "film_sha256": "9423c899703d0840a4a93a1eef825ef93f68f3bfdd7bdb89060994d359f7c7c6"
+  },
+  {
+   "variant_key": "wall_sit",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "contraction": "isometric",
+    "support": "wall"
+   },
+   "person": [
+    0.348,
+    0.217,
+    0.783,
+    0.976
+   ],
+   "still_sha256": "7893498f2705a6cf4d630a70f1b9b0df064ce1aab128d502eeeac90b1ef18588",
+   "film_sha256": "2742c0b47b46ad107806dae42e868885e7be564fa1df30cae1a26102cd5bcfed"
+  },
+  {
+   "variant_key": "wall_walk",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "support": "wall"
+   },
+   "person": [
+    0.177,
+    0.168,
+    0.714,
+    0.956
+   ],
+   "still_sha256": "af0f777009af4e101a908657b909927d42122d67a94ac9b28bf3e2922cb9d85d",
+   "film_sha256": "ffa1a81c357cbcabcd5a2fd4ff32111d574c10f3e524e688160409bfc3877bfd"
+  },
+  {
+   "variant_key": "weighted_back_extension",
+   "variant_revision": 1,
+   "equipment_kind": "plate",
+   "facets": {
+    "load_mode": "added",
+    "support": "back_extension_bench"
+   },
+   "person": [
+    0.132,
+    0.023,
+    0.91,
+    0.895
+   ],
+   "still_sha256": "7276422a284833c3d32bd060924916d5b5664613abf7ddee09db5b5e28d7fda7",
+   "film_sha256": "90fe1789b61e7aaa5b67b169930317d7add645efca553ee48a2c23579c4a1b64"
+  },
+  {
+   "variant_key": "weighted_crunch",
+   "variant_revision": 1,
+   "equipment_kind": "plate",
+   "facets": {
+    "load_mode": "added",
+    "support": "floor"
+   },
+   "person": [
+    0.027,
+    0.258,
+    0.879,
+    0.709
+   ],
+   "still_sha256": "524387112c76f18e9c747801cb1e4cbf313a8007455ed7b641dbdc161f3f8ad5",
+   "film_sha256": "bd691cb61e9b3de70a75292510ab637c269348f72c04c2a84df5a927bd39abe0"
+  },
+  {
+   "variant_key": "weighted_dip",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "load_mode": "added",
+    "support": "parallel_bars"
+   },
+   "person": [
+    0.348,
+    0.174,
+    0.694,
+    0.756
+   ],
+   "still_sha256": "bcf6f78e56bd3b8cc89409f9728e779485e5cc553871e5324c4ecafd390154d3",
+   "film_sha256": "66e065178a4780bea7be53b057c949f339165ffa18d1d0d291e41be6d3f0d611"
+  },
+  {
+   "variant_key": "weighted_plank",
+   "variant_revision": 1,
+   "equipment_kind": "plate",
+   "facets": {
+    "load_mode": "added",
+    "support": "floor"
+   },
+   "person": [
+    0.053,
+    0.347,
+    0.94,
+    0.646
+   ],
+   "still_sha256": "890fc7f98e82a050f4642890d539a3b8da831282b4bcd9a14d5239fd22f3e524",
+   "film_sha256": "67ba8d2711413172e8e6bbc74b43a912285e8c588e4177a1909a134510097f9e"
+  },
+  {
+   "variant_key": "weighted_pull_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "grip": "pronated",
+    "load_mode": "added"
+   },
+   "person": [
+    0.393,
+    0.059,
+    0.758,
+    0.604
+   ],
+   "still_sha256": "925b8f1c38d692ffbc8a17605a52955685b3296c550546f7fa2ed006adaafcae",
+   "film_sha256": "9af0d16e5d3497418aaa63f7bb6fe0347aefc53800f74efe8d4c981fae85b9cb"
+  },
+  {
+   "variant_key": "weighted_push_up",
+   "variant_revision": 1,
+   "equipment_kind": "bodyweight",
+   "facets": {
+    "load_mode": "added"
+   },
+   "person": [
+    0.051,
+    0.317,
+    0.972,
+    0.788
+   ],
+   "still_sha256": "ca29745df601d6d645cfe4b6acb9754a361df2f10c3aceba4695d1dd58550b8f",
+   "film_sha256": "b5c6dde47d14df1bb2303adec3e11b4113360895a869d686f65aa0a7dafca16d"
+  },
+  {
+   "variant_key": "weighted_side_plank",
+   "variant_revision": 1,
+   "equipment_kind": "plate",
+   "facets": {
+    "load_mode": "added",
+    "position": "side_lying"
+   },
+   "person": [
+    0.111,
+    0.206,
+    0.932,
+    0.724
+   ],
+   "still_sha256": "2aa08a58f37842dfac22b90570e098b66684b07c53f453a6ac0efafbd1ba961f",
+   "film_sha256": "f7ac04615776911c47f41ea18d9ab48e204684991eb28f0416db51b1e9bca97f"
+  },
+  {
+   "variant_key": "wide_grip_pulldown",
+   "variant_revision": 1,
+   "equipment_kind": "cable",
+   "facets": {
+    "attachment": "wide_bar",
+    "grip": "pronated",
+    "grip_width": "wide"
+   },
+   "person": [
+    0.274,
+    0.297,
+    0.737,
+    0.894
+   ],
+   "still_sha256": "7ba20f3eb8bd4a7e358e466755f739bdb1d8fb92ce5829c63db833745de8e320",
+   "film_sha256": "31ddeaa1b725b78903090ae0e37091bbb61d55e1f9cadd91cb04ac48188bc740"
+  },
+  {
+   "variant_key": "zercher_squat",
+   "variant_revision": 1,
+   "equipment_kind": "barbell",
+   "facets": {
+    "bar_position": "elbow_crook"
+   },
+   "person": [
+    0.359,
+    0.265,
+    0.707,
+    0.977
+   ],
+   "still_sha256": "3d6d674d6e198369aea257589904254c23012e0deac20d2102918001480d8cb3",
+   "film_sha256": "3be853237a85032c438c956c512c571c77a21d1e5b66abeef05f9e22de30dfe9"
+  },
+  {
+   "variant_key": "zottman_curl",
+   "variant_revision": 1,
+   "equipment_kind": "dumbbell",
+   "facets": {
+    "grip": "phase_rotating"
+   },
+   "person": [
+    0.291,
+    0.024,
+    0.726,
+    0.977
+   ],
+   "still_sha256": "a5041c7f8c418667297323143967910ef0680cd822a0e5bd3b3748fbd53f96f6",
+   "film_sha256": "3dd12fa1917341e37dc7f93561375b29a35d9dac6ef8ec79982ca88a7697db2a"
+  }
+ ]
+}

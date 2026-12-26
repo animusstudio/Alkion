@@ -15,11 +15,15 @@ import 'package:alkion/store/schema.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/recovery/backup.dart';
+import 'package:alkion/recovery/profile_move_aside.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/generation_selection.dart';
+import 'package:alkion/sync/adapters/os_secret_store.dart';
 import 'package:alkion/ui/alkion_recovery/first_start_screen.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
@@ -90,9 +94,98 @@ Future<void> firstActionReady(WidgetTester tester) async {
   fail('First-start action did not finish its async storage check');
 }
 
+/// The Keychain of an iPhone whose earlier installation was signed in: notes
+/// how many screens were up when it was told to forget that.
+final class _EarlierSignIns extends FlutterSecureStorage {
+  _EarlierSignIns(this.presented);
+  final List<Widget> presented;
+  final deletedAt = <int>[];
+  bool refuses = false;
+
+  @override
+  Future<void> deleteAll({
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    deletedAt.add(presented.length);
+    if (refuses) throw PlatformException(code: 'synthetic');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(preloadAppFonts);
+
+  group('A4: iOS sign-ins of an earlier installation', () {
+    late Directory temp, root;
+    late List<Widget> presented;
+    late _EarlierSignIns earlier;
+    setUp(() async {
+      temp = await linkFreeTemp('alkion-earlier-sign-ins-');
+      addTearDown(() => temp.delete(recursive: true));
+      root = Directory('${temp.path}/${AlkionIdentity.applicationId}');
+      earlier = _EarlierSignIns(presented = []);
+    });
+    Future<void> launch() => launchAlkion(
+      root,
+      present: presented.add,
+      catalogLoader: () async => const CatalogInput(),
+      syncSecrets: OsSyncSecretStore(storage: earlier, isIOS: true),
+    );
+
+    test(
+      'go before the first screen, and never once a profile is there',
+      () async {
+        await launch();
+        expect(earlier.deletedAt, [0]);
+        final first = presented.single as AlkionFirstStartApp;
+        await first.startLocal();
+        await (presented.last as AlkionApp).runtime.close();
+        // Opened again in the same process, then as a new one.
+        await first.relaunch();
+        await (presented.last as AlkionApp).runtime.close();
+        await launch();
+        await (presented.last as AlkionApp).runtime.close();
+        expect(earlier.deletedAt, [0]);
+      },
+    );
+
+    test('that the Keychain does not give up hold nothing back', () async {
+      earlier.refuses = true;
+      await launch();
+      expect(earlier.deletedAt, [0]);
+      expect(presented.single, isA<AlkionFirstStartApp>());
+    });
+
+    final identity = 'local-profile.json';
+    for (final (name, path) in <(String, String Function())>[
+      ('a damaged profile', () => '${root.path}/$identity'),
+      ('an interrupted profile', () => '${root.path}/$identity.tmp'),
+      ('data without a profile', () => '${root.path}/profiles/left'),
+      ('a damaged Start new', () => preservedIntentPath(root.path)),
+      (
+        'a damaged first restore',
+        () => p.join(
+          freshPreparationDirectory(root.path, AlkionIdentity.applicationId),
+          'preparation.json',
+        ),
+      ),
+    ]) {
+      test('stay with $name', () async {
+        await (await File(
+          path(),
+        ).create(recursive: true)).writeAsString('damaged');
+        await launch();
+        expect(presented.single, isNot(isA<AlkionFirstStartApp>()));
+        expect(earlier.deletedAt, isEmpty);
+      });
+    }
+  });
+
   for (final reducedMotion in [false, true]) {
     testWidgets(
       'first-start loading takeover owns delayed failure (reduced motion: $reducedMotion)',

@@ -49,88 +49,52 @@ void main() {
 
   Finder sheetRow(int i) => find.byKey(ValueKey('sheet-action-$i'));
 
-  for (final code in ['en', 'de', 'es', 'it']) {
-    testWidgets(
-      'Appearance artwork picker selects, persists and updates body in $code',
-      (tester) async {
-        final semantics = tester.ensureSemantics();
-        await harness.open(tester);
-        await pumpProfile(tester, Locale(code));
-        final l = lookupAppLocalizations(Locale(code));
-        await scrollIntoView(
-          tester,
-          find.byType(ProfileScreen),
-          find.text(l.bodyArtworkStyle),
-        );
-        await tester.tap(find.text(l.bodyArtworkStyle));
-        await settleReal(tester, ticks: 10);
-        expect(
-          tester
-              .getSemantics(sheetRow(0))
-              .getSemanticsData()
-              .flagsCollection
-              .isSelected,
-          Tristate.isTrue,
-        );
-        await tester.tap(
-          find.descendant(
-            of: sheetRow(1),
-            matching: find.text(l.bodyFemaleArtwork),
-          ),
-        );
-        await settleReal(tester, ticks: 10);
-        expect(harness.settings.bodyStyle, 'female');
-        expect(find.byType(BottomSheet), findsNothing);
-        expect(find.text(l.bodyFemaleArtwork), findsOneWidget);
-        await tester.tap(find.text(l.bodyArtworkStyle));
-        await settleReal(tester, ticks: 10);
-        expect(
-          tester
-              .getSemantics(sheetRow(1))
-              .getSemanticsData()
-              .flagsCollection
-              .isSelected,
-          Tristate.isTrue,
-        );
-        await tester.runAsync(() async {
-          await harness.settings.flushPersistence();
-          final loaded = SettingsService.local(harness.database);
-          await loaded.load();
-          expect(loaded.bodyStyle, 'female');
-          loaded.dispose();
-        });
-        semantics.dispose();
-        // Both production artwork hosts observe the same saved preference.
-        await harness.unmount(tester);
-        await tester.pumpWidget(
-          harness.wrap(
-            Scaffold(
-              body: BodyFigure(
-                workload: calculateWorkoutWorkload(
-                  mode: WorkoutWorkloadMode.planned,
-                  exercises: const [],
-                ),
-              ),
-            ),
-            locale: Locale(code),
-          ),
-        );
-        await settleReal(tester, ticks: 5);
-        CharacterBody art() =>
-            tester.widget<CharacterBody>(find.byType(CharacterBody));
-        expect(art().style, CharacterBodyStyle.female);
-        await tester.tap(find.byType(CharacterBody));
-        await settleReal(tester, ticks: 10);
-        expect(art().compact, isFalse);
-        expect(art().style, CharacterBodyStyle.female);
-        expect(find.text(l.bodyArtworkStyle), findsNothing);
-        expect(find.text(l.bodyMaleArtwork), findsNothing);
-        expect(find.text(l.bodyFemaleArtwork), findsNothing);
-        expect(tester.takeException(), isNull);
-        await harness.unmount(tester);
-      },
+  testWidgets('the artwork style is no longer offered; a stored choice stays '
+      'and the figures still read it', (tester) async {
+    await harness.open(tester);
+    await tester.runAsync(
+      () => harness.settings.restoreSynced('body_style', 'female'),
     );
-  }
+    await pumpProfile(tester, const Locale('en'));
+    final l = lookupAppLocalizations(const Locale('en'));
+    // The rows around its old place are there.
+    await scrollIntoView(
+      tester,
+      find.byType(ProfileScreen),
+      find.byKey(const Key('profile-language')),
+    );
+    expect(find.text(l.bodyArtworkStyle), findsNothing);
+    expect(find.text(l.bodyFemaleArtwork), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('profile-theme-light')));
+    await settleReal(tester, ticks: 5);
+    await tester.runAsync(() async {
+      await harness.settings.flushPersistence();
+      final loaded = SettingsService.local(harness.database);
+      await loaded.load();
+      expect((loaded.mode, loaded.bodyStyle), ('light', 'female'));
+      loaded.dispose();
+    });
+    await harness.unmount(tester);
+    await tester.pumpWidget(
+      harness.wrap(
+        Scaffold(
+          body: BodyFigure(
+            workload: calculateWorkoutWorkload(
+              mode: WorkoutWorkloadMode.planned,
+              exercises: const [],
+            ),
+          ),
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 5);
+    expect(
+      tester.widget<CharacterBody>(find.byType(CharacterBody)).style,
+      CharacterBodyStyle.female,
+    );
+    expect(tester.takeException(), isNull);
+    await harness.unmount(tester);
+  });
 
   testWidgets('a failed unit write shows the write-failed dialog and stays '
       'owed until it lands', (tester) async {
@@ -185,7 +149,7 @@ void main() {
   });
 
   testWidgets(
-    'artwork write failure is visible and its owed selection retries',
+    'a failed settings write is visible and its owed selection retries',
     (tester) async {
       await harness.open(tester);
       late _RefusingPreferences database;
@@ -209,23 +173,21 @@ void main() {
       await scrollIntoView(
         tester,
         find.byType(ProfileScreen),
-        find.text('Artwork style'),
+        find.text('Language'),
       );
-      await tester.tap(find.text('Artwork style'));
+      await tester.tap(find.text('Language'));
       await settleReal(tester, ticks: 10);
-      await tester.tap(
-        find.descendant(of: sheetRow(1), matching: find.text('Female artwork')),
-      );
+      await tester.tap(find.text('Deutsch'));
       await settleReal(tester, ticks: 10);
       expect(find.text("Couldn't save"), findsOneWidget);
-      expect(settings.bodyStyle, 'female');
+      expect(settings.localeOverride, 'de');
       await tester.tap(find.text('OK'));
       await settleReal(tester, ticks: 10);
-      expect(find.text('Female artwork'), findsOneWidget);
+      expect(find.text('Deutsch'), findsOneWidget);
       await tester.runAsync(() async {
         final beforeRetry = SettingsService.local(harness.database);
         await beforeRetry.load();
-        expect(beforeRetry.bodyStyle, 'male');
+        expect(beforeRetry.localeOverride, isNull);
         beforeRetry.dispose();
       });
       database.refuse = false;
@@ -254,7 +216,7 @@ void main() {
       await tester.runAsync(() async {
         final afterRetry = SettingsService.local(harness.database);
         await afterRetry.load();
-        expect(afterRetry.bodyStyle, 'female');
+        expect(afterRetry.localeOverride, 'de');
         afterRetry.dispose();
       });
       expect(tester.takeException(), isNull);

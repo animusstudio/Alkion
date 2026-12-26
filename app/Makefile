@@ -11,7 +11,7 @@ override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
 .PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
-	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator and restore-ios-backup SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
+	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator, restore-ios-backup, sign-in-ios-simulator and browser-sign-in-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
 	$(FLUTTER) pub get --offline --enforce-lockfile
 # Explicit connected bootstrap for a fresh dependency cache; never upgrades.
@@ -70,8 +70,13 @@ test-bundles-check:
 # iPhone" can push the new one off the screen: erase it now and then.
 # start: the app as it is, freshly installed, for 30 seconds.
 # restore, after save and with its ALKION_OUTPUT: that backup in a fresh install.
-# The last three build the app first, unless IOS_APP names a built one.
-.PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup
+# After a PASS it leaves the app and its workout.
+# sign-in, after restore: name and password from Profile with real taps, to the
+# reference server on this Mac; to an empty ALKION_OUTPUT.
+# browser-sign-in, after sign-in and with its ALKION_OUTPUT: a fresh install, the
+# system's sign-in window (tool/oidc_code_stand_in.dart) and the workout back.
+# The last five build the app first, unless IOS_APP names a built one.
+.PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup sign-in-ios-simulator browser-sign-in-ios-simulator
 IOS_SIMULATOR_APP := build/ios/iphonesimulator/Runner.app
 IOS_APP ?=
 IOS_SIMULATOR_BUILD = $(FLUTTER) build ios --simulator --debug --no-pub
@@ -82,7 +87,7 @@ endef
 define IOS_SIMULATOR_RUN
 $(IOS_SIMULATOR_CHECK)
 $(if $(IOS_APP),,$(IOS_SIMULATOR_BUILD))
-python3 integration_test/ios_simulator.py $(1) --simulator "$${SIMULATOR}" --app "$(or $(IOS_APP),$(IOS_SIMULATOR_APP))" --output "$${ALKION_OUTPUT}"
+python3 integration_test/ios_simulator.py $(1) --simulator "$${SIMULATOR}" --app "$(or $(IOS_APP),$(IOS_SIMULATOR_APP))" --output "$${ALKION_OUTPUT}" --dart "$(DART)"
 endef
 test-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_CHECK)
@@ -96,6 +101,10 @@ start-ios-simulator: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,start)
 restore-ios-backup: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,restore)
+sign-in-ios-simulator: $(L10N_OUTPUT)
+	$(call IOS_SIMULATOR_RUN,sign-in)
+browser-sign-in-ios-simulator: $(L10N_OUTPUT)
+	$(call IOS_SIMULATOR_RUN,browser)
 format:
 	$(DART) format --output=none --set-exit-if-changed .
 fmt:
@@ -134,8 +143,10 @@ build-apk:
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	$(FLUTTER) build apk --debug --no-pub --flavor "$(ALKION_FLAVOR)"$(SYNC_DEFINES)
 	python3 tool/verify_body_models.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk"
+	python3 tool/exercise_media.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk"
 	python3 tool/verify_catalog_apk.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk" $(CATALOG_APPROVED_PAIR) --catalog-only
 build-apk-dev:
 	$(MAKE) build-apk ALKION_FLAVOR=dev
@@ -154,8 +165,10 @@ build-apk-local-test-release:
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-release.apk
+	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-release.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-release.apk $(CATALOG_APPROVED_PAIR) --platform android-arm64 --generated-jni-dir build/app/intermediates/flutter/devRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR}"
 	$(MAKE) verify-android-libraries
 # Profile-mode ARM64 Dev APK for Flutter timeline and timing runs, signed like
@@ -168,8 +181,10 @@ build-apk-local-test-profile:
 	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	$(FLUTTER) build apk --profile --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk
+	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk $(CATALOG_APPROVED_PAIR) --catalog-only
 # The store build (README, "Store build"): the signed bundle for a store and the
 # signed arm64 APK of the same version, supported flavor. The signing file that
@@ -191,6 +206,7 @@ define STORE_CHECK
 @test -d "$${ANDROID_HOME}/build-tools" || (echo 'Set ANDROID_HOME to the Android SDK.' >&2; exit 2)
 $(MAKE) verify-catalog-bundle
 $(MAKE) verify-body-models
+$(MAKE) verify-exercise-media
 endef
 STORE_VERIFY_CATALOG = python3 tool/verify_catalog_apk.py $(CATALOG_APPROVED_PAIR) --variant supportedRelease --generated-jni-dir build/app/intermediates/flutter/supportedRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR:-$${ANDROID_HOME}/ndk/28.2.13676358}" --apk
 STORE_VERIFY = python3 tool/verify_store_build.py --signing-file "$${ALKION_SIGNING_PROPERTIES}" --sdk-dir "$${ANDROID_HOME}"
@@ -206,6 +222,7 @@ build-store-bundle build-store-apk:
 store-bundle-steps:
 	ALKION_STORE_BUILD=bundle $(FLUTTER) build appbundle $(STORE_BUILD_OPTIONS) android-arm64,android-x64
 	python3 tool/verify_body_models.py --apk $(STORE_BUNDLE)
+	python3 tool/exercise_media.py --apk $(STORE_BUNDLE)
 	$(STORE_VERIFY_CATALOG) $(STORE_BUNDLE) --platform android-arm64
 	$(STORE_VERIFY_CATALOG) $(STORE_BUNDLE) --platform android-x64
 	$(MAKE) verify-android-libraries ANDROID_LIBRARIES_OF=supportedRelease
@@ -215,6 +232,7 @@ store-bundle-steps:
 store-apk-steps:
 	ALKION_STORE_BUILD=apk $(FLUTTER) build apk $(STORE_BUILD_OPTIONS) android-arm64
 	python3 tool/verify_body_models.py --apk $(STORE_APK)
+	python3 tool/exercise_media.py --apk $(STORE_APK)
 	$(STORE_VERIFY_CATALOG) $(STORE_APK) --platform android-arm64
 	$(MAKE) verify-android-libraries ANDROID_LIBRARIES_OF=supportedRelease
 	$(STORE_VERIFY) --apk $(STORE_APK)
@@ -257,8 +275,10 @@ sync-reference-server:
 .PHONY: build-character-body-preview verify-body-models test-body-models
 build-character-body-preview:
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	ALKION_BODY_PREVIEW_OFFLINE=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target lib/character_body_preview.dart
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
+	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
 # Fails when the release app holds an Android library that the licenses page
 # does not list. Needs android/gradlew, which the first APK build creates.
 .PHONY: verify-android-libraries test-android-libraries
@@ -271,14 +291,23 @@ verify-body-models:
 	python3 tool/verify_body_models.py
 test-body-models:
 	python3 -m unittest discover -s tool -p test_verify_body_models.py
+# The stills and films of assets/exercise_media/. After a new set, write the
+# Dart table with `python3 tool/exercise_media.py --write` in this folder.
+.PHONY: verify-exercise-media test-exercise-media
+verify-exercise-media:
+	python3 tool/exercise_media.py
+test-exercise-media:
+	python3 -m unittest discover -s tool -p test_exercise_media.py
 
 # Separate offline, synthetic ARM64 artifact. Build only; never install a device.
 .PHONY: build-character-body-preview-isolated
 build-character-body-preview-isolated:
 	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug signer directory.' >&2; exit 2)
 	$(MAKE) verify-body-models
+	$(MAKE) verify-exercise-media
 	ALKION_ISOLATED_BODY_PREVIEW=1 ALKION_BODY_PREVIEW_OFFLINE=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target-platform android-arm64 --target lib/character_body_preview.dart
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
+	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk
 	cp -- build/app/outputs/flutter-apk/app-dev-debug.apk build/app/outputs/flutter-apk/alkion-body-preview-isolated-debug.apk
 
 # Rebuild approved brand PNGs, then the existing Android resource set and the

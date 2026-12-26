@@ -8,11 +8,15 @@
 
 /* Begin PBXBuildFile section */
 		F11E00000000000000000001 /* FilesTaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E00000000000000000002 /* FilesTaps.swift */; };
+		F11E0000000000000000000D /* Taps.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E0000000000000000000E /* Taps.swift */; };
+		F11E0000000000000000000F /* SignInTaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E00000000000000000010 /* SignInTaps.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		F11E00000000000000000002 /* FilesTaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesTaps.swift; sourceTree = "<group>"; };
 		F11E00000000000000000003 /* AlkionFiles.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AlkionFiles.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F11E0000000000000000000E /* Taps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Taps.swift; sourceTree = "<group>"; };
+		F11E00000000000000000010 /* SignInTaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInTaps.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -20,6 +24,8 @@
 			isa = PBXGroup;
 			children = (
 				F11E00000000000000000002 /* FilesTaps.swift */,
+				F11E0000000000000000000E /* Taps.swift */,
+				F11E00000000000000000010 /* SignInTaps.swift */,
 				F11E00000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -84,6 +90,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				F11E00000000000000000001 /* FilesTaps.swift in Sources */,
+				F11E0000000000000000000D /* Taps.swift in Sources */,
+				F11E0000000000000000000F /* SignInTaps.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

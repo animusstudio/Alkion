@@ -3,7 +3,7 @@
 Every build of Alkion ships the same exercise catalog and loads it at launch, with
 no flag, environment variable or private input. The data lives in
 `app/assets/catalog/` and is licensed CC BY-SA 4.0 to the extent rights exist,
-separately from the AGPL software and the artwork (see
+separately from the AGPL software and the exercise pictures and films (see
 [licensing](licensing.md#exercise-catalog-data)). The plan is
 [Ship the public catalog in every build](../plans/2026-11-23-public-catalog-bundle.md).
 Earlier plans ([integration](../plans/2026-10-29-exercise-catalog-integration.md),
@@ -42,8 +42,8 @@ schemas under `schemas/`, and the notices `LICENSE.txt`, `NOTICE.md` and
 Names and search terms are in English and Italian; browse group names and
 synonyms are in English, Italian, German and Spanish. Muscle roles cite sources
 through structured fields only (title, publisher, link and status); no quotation
-or study text is included. The artwork set is wider than the public catalog, so
-artwork files can exist for exercises the catalog does not contain.
+or study text is included. Each exercise has one still
+and one film, under their own license ([exercise media](exercise-media.md)).
 
 Unreviewed editorial content is labelled in the bundle's
 [`PROVENANCE.md`](../../app/assets/catalog/PROVENANCE.md) (and repeated in its
@@ -91,8 +91,8 @@ Importing a different pair also means changing the three constants above first
 
 - the counts in this page and in `test/catalog/real_public_bundle_test.dart`;
 - the two rows `test/catalog/catalog_load_record.dart` names in its header;
-- the artwork review page, `python3 app/tool/prepare_artwork_library.py --write`
-  ([exercise media](exercise-media.md#numbered-local-review-library));
+- the stills, films and manifest for the new revision, with their Dart table
+  ([exercise media](exercise-media.md#bringing-in-a-new-set));
 - the names it replaces, added to `test/fixtures/catalog_earlier_names.txt` when a
   published bundle showed them; and
 - a section in the [acceptance record](acceptance.md).

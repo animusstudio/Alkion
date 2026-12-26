@@ -8,7 +8,6 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/exercise_block.dart';
-import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
@@ -16,7 +15,6 @@ import 'package:alkion/units/unit_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 
 import '../support/app_fonts.dart';
 import '../support/catalog_rows.dart';
@@ -50,19 +48,6 @@ CatalogSelectionEvidence _artSelection(
     variantRevision: variant.revision,
     bundleDigest: state.bundle.digest,
   );
-}
-
-/// Settings whose body style changes without a store.
-class _BodyStyleSettings extends SettingsService {
-  _BodyStyleSettings(this._style);
-  String _style;
-  @override
-  String get bodyStyle => _style;
-  @override
-  Future<void> setBodyStyle(String value) async {
-    _style = value;
-    notifyListeners();
-  }
 }
 
 const _exercise = Exercise(
@@ -114,7 +99,6 @@ void main() {
   Widget host(
     BlockState block, {
     Brightness brightness = Brightness.dark,
-    SettingsService? settings,
     bool scoped = true,
     double width = 412,
     double textScale = 1,
@@ -135,12 +119,6 @@ void main() {
       valuesEditorBuilder: (_) => const SizedBox.shrink(),
     );
     if (scoped) child = CatalogScope(state: catalog, child: child);
-    if (settings != null) {
-      child = ChangeNotifierProvider<SettingsService>.value(
-        value: settings,
-        child: child,
-      );
-    }
     return MediaQuery(
       data: MediaQueryData(
         size: Size(width, 900),
@@ -167,41 +145,35 @@ void main() {
   final title = find.byKey(const ValueKey('block-title-e1'));
   final thumbnail = find.byKey(const ValueKey('block-thumbnail-e1'));
 
-  for (final (style, folder) in [
-    ('male', '/images/'),
-    ('female', '/female/'),
-  ]) {
-    testWidgets('the header shows the $style artwork, the count at the start '
-        'of the line under the name', (tester) async {
-      final settings = _BodyStyleSettings(style);
-      addTearDown(settings.dispose);
-      await tester.pumpWidget(
-        host(_block(_artSelection(catalog)), settings: settings),
-      );
-      final art = tester.widget<CatalogArtworkThumbnail>(
-        find.descendant(
-          of: thumbnail,
-          matching: find.byType(CatalogArtworkThumbnail),
-        ),
-      );
-      expect(art.artwork.asset, contains(folder));
-      expect(tester.getSize(thumbnail), const Size(44, 48));
-      expect(find.byKey(const Key('slot-thumbnail-neutral')), findsNothing);
+  testWidgets('the header shows the artwork, the count at the start of the '
+      'line under the name', (tester) async {
+    await tester.pumpWidget(host(_block(_artSelection(catalog))));
+    final art = tester.widget<CatalogArtworkThumbnail>(
+      find.descendant(
+        of: thumbnail,
+        matching: find.byType(CatalogArtworkThumbnail),
+      ),
+    );
+    expect(
+      art.artwork.still,
+      'assets/exercise_media/stills/barbell_bench_press.webp',
+    );
+    expect(tester.getSize(thumbnail), const Size(44, 48));
+    expect(find.byKey(const Key('slot-thumbnail-neutral')), findsNothing);
 
-      final count = find.descendant(of: progress, matching: find.text('1/2'));
-      expect(count, findsOneWidget);
-      final name = tester.getRect(title);
-      final at = tester.getRect(count);
-      expect(at.top, greaterThanOrEqualTo(name.bottom), reason: 'under');
-      expect(at.left, moreOrLessEquals(name.left), reason: 'at its start');
-      expect(
-        tester.getRect(thumbnail).right,
-        lessThan(name.left),
-        reason: 'the artwork leads the header',
-      );
-      expect(find.byKey(const ValueKey('block-badge-e1')), findsNothing);
-    });
-  }
+    final count = find.descendant(of: progress, matching: find.text('1/2'));
+    expect(count, findsOneWidget);
+    final name = tester.getRect(title);
+    final at = tester.getRect(count);
+    expect(at.top, greaterThanOrEqualTo(name.bottom), reason: 'under');
+    expect(at.left, moreOrLessEquals(name.left), reason: 'at its start');
+    expect(
+      tester.getRect(thumbnail).right,
+      lessThan(name.left),
+      reason: 'the artwork leads the header',
+    );
+    expect(find.byKey(const ValueKey('block-badge-e1')), findsNothing);
+  });
 
   testWidgets('without artwork the header shows the neutral tile', (
     tester,

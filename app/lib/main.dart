@@ -40,6 +40,7 @@ import 'sync/connection.dart';
 import 'sync/connection_record.dart';
 import 'sync/profile_sync.dart';
 import 'theme/app_theme.dart';
+import 'theme/exercise_look.dart';
 import 'theme/workout_canvas.dart';
 import 'ui/alkion_recovery/recovery_app.dart';
 import 'ui/alkion_recovery/first_start_screen.dart';
@@ -580,8 +581,11 @@ Future<void> main() async {
   // Android only: the display's highest rate while the app moves.
   MotionFrameRate.install();
   PowerSave.install();
-  // After the first frame, so the shader never holds it back.
-  WidgetsBinding.instance.addPostFrameCallback((_) => WaveField.install());
+  // After the first frame, so the shaders never hold it back.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    WaveField.install();
+    ExerciseLook.install();
+  });
   // Before anything renders, including the launch failure screen.
   GoogleFonts.config.allowRuntimeFetching = false;
   // The bundled catalog check needs only the assets, so it starts before the
@@ -652,20 +656,30 @@ Future<void> launchAlkion(
   void Function(Widget app) present = runApp,
   Future<CatalogInput> Function()? catalogLoader,
   StartedCatalogLoad? startedCatalog,
+  @visibleForTesting OsSyncSecretStore? syncSecrets,
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // Never hands on [startedCatalog]: this launch can fail before any runtime
   // open took it (an unreadable root, an interrupted move or restore), and
   // Try again or a restore must then load afresh, not get this launch's
   // catalog.
-  Future<void> relaunch() =>
-      launchAlkion(root, present: present, catalogLoader: catalogLoader);
+  Future<void> relaunch() => launchAlkion(
+    root,
+    present: present,
+    catalogLoader: catalogLoader,
+    syncSecrets: syncSecrets,
+  );
   try {
     // An interrupted Start new finishes before any profile is resolved.
     await ProfileMoveAside(root).resume();
     final service = RestoreService(root);
     final fresh = await service.freshState();
     if (fresh != null) {
+      final secrets = syncSecrets ?? OsSyncSecretStore();
+      // No profile here, so nothing names the sign-ins that iOS kept from an
+      // earlier installation. A profile this app cannot open threw above, one
+      // set aside is never opened again, and a backup holds no sign-in.
+      await secrets.forgetEarlierInstallation();
       // The first page can sign in before any profile exists; the connection
       // waits in memory for its profile.
       final pendingSync = PendingSyncRecords();
@@ -691,7 +705,7 @@ Future<void> launchAlkion(
           startLocal: () => startLocal(),
           syncEntry: SyncEntry(
             controller: SyncConnectionController(
-              secrets: OsSyncSecretStore(),
+              secrets: secrets,
               records: pendingSync,
             ),
             start: () => startLocal(syncRecord: pendingSync.record),

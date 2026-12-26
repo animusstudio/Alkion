@@ -54,11 +54,14 @@ class AlkionLicensesPage extends StatelessWidget {
             ]),
           ),
           _CreditRow(
+            key: const Key('licenses-artwork'),
             title: l.licensesArtwork,
-            credit: 'psychonaut0 (2026), CC BY-SA 4.0. Unmodified.',
+            credit:
+                'psychonaut0 (2026), CC BY-NC-ND 4.0. '
+                'Muscles from $bodyParts3dCredit.',
             onTap: () => _read(context, l.licensesArtwork, const [
-              'assets/exercise_artwork/NOTICE.md',
-              _ccBySa,
+              'assets/exercise_media/NOTICE.md',
+              'assets/licenses/CC-BY-NC-ND-4.0.txt',
             ]),
           ),
           _CreditRow(

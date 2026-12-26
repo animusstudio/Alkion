@@ -30,6 +30,10 @@ and a restart without a file picks a new epoch, as the protocol requires.
 The server is `app/tool/sync_reference/`; it uses `dart:io` and the `crypto`
 package the app already has.
 
+`app/tool/oidc_code_stand_in.dart --data FILE` serves the same file behind an
+`oidc_code` sign-in with a page to tap. It is only for the iOS simulator check:
+it accepts one return address and asks nobody who they are.
+
 In-process tests have two hooks on `ReferenceServer`, neither reachable over
 HTTP: `reset({epoch})` forgets all data and changes the epoch, and
 `forget(collection, id)` loses one record without changing the epoch, as a

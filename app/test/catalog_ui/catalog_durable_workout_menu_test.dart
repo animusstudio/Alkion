@@ -36,7 +36,7 @@ import '../catalog/catalog_fixture.dart';
 import '../support/app_fonts.dart';
 import '../support/sheet_rows.dart';
 import '../support/screen_harness.dart'
-    show RealZoneDatabase, setPhone, settleReal;
+    show RealZoneDatabase, setPhone, settleReal, verticalScrollableIn;
 
 const _transition = Duration(milliseconds: 300);
 
@@ -149,11 +149,52 @@ class _DurableWorkout {
   AppLocalizations labels(WidgetTester tester) =>
       AppLocalizations.of(tester.element(find.byType(ActiveSessionScreen)));
 
-  Future<void> openBlockMenu(WidgetTester tester) async {
-    final menu = find.byKey(ValueKey('block-menu-${exercise.id}'));
-    await tester.ensureVisible(menu);
+  /// Adds [choice] as the workout's next exercise.
+  Future<BlockState> add(WidgetTester tester, CatalogChoice choice) async {
+    await tester.runAsync(() async {
+      final added = await catalog.materialize(
+        choice,
+        ExerciseRepository.local(database),
+        locale: 'en',
+      );
+      await controller.addCatalogBlock(
+        added,
+        catalog.selectionFor(choice)!,
+        sessionRepo: SessionRepository.local(database),
+      );
+    });
+    await tester.pump(_transition);
+    await tester.pump(_transition);
+    return controller.draft.blocks.last;
+  }
+
+  /// Scrolls to the menu button of [of], which the list builds on the way.
+  Future<Finder> revealMenu(WidgetTester tester, {BlockState? of}) async {
+    final id = (of ?? block).exercise.id;
+    final menu = find.byKey(ValueKey('block-menu-$id'));
+    await tester.scrollUntilVisible(
+      menu,
+      200,
+      scrollable: verticalScrollableIn(find.byType(ActiveSessionScreen)),
+    );
     await tester.pump();
+    return menu;
+  }
+
+  Future<void> openBlockMenu(WidgetTester tester, {BlockState? of}) async {
+    final menu = await revealMenu(tester, of: of);
     await tester.tap(menu);
+    await tester.pump(_transition);
+    await tester.pump(_transition);
+  }
+
+  /// Opens the exercise page from the menu of [of].
+  Future<void> openPage(WidgetTester tester, {BlockState? of}) async {
+    await openBlockMenu(tester, of: of);
+    final action = find.text(labels(tester).sessionShowExercise);
+    await tester.ensureVisible(action);
+    await tester.pump(_transition);
+    await tester.tap(action);
     await tester.pump(_transition);
     await tester.pump(_transition);
   }
@@ -286,10 +327,12 @@ Future<void> _finishPast(
 void main() {
   setUpAll(preloadAppFonts);
 
-  // Plan 2026-12-18 D5, A7, and supersets S11: one exercise menu of six rows
+  // Plan 2026-12-18 D5, A7, and supersets S11: one exercise menu of seven rows
   // with an icon each; Reorder is disabled with one exercise; Add again and
   // Use in this day are gone; Add warm-up adds a warm-up to this exercise.
-  testWidgets('the exercise menu holds its six rows in order', (tester) async {
+  testWidgets('the exercise menu holds its seven rows in order', (
+    tester,
+  ) async {
     final w = await _DurableWorkout.open(tester);
     final l = w.labels(tester);
     final before = await w.exerciseCount(tester);
@@ -299,6 +342,7 @@ void main() {
     expect(sheetRows(tester), [
       (label: l.sessionAddSet, icon: AlkionGlyph.add, enabled: true),
       (label: l.sessionAddWarmupSet, icon: AlkionGlyph.flame, enabled: true),
+      (label: l.sessionShowExercise, icon: AlkionGlyph.play, enabled: true),
       (label: l.catalogChangeSetup, icon: AlkionGlyph.edit, enabled: true),
       (label: l.sessionSupersetWith, icon: AlkionGlyph.link, enabled: true),
       (
@@ -326,6 +370,99 @@ void main() {
       block.catalogSelection!.compatibilityKey,
     );
     expect(await w.exerciseCount(tester), before);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Plan 2026-12-26 A7: the page of the menu's exercise, and nothing else.
+  testWidgets('"Show exercise" opens that exercise\'s page and leaves the '
+      'workout as it was', (tester) async {
+    final w = await _DurableWorkout.open(tester);
+    final l = w.labels(tester);
+    final variant = w.catalog.bundle.variants.values.firstWhere(
+      (v) => v.equipmentKind == 'cable',
+    );
+    final second = await w.add(tester, CatalogChoice.variant(variant.id));
+    second.expanded = false;
+    // A typed value that no log has confirmed.
+    final ruler = find.byKey(const Key('catalog-ruler-reported_load'));
+    await tester.ensureVisible(ruler);
+    await tester.tap(ruler);
+    await tester.pump(_transition);
+    await tester.pump(_transition);
+    await tester.enterText(find.byKey(const Key('number-entry-field')), '62.5');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('number-entry-done')));
+    await tester.pump(_transition);
+    await tester.pump(_transition);
+    final typed = w.controller.liveSet!.set;
+    expect(typed.catalog!.metrics['reported_load']!.raw, '62.5');
+    expect(typed.done, isFalse);
+    await w.revealMenu(tester, of: second);
+    final list = tester
+        .state<ScrollableState>(
+          verticalScrollableIn(find.byType(ActiveSessionScreen)),
+        )
+        .position;
+    final scrolled = list.pixels;
+    expect(scrolled, greaterThan(0));
+    final draft = jsonEncode(w.controller.draft.toJson());
+    final restStart = w.controller.restStart;
+    expect(restStart, isNotNull);
+
+    await w.openPage(tester, of: second);
+    final page = find.byType(BottomSheet);
+    Finder onPage(String text) =>
+        find.descendant(of: page, matching: find.text(text));
+    expect(onPage(l.catalogDetails), findsOneWidget);
+    expect(
+      onPage(w.catalog.index('en').variantLabel(variant.id)),
+      findsOneWidget,
+    );
+    expect(onPage(CatalogLabels('en').equipment('cable')), findsOneWidget);
+    // Read-only, as from the plan's day view.
+    expect(find.byKey(const Key('catalog-details-favorite')), findsNothing);
+
+    await tester.tap(find.byTooltip(l.commonDone));
+    await tester.pump(_transition);
+    await tester.pump(_transition);
+    expect(page, findsNothing);
+    expect(jsonEncode(w.controller.draft.toJson()), draft);
+    expect(w.controller.liveSet!.set, same(typed));
+    expect(w.controller.restStart, restStart);
+    expect(w.controller.restTotal, 600);
+    expect(list.pixels, scrolled);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the menu of a custom exercise has no "Show exercise"', (
+    tester,
+  ) async {
+    final w = await _DurableWorkout.open(tester);
+    final l = w.labels(tester);
+    final custom = await w.add(
+      tester,
+      CatalogChoice.custom('Synthetic own', 'load_reps', id: 'synthetic-own'),
+    );
+    await w.openBlockMenu(tester, of: custom);
+    final rows = [for (final row in sheetRows(tester)) row.label];
+    expect(rows, contains(l.sessionAddWarmupSet));
+    expect(rows, isNot(contains(l.sessionShowExercise)));
+  });
+
+  testWidgets('a workout discarded under the open exercise page leaves the '
+      'page closable', (tester) async {
+    final w = await _DurableWorkout.open(tester);
+    final done = find.byTooltip(w.labels(tester).commonDone);
+    await w.openPage(tester);
+    expect(done, findsOneWidget);
+    await tester.runAsync(w.controller.discard);
+    await tester.pump();
+    expect(w.controller.hasSession, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.tap(done);
+    await tester.pump(_transition);
+    await tester.pump(_transition);
+    expect(done, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
