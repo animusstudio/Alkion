@@ -17,5 +17,8 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     documents = IosDocuments(messenger: engineBridge.applicationRegistrar.messenger())
     secureWindow = IosSecureWindow(messenger: engineBridge.applicationRegistrar.messenger())
+    engineBridge.applicationRegistrar.register(
+      IosCharacterBodyFactory(messenger: engineBridge.applicationRegistrar.messenger()),
+      withId: IosCharacterBodyFactory.viewType)
   }
 }
