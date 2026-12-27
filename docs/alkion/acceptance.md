@@ -6,6 +6,28 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## The body figure on the iOS simulator, 2026-12-27
+
+[Plan](../plans/2026-12-27-ios-body-figure.md) T1 to T3, branch `feat/ios-body-figure-20261227`
+(baseline `48cfca1f`, code `cfa787cf`).
+
+- `ios.yml` run 52161748127 (macOS 26 on Apple silicon, Xcode 26.6, iPhone 17 with iOS 26.5, debug): pass.
+- The figure shows in Explore, Today and Progress. In Explore a tap on the chest, the core or the thighs
+  selects that muscle and a drag turns the figure, also after the app was in the background. A logged set
+  colours the chest on Today while the workout runs and in Progress after it. The pictures were looked at.
+- The process of the figure's page was ended on purpose, once in front and once in the background: the
+  figure loaded again by itself and answered a tap.
+- A real finger, through Apple's test tool, selected the chest and turned the figure.
+- The built app holds exactly the approved figure files.
+- `app-ci` run 52161748169 on the same commit: `analyze` and the full suite pass. Nothing under `app/android`
+  or `app/assets/character_body` changed, and Android's widgets around the figure are the same.
+- The first run failed: the app asked the page for an answer before the page's modules had run, and showed
+  "Artwork unavailable". It now waits for them.
+- After that run, a page that iOS ends more than once while the figure is out of sight no longer counts as failed.
+- Known: after such a reload the slow first turn on Today can play once more. If only the system's graphics
+  process ends, the page reports an error, as on Android.
+- Not checked: a real iPhone, so neither speed nor memory; iOS 15 to 26.4; a missing file on iOS.
+
 ## New exercise pictures and films: host, emulators and phone, 2026-12-26
 
 [Plan](../plans/2026-12-26-exercise-films.md) T1 to T7, branch `feat/exercise-films-20261226`

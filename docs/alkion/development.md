@@ -1,6 +1,6 @@
 # Alkion development and qualified driver handoff
 
-2026-12-27 · [The body figure on iOS](../plans/2026-12-27-ios-body-figure.md) · Approved.
+2026-12-27 · [The body figure on iOS](../plans/2026-12-27-ios-body-figure.md) · Done.
 2026-12-25 · [Sign-in and sync on iOS](../plans/2026-12-25-ios-sign-in-and-sync.md) · Done.
 2026-12-24 · [Files and backups on iOS](../plans/2026-12-24-ios-files-and-backups.md) · Done.
 2026-12-24 · [Alkion starts on the iOS simulator](../plans/2026-12-24-ios-first-start.md) · Done.
@@ -447,10 +447,10 @@ Profile close waits for the running cycle before the store closes.
 A development app ("Alkion Dev", `dev.animusstudio.alkion.dev`, iPhone, iOS 15 or newer, no signing)
 in `app/ios/`. `.github/workflows/ios.yml` builds it on a GitHub Mac and uses it on a simulator for
 every pull request that touches `app/`: the native file functions on the Mac itself, then first
-start, a workout, the exercise page with its film, History, close and open again, the five tabs, the
-plain app for 30 seconds, a backup saved and restored in a new installation with real taps through the
-system's file dialogs, and two sign-ins with real taps against stand-in servers on the Mac: in the app,
-and in the system's window.
+start, a workout, the exercise page with its film, the body figure in Explore, Today and Progress,
+History, close and open again, the five tabs, the plain app for 30 seconds, a backup saved and restored
+in a new installation with real taps through the system's file dialogs, and two sign-ins with real taps against stand-in servers on the Mac: in the app,
+and in the system's window. At last a real finger taps and turns the figure.
 On a Mac, `make -C app` runs these with `test-ios-simulator`, `save-ios-backup`, `start-ios-simulator`,
 `restore-ios-backup`, `sign-in-ios-simulator` and `browser-sign-in-ios-simulator`, in this order. They take
 `SIMULATOR`, the id of a booted simulator, and `ALKION_OUTPUT`, the full path of an empty folder (for the
@@ -472,6 +472,14 @@ phone.
   that finds no profile deletes them. It works on an unsigned simulator build, without entitlements.
 - The browser sign-in is `ASWebAuthenticationSession` in a private window: no cookies are kept or reused.
   Its return address needs no entry in `Info.plist`.
+- The body figure is `ios/Runner/IosCharacterBody.swift`: Android's page (`assets/character_body/`), unchanged,
+  in a `WKWebView` that can load only a fixed list of the app's own files. A change to the list, the content
+  rules or the limits goes into `CharacterBodyView.kt` too; `test/ui/character_body_hosts_test.dart` compares
+  them. The Xcode project takes the figure's files from Android's folder, so there is one copy.
+- WebKit calls that page loaded before its modules have run, so the app waits for them. It draws the page only
+  while the view is painted, so the view lies below the glyph skeleton, nearly transparent, until it is ready.
+- iOS ends the page's process to free memory. The figure then loads again by itself.
+- Flutter's own pictures (`toImage`) leave native views out; the check uses the simulator's.
 - iOS has no switch against screenshots: while a password or code is asked for, the cover of
   `ios/Runner/IosSecureWindow.swift` hides the screen only in the app switcher.
 - The taps (`integration_test/ios_files/`) use Apple's own screens: the save dialog opens on the list of
@@ -487,9 +495,8 @@ phone.
 
 Missing, in likely order:
 
-1. The body figure: its renderer can run in `WKWebView`; until then "Artwork unavailable" shows.
-2. The workout notification, the screen staying on, the frame rate, battery saver and reduced motion.
-3. A real iPhone, signing, the `supported` variant, speed, iCloud Drive, the question about the local
+1. The workout notification, the screen staying on, the frame rate, battery saver and reduced motion.
+2. A real iPhone, signing, the `supported` variant, speed (the body figure's too), iCloud Drive, the question about the local
    network, sign-in on a locked phone. All of it is unproven. To decide
    before: whether the phone's own iCloud backup includes Alkion's data. iOS includes it unless told
    otherwise, Android is told not to, and a copied phone would share the installation identity.

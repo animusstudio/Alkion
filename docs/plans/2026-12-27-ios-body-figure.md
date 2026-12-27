@@ -1,6 +1,6 @@
 # The body figure on iOS
 
-Date: 2026-12-27. Lane: **Standard**. Status: **Approved** by the owner on 2026-12-27, being built.
+Date: 2026-12-27. Lane: **Standard**. Status: **Done** on 2026-12-27, approved by the owner the same day.
 Parent: [development](../alkion/development.md#ios).
 Related: [the bundled body figure](2026-12-23-body-figure-replacement.md),
 [Alkion starts on the iOS simulator](2026-12-24-ios-first-start.md).
@@ -64,13 +64,13 @@ frame rate, battery saver, signing, store identity.
 
 ## Tasks
 
-- [ ] **T1 The iOS view** (D1 to D6; A1, A3 to A8). `ios/Runner/IosCharacterBody.swift`, `AppDelegate.swift`,
+- [x] **T1 The iOS view** (D1 to D6; A1, A3 to A8). `ios/Runner/IosCharacterBody.swift`, `AppDelegate.swift`,
   `Runner.xcodeproj/project.pbxproj`, `lib/ui/character_body.dart`, `tool/verify_body_models.py` and its test,
   `test/ui/character_body_test.dart`, the test that compares the lists. In `app_flow.dart`, Today waits for the figure to be ready
   instead of expecting the message. Standard code.
-- [ ] **T2 The check** (D7; A1 to A3). `integration_test/{app_flow.dart,ios_simulator.py}`, `ios.yml`, the `Makefile` for the check of
+- [x] **T2 The check** (D7; A1 to A3). `integration_test/{app_flow.dart,ios_simulator.py}`, `ios.yml`, the `Makefile` for the check of
   the built app. The steps join the existing flow, so nothing is built again. Standard code. Checks: the workflow.
-- [ ] **T3 Record.** Results in [acceptance](../alkion/acceptance.md); the iOS part of development; `app/AGENTS.md`; `AGENTS.md`
+- [x] **T3 Record.** Results in [acceptance](../alkion/acceptance.md); the iOS part of development; `app/AGENTS.md`; `AGENTS.md`
   if a line there is no longer true. Docs.
 
 T1 first, with an early push: its first run answers the open questions below. One review for T1 and T2 together. The tests
@@ -91,4 +91,11 @@ of a task run once, by its implementer, and CI runs everything.
 - **Older iOS.** The check runs on iOS 26.5 only. iOS 15 gets the added function but is not tried.
 - **A simulator proves no speed.** Whether the figure turns smoothly, and how much battery and memory it takes, needs a real iPhone.
 
-Next: the first run on a Mac.
+## Result
+
+All three tasks done. GitHub's Macs draw the figure. One difference from Android: iOS draws the page only while its view
+is painted, so the view lies nearly transparent below the skeleton and fades in, instead of being opened cell by
+cell. The code was reviewed twice without a blocking finding; the findings are fixed, except that a reloaded figure
+can repeat its first turn on Today. Results: [acceptance](../alkion/acceptance.md).
+
+Next: the owner's approval to merge.
