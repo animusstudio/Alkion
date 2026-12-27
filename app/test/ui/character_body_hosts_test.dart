@@ -117,6 +117,69 @@ void main() {
     expect(swift, contains('maxPitch = Double.pi / 4'));
   });
 
+  test('both allow the same values', () {
+    /// The numbers and the strings that each side states for one value.
+    void equal(String what, String kotlinOrJava, String inSwift) {
+      List<Object> values(String text) => [
+        ...strings(text),
+        for (final match in RegExp(r'\d+(\.\d+)?').allMatches(
+          text.replaceAll('_', '').replaceAll(RegExp(r'"[^"]*"|\.{2,3}'), ' '),
+        ))
+          double.parse(match[0]!),
+      ];
+      expect(values(kotlinOrJava), isNotEmpty, reason: what);
+      expect(values(inSwift), values(kotlinOrJava), reason: what);
+    }
+
+    equal(
+      'styles',
+      part(kotlin, r'map\["style"\] !in listOf\((.*?)\)'),
+      part(swift, r'\[([^\]]*)\]\.contains\(style\)'),
+    );
+    equal(
+      'themes',
+      part(kotlin, r'map\["theme"\] !in listOf\((.*?)\)'),
+      part(swift, r'\[([^\]]*)\]\.contains\(theme\)'),
+    );
+    equal(
+      'states',
+      part(kotlin, r'status !in listOf\((.*?)\)'),
+      part(swift, r'\[([^\]]*)\]\.contains\(status\)'),
+    );
+    equal(
+      'colours',
+      part(kotlin, r'it !in (\d+\.\.\d+) \}'),
+      '0 ${part(swift, r'bodyInteger\(\$0\)\.map \{ \$0 <= (\d+) \}')}',
+    );
+    equal(
+      'scores',
+      part(kotlin, r'it\.toDouble\(\) !in (\S+) \}'),
+      part(swift, r'bodyNumber\(\$0\)\.map \{ \((\S+)\)\.contains'),
+    );
+    equal(
+      'whole numbers',
+      part(guard, r'longValue\(\) <= (\d+)L'),
+      part(swift, r'\(0\.\.\.([\d_]+)\)\.contains\(number'),
+    );
+    equal(
+      'zoom',
+      part(guard, r'if \((zoom < \d+ \|\| zoom > \d+)\)'),
+      part(swift, r'\((\d+\.\.\.\d+)\)\.contains\(zoom\)'),
+    );
+    final reach = part(guard, r'doubleValue\(\)\) > (\(zoom - 1\) / 2)\)');
+    for (final axis in ['x', 'y']) {
+      expect(swift, contains('abs($axis) <= $reach'));
+    }
+    expect(swift, contains('abs(pitch) <= maxPitch'));
+    for (final angle in ['yaw', 'turn']) {
+      expect(kotlin, contains('$angle < 0 || $angle >= Math.PI * 2'));
+      expect(swift, contains('bodyAngle(map["$angle"]) != nil'));
+    }
+    expect(swift, contains('angle >= 0, angle < Double.pi * 2'));
+    expect(guard, contains('n < 0 || n >= 1'));
+    expect(swift, contains(r'$0 >= 0 && $0 < 1'));
+  });
+
   test('iOS registers the view and takes the figure from Android', () {
     const name = 'dev.animusstudio.alkion/character-body';
     expect(kotlin, contains('"$name/\$id"'));
