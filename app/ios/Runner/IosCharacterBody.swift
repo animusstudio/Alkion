@@ -82,8 +82,13 @@ private final class BodySurface: NSObject {
 
   /// The whole state each time, so a late one never brings back an older one.
   /// The reset is what lets a page that started unseen load once it is seen;
-  /// the page ignores it from the second time on.
+  /// the page ignores it from the second time on. WebKit calls the page loaded
+  /// before its modules have run, so the first state waits for them, 10 s of the
+  /// page's own time at most.
   private static let update = """
+    for (let turn = 0; !window.AlkionBody && turn < 200; turn++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
     const body = window.AlkionBody;
     if (!body) return false;
     body.hostPaused(paused);
@@ -436,8 +441,8 @@ private final class BodySurface: NSObject {
 }
 
 extension BodySurface: WKNavigationDelegate {
-  /// Only the page itself, once a load: no link, no other window, no reload. The name
-  /// for Objective-C turns a signature that does not fit into a build error.
+  /// Only the page itself, once a load: no link, no other window, no reload. The
+  /// name for Objective-C turns a signature that does not fit into a build error.
   @objc(webView:decidePolicyForNavigationAction:decisionHandler:)
   func webView(
     _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -450,7 +455,7 @@ extension BodySurface: WKNavigationDelegate {
     decisionHandler(allowed ? .allow : .cancel)
   }
 
-  /// The page's scripts have run by now.
+  /// The page is there; its modules may still be on their way.
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     loaded = true
     send()
