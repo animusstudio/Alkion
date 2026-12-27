@@ -13,8 +13,6 @@ Free and open source. Works offline. No account, no ads.
   <a href="#install-it"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/button-app-store-dark.svg"><img src="docs/assets/brand/button-app-store-light.svg" height="52" alt="Coming soon on the App Store"></picture></a>
 </p>
 
-**The first Alkion release is on its way.** Until then the download is the old app, Reps 0.18.1. Alkion is a separate app: what you log in Reps does not move over.
-
 <p>
   <img src="docs/assets/screens/today.png" width="33.3333%" alt="Today: the next training day with the sets for each muscle, and a 3D figure with these muscles in orange."
   ><img src="docs/assets/screens/workout.png" width="33.3333%" alt="A running workout: deadlift warm-ups and a top set are logged, the rest timer runs, and the next set is 2.5 kg heavier than last time."
@@ -50,9 +48,9 @@ You need Android 7 or newer on a 64-bit (arm64) phone.
 1. Open the [newest release](https://github.com/animusstudio/Alkion/releases/latest) on your phone and tap the file that ends in `.apk`.
 2. Open it. Android asks once whether your browser may install apps: allow it.
 3. Tap **Install**.
-4. For rest alerts with the screen off, allow notifications when Alkion asks. On Android 14 and newer, also allow **Alarms & reminders** in Android's settings for Alkion, so that they come on time.
+4. For rest alerts with the screen off, allow notifications and, on Android 14 and newer, **Alarms & reminders** when Alkion asks. Without the second one the alert can come late.
 
-A newer Alkion goes over the old one, and your data stays. Google Play and the App Store come later.
+A newer Alkion goes over the old one, and your data stays. The app doesn't tell you about updates: [Obtainium](https://github.com/ImranR98/Obtainium) can do that, or choose Watch, Custom, Releases on this page. Google Play and the App Store come later.
 
 Something wrong or missing? [Tell us](https://github.com/animusstudio/Alkion/issues).
 
@@ -89,7 +87,7 @@ Please [open an issue](https://github.com/animusstudio/Alkion/issues) before you
 
 ## Where it comes from
 
-Alkion grew out of Reps, a workout tracker with an optional server. [Reps 0.18.1](https://github.com/animusstudio/Alkion/releases/tag/v0.18.1) was its last release. The server is no longer part of this repository; [what was removed](docs/alkion/legacy-retirement.md) is written down.
+Alkion grew out of Reps, a workout tracker with an optional server. [Reps 0.18.1](https://github.com/animusstudio/Alkion/releases/tag/v0.18.1) was its last release. Alkion is a separate app: what you log in Reps does not move over. The server is no longer part of this repository; [what was removed](docs/alkion/legacy-retirement.md) is written down.
 
 ## License
 
