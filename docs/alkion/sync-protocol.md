@@ -760,7 +760,9 @@ One record per setting; the record ID equals `key`. Synced keys:
 | `bodyweight_goal` | `cut`, `bulk` or `maintain`. |
 
 Never synced, because they describe one device or one installation:
-`notifications_explained` (whether the notification explainer was shown), the
+`notifications_explained` (whether the notification explainer was shown),
+`exact_alarms_offered` (whether Android's switch for exact alarms was offered;
+added on 2026-12-27, before the first release, with no change for a server), the
 goal set-up state, onboarding, order choices, and any key the app keeps for its
 own connection. A server MUST keep a key it does not know; an app ignores a key
 it does not know and keeps the record. A setting is never deleted: the app

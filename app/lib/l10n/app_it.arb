@@ -572,6 +572,8 @@
   "alkionNotificationsExplainBody": "Alkion mostra il timer di recupero in una notifica e vibra quando il recupero finisce.",
   "alkionNotificationsExplainLater": "Non ora",
   "alkionNotificationsExplainContinue": "Continua",
+  "exactAlarmsOfferTitle": "Avvisi di recupero puntuali",
+  "exactAlarmsOfferBody": "A schermo spento, Android può ritardare l’avviso di fine recupero. Per riceverlo in tempo, attiva Sveglie e promemoria per Alkion nella pagina successiva.",
   "sessionSaveFailedMessage": "Impossibile salvare l’allenamento. Riprova.",
   "bodyViewFront": "Fronte",
   "bodyViewBack": "Retro",

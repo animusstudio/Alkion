@@ -572,6 +572,8 @@
   "alkionNotificationsExplainBody": "Alkion zeigt den Pausentimer in einer Benachrichtigung und vibriert, wenn die Pause endet.",
   "alkionNotificationsExplainLater": "Nicht jetzt",
   "alkionNotificationsExplainContinue": "Weiter",
+  "exactAlarmsOfferTitle": "Pausenende pünktlich melden",
+  "exactAlarmsOfferBody": "Ist der Bildschirm aus, meldet Android das Ende der Pause manchmal zu spät. Damit die Meldung pünktlich kommt, schalte auf der nächsten Seite „Wecker und Erinnerungen“ für Alkion ein.",
   "sessionSaveFailedMessage": "Training konnte nicht gespeichert werden. Versuche es erneut.",
   "bodyViewFront": "Vorne",
   "bodyViewBack": "Hinten",

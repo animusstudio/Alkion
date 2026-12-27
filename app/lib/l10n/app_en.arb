@@ -1297,11 +1297,19 @@
   },
   "alkionNotificationsExplainLater": "Not now",
   "@alkionNotificationsExplainLater": {
-    "description": "Declines the notification explainer without asking for permission."
+    "description": "Declines the notification explainer or the offer of exact alarms."
   },
   "alkionNotificationsExplainContinue": "Continue",
   "@alkionNotificationsExplainContinue": {
-    "description": "Continues to the Android notification permission prompt."
+    "description": "Continues to Android's notification prompt or to its page for exact alarms."
+  },
+  "exactAlarmsOfferTitle": "Rest alerts on time",
+  "@exactAlarmsOfferTitle": {
+    "description": "Title of the one-time dialog that offers Android's switch for exact alarms."
+  },
+  "exactAlarmsOfferBody": "When the screen is off, Android may delay your rest alert. To get it on time, turn on Alarms & reminders for Alkion on the next page.",
+  "@exactAlarmsOfferBody": {
+    "description": "Why the switch helps and what to do. 'Alarms & reminders' is Android's own name for the switch: use Android's name in each language."
   },
   "sessionSaveFailedMessage": "Couldn't save your workout. Try again.",
   "bodyViewFront": "Front",

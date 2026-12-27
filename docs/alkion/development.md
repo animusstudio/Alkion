@@ -523,7 +523,10 @@ CATALOG_EXPORT=<folder>` ([catalog](exercise-catalog.md),
 Since 2026-11-08, History and Progress show no `reps-compat/1` compatibility
 caption; the derivation, its numbers and its exports are unchanged. When exact
 alarms are not allowed, rest notifications fall back to inexact scheduling
-without a separate "may be delayed" notice. Since 2026-11-11 the rest
+without a separate "may be delayed" notice. Since 2026-12-27 a workout start
+offers Android's switch for exact alarms once, after the notification question,
+when notifications are allowed and exact alarms are not
+(`shell/notification_explainer.dart`). Since 2026-11-11 the rest
 notification's +30s and Skip rest act in the background through a durable
 intent journal that the app applies at its next drain
 ([notification actions](recovery.md#notification-actions)); the local release

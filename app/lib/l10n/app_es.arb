@@ -572,6 +572,8 @@
   "alkionNotificationsExplainBody": "Alkion muestra el temporizador de descanso en una notificación y vibra cuando termina el descanso.",
   "alkionNotificationsExplainLater": "Ahora no",
   "alkionNotificationsExplainContinue": "Continuar",
+  "exactAlarmsOfferTitle": "Avisos de descanso puntuales",
+  "exactAlarmsOfferBody": "Con la pantalla apagada, Android puede retrasar el aviso de fin del descanso. Para recibirlo a tiempo, activa Alarmas y recordatorios para Alkion en la página siguiente.",
   "sessionSaveFailedMessage": "No se pudo guardar el entrenamiento. Inténtalo de nuevo.",
   "bodyViewFront": "Frente",
   "bodyViewBack": "Espalda",

@@ -117,9 +117,15 @@ Future<void> startSession(
     }
     if (!context.mounted) return;
     // Admitted and built, not yet registered: the one-time notification
-    // explainer (and any permission prompt) comes before the workout opens,
-    // never in the middle of it.
+    // explainer (and any permission prompt) and the one-time offer of exact
+    // alarms come before the workout opens, never in the middle of it.
     await explainNotificationsOnce(
+      context,
+      notifier: manager.notifier,
+      settings: settings,
+    );
+    if (!context.mounted) return;
+    await offerExactAlarmsOnce(
       context,
       notifier: manager.notifier,
       settings: settings,
