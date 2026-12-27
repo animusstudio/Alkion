@@ -300,8 +300,10 @@ class SettingsService extends ChangeNotifier {
   bool get notificationsExplained => _notificationsExplained;
   bool _exactAlarmsOffered = false;
 
-  /// Whether Android's switch for exact alarms was offered on this phone. Not
-  /// synced; an absent key reads as not yet offered.
+  /// Whether Android's switch for exact alarms was offered by this
+  /// installation. Not synced; an absent key reads as not yet offered. A
+  /// restore treats both answers as this installation's own
+  /// (`installationSettingKeys`).
   bool get exactAlarmsOffered => _exactAlarmsOffered;
   bool _keepScreenOn = true;
 

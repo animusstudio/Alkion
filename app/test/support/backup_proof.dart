@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -329,10 +330,34 @@ Map<String, Object?> _evidence(Map<String, Object?> review) =>
           as Map,
     );
 
+const _questions = {'notifications_explained', 'exact_alarms_offered'};
+bool _settingsRow(Map<String, Object?> row) =>
+    row['state_kind'] == 'semanticSetting' && row['state_key'] == 'settings';
+Map<String, Object?> _settings(Map<String, Object?> row) => Map.of(
+  jsonDecode(
+        utf8.decode(
+          base64.decode((row['payload_bytes'] as Map)['blob_base64'] as String),
+        ),
+      )
+      as Map<String, Object?>,
+);
+Map<String, Object?> _payload(Map<String, Object?> settings) => {
+  'blob_base64': base64.encode(localBytes(settings)),
+};
+String _withoutQuestions(Map<String, Object?> row) =>
+    _canon(_settings(row)..removeWhere((k, _) => _questions.contains(k)));
+Set<String> _questionsAsked(CoveredState state) => {
+  for (final row in state.tables['local_state']!)
+    if (_settingsRow(row))
+      for (final key in _questions)
+        if (_settings(row)[key] == true) key,
+};
+
 /// Specification check of a restored generation against the verified backup
 /// and the previous generation. Every table equals the backup except the
-/// documented selection changes; every previous row the backup lacks or holds
-/// differently is retained by exactly one exact-byte review. Returns the
+/// documented selection changes and the one-time questions, which stay this
+/// installation's own; every previous row the backup lacks or holds differently
+/// is retained by exactly one exact-byte review. Returns the
 /// violations; empty means the restored generation qualifies.
 List<String> restoreViolations({
   required CoveredState backup,
@@ -371,10 +396,25 @@ List<String> restoreViolations({
   if (_canon(restored.tables['profile_state']) != _canon([profile])) {
     violations.add('profile_state is not the selected generation');
   }
+  // The answers to the one-time questions belong to one installation.
+  final asked = {
+    if (backup.tables['profile_state']!.single['installation_id'] ==
+        intent['installation_id'])
+      ..._questionsAsked(backup),
+    if (previous != null) ..._questionsAsked(previous),
+  };
   final local = [
     for (final row in backup.tables['local_state']!)
       if (!_connectionRecord('local_state', row))
-        {...row, 'generation': generation},
+        {
+          ...row,
+          'generation': generation,
+          if (_settingsRow(row) && !setEquals(asked, _questionsAsked(backup)))
+            'payload_bytes': _payload({
+              ..._settings(row)..removeWhere((k, _) => _questions.contains(k)),
+              for (final key in asked) key: true,
+            }),
+        },
   ];
   if (_canon(restored.tables['local_state']) != _canon(local)) {
     violations.add('local_state differs beyond generation adoption');
@@ -431,6 +471,10 @@ List<String> restoreViolations({
           expectedNewer.add(
             _canon([table, 'newer_than_backup', e.value, null]),
           );
+        } else if (table == 'local_state' &&
+            _settingsRow(backed) &&
+            _withoutQuestions(backed) == _withoutQuestions(e.value)) {
+          // Only what the restore keeps by itself differs.
         } else if (strip(backed) != strip(e.value)) {
           expectedNewer.add(
             _canon([table, 'changed_since_backup', e.value, backed]),
