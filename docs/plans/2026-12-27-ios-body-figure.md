@@ -51,7 +51,8 @@ frame rate, battery saver, signing, store identity.
 
 ## Acceptance
 
-- **A1** On the simulator, after a logged workout, Today shows the figure, with the trained muscles coloured.
+- **A1** On the simulator, Today shows the figure. While a workout with a logged set runs, and in Progress after it, the
+  trained muscles are coloured. (Today after a finished workout without a plan is neutral, on Android too.)
 - **A2** In Explore a tap on a muscle selects that muscle, and a drag turns the figure.
 - **A3** After going to the background and back, and after changing tabs, the figure is still there and answers.
 - **A4** Loading looks as on Android: the glyph skeleton lies above the native view and dissolves; the background shows
@@ -90,4 +91,4 @@ of a task run once, by its implementer, and CI runs everything.
 - **Older iOS.** The check runs on iOS 26.5 only. iOS 15 gets the added function but is not tried.
 - **A simulator proves no speed.** Whether the figure turns smoothly, and how much battery and memory it takes, needs a real iPhone.
 
-Next: T1 and T2, then the first run on a Mac.
+Next: the first run on a Mac.
