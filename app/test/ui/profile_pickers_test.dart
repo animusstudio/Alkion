@@ -65,7 +65,11 @@ void main() {
     );
     expect(find.text(l.bodyArtworkStyle), findsNothing);
     expect(find.text(l.bodyFemaleArtwork), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('profile-theme-light')));
+    // The scroll to the language row can leave the theme row above the screen.
+    final light = find.byKey(const ValueKey('profile-theme-light'));
+    await tester.ensureVisible(light);
+    await tester.pump();
+    await tester.tap(light);
     await settleReal(tester, ticks: 5);
     await tester.runAsync(() async {
       await harness.settings.flushPersistence();
