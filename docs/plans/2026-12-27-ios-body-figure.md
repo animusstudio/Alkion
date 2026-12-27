@@ -1,6 +1,6 @@
 # The body figure on iOS
 
-Date: 2026-12-27. Lane: **Standard**. Status: **Proposed**, waits for the owner's approval.
+Date: 2026-12-27. Lane: **Standard**. Status: **Approved** by the owner on 2026-12-27, being built.
 Parent: [development](../alkion/development.md#ios).
 Related: [the bundled body figure](2026-12-23-body-figure-replacement.md),
 [Alkion starts on the iOS simulator](2026-12-24-ios-first-start.md).
@@ -77,7 +77,7 @@ of a task run once, by its implementer, and CI runs everything.
 
 ## Owner decision
 
-- **O1 Pushes while it is being built.** As in the last three plans: approving this plan also covers pushes to this one public
+- **O1 Pushes while it is being built.** Given 2026-12-27. As in the last three plans: approving this plan also covers pushes to this one public
   branch (a draft pull request), never forced, each after the outgoing-range check and only within the files named above.
   Merging needs its own approval.
 
@@ -90,4 +90,4 @@ of a task run once, by its implementer, and CI runs everything.
 - **Older iOS.** The check runs on iOS 26.5 only. iOS 15 gets the added function but is not tried.
 - **A simulator proves no speed.** Whether the figure turns smoothly, and how much battery and memory it takes, needs a real iPhone.
 
-Next: the owner's approval.
+Next: T1 and T2, then the first run on a Mac.
