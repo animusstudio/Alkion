@@ -38,7 +38,7 @@ Read in the code and in WebKit's public source; none of it has been tried on iOS
 - **D4 Flutter keeps the fingers.** The web view takes no touch, does not scroll or zoom and is hidden from VoiceOver;
   turning, tapping and the spoken labels are the shared Dart code. It is see-through, so the waves show behind it.
 - **D5 It rests when nobody sees it**: in the background and while hidden, as on Android. When iOS ends the web view's
-  process, the figure reports an error and the existing retry makes a new one.
+  process, the figure loads again by itself; only a second end before it is ready shows the error.
 - **D6 No kept view at first.** Android keeps one finished view to open Explore faster. iOS makes a new one each time until a
   real iPhone shows that this is too slow.
 - **D7 A real picture.** For the figure, the check takes the simulator's own screenshot, and tests that the figure's area is
