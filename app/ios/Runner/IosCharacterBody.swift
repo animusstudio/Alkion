@@ -108,10 +108,18 @@ private final class BodySurface: NSObject {
 
   private let channel: FlutterMethodChannel
   private let server: BodyFileServer
+  /// Counts the loads of the page, so that nothing late from one that ended
+  /// is taken for the next one's.
+  private var page = 0
+  private var navigation: WKNavigation?
   private var opened = false
   private var loaded = false
-  /// Broken for good, as when iOS ended the page's process: a retry in Dart
-  /// makes a new view.
+  /// iOS ended the page's process while nobody saw it; the page is loaded
+  /// again when the app is back in front.
+  private var ended = false
+  /// The page was loaded again in front of the person and is not ready yet.
+  private var reopened = false
+  /// Broken for good: a retry in Dart makes a new view.
   private var failed = false
   private var closed = false
   private var paused: Bool
@@ -170,8 +178,17 @@ private final class BodySurface: NSObject {
     center.addObserver(
       self, selector: #selector(willEnterForeground),
       name: UIApplication.willEnterForegroundNotification, object: nil)
+    open()
+  }
+
+  private func open() {
     guard let index = URL(string: bodyOrigin + "index.html") else { return }
-    web.load(URLRequest(url: index))
+    page += 1
+    ended = false
+    opened = false
+    loaded = false
+    evaluating = false
+    navigation = web.load(URLRequest(url: index))
   }
 
   func close() {
@@ -183,7 +200,7 @@ private final class BodySurface: NSObject {
     NotificationCenter.default.removeObserver(self)
     web.navigationDelegate = nil
     web.stopLoading()
-    server.close()
+    server.forgetTasks()
     web.configuration.userContentController.removeAllUserScripts()
     web.configuration.userContentController.removeScriptMessageHandler(
       forName: Self.messageName)
@@ -196,6 +213,7 @@ private final class BodySurface: NSObject {
     guard value != paused else { return }
     paused = value
     invalidatePick()
+    if ended, !paused { open() }
     send()
   }
 
@@ -264,17 +282,19 @@ private final class BodySurface: NSObject {
     guard !closed, !failed, loaded, waiting, !evaluating else { return }
     waiting = false
     evaluating = true
+    let page = self.page
     var state: [String: Any] = ["paused": paused, "display": NSNull(), "pick": NSNull()]
     if let display { state["display"] = display.message }
     if let pick { state["pick"] = pick.request.message }
     // The method behind Swift's `callAsyncJavaScript`. That one is in a library
     // that some iOS 18 simulators lack, and the app then does not start.
     web.__callAsyncJavaScript(Self.update, arguments: state, inFrame: nil, in: .page) {
-      [weak self] value, _ in
-      guard let self, !self.closed, !self.failed else { return }
+      [weak self] value, error in
+      guard let self, !self.closed, !self.failed, page == self.page else { return }
       self.evaluating = false
-      // No page to talk to: one of its scripts is missing or broken.
-      guard value as? Bool == true else {
+      // No page to talk to: one of its scripts is missing or broken. Any other
+      // error comes from the end of the process, which is reported on its own.
+      if value as? Bool == false || (error as? WKError)?.code == .javaScriptExceptionOccurred {
         self.fail()
         return
       }
@@ -289,7 +309,41 @@ private final class BodySurface: NSObject {
     web.isHidden = true
     channel.invokeMethod(
       "status", arguments: ["version": bodyProtocol, "status": "error", "yaw": 0.0])
-    bodyLog.error("The page of the figure ended")
+    bodyLog.error("The page of the figure failed")
+  }
+
+  /// iOS ends the process of a page to free memory, mostly in the background.
+  /// The figure comes back by itself, but a page that ends again before it was
+  /// ready does so in front of the person only once.
+  private func processEnded() {
+    guard !closed, !failed else { return }
+    bodyLog.error("The process of the figure's page ended")
+    guard paused || !reopened else {
+      fail()
+      return
+    }
+    invalidatePick()
+    server.forgetTasks()
+    page += 1
+    loaded = false
+    evaluating = false
+    channel.invokeMethod(
+      "status", arguments: ["version": bodyProtocol, "status": "loading", "yaw": 0.0])
+    if paused {
+      ended = true
+    } else {
+      reopened = true
+      open()
+    }
+  }
+
+  /// A load that the end of the process cut off is not a failure.
+  private func loadFailed(_ navigation: WKNavigation?, _ error: Error) {
+    guard !loaded, !ended, navigation === self.navigation,
+      (error as? URLError)?.code != .cancelled,
+      (error as? WKError)?.code != .webContentProcessTerminated
+    else { return }
+    fail()
   }
 
   /// A message of the page, held to the same limits as on Android.
@@ -344,6 +398,7 @@ private final class BodySurface: NSObject {
     }
     let frame = BodyFrame(event)
     if let frame { safe.merge(frame.message) { $1 } }
+    if status == "ready" { reopened = false }
     if status == "ready", let frame, frame.generation == display?.generation {
       rendered = frame
     } else if status != "ready" {
@@ -381,7 +436,7 @@ private final class BodySurface: NSObject {
 }
 
 extension BodySurface: WKNavigationDelegate {
-  /// Only the page itself, once: no link, no other window, no reload. The name
+  /// Only the page itself, once a load: no link, no other window, no reload. The name
   /// for Objective-C turns a signature that does not fit into a build error.
   @objc(webView:decidePolicyForNavigationAction:decisionHandler:)
   func webView(
@@ -402,17 +457,17 @@ extension BodySurface: WKNavigationDelegate {
   }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-    if !loaded { fail() }
+    loadFailed(navigation, error)
   }
 
   func webView(
     _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
     withError error: Error
   ) {
-    if !loaded { fail() }
+    loadFailed(navigation, error)
   }
 
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { fail() }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { processEnded() }
 }
 
 /// The web view keeps its message handler, so that one must not keep the view.
@@ -471,7 +526,8 @@ private struct BodyFile: Sendable {
 
 /// Answers the page's requests. A stopped task must not be answered any more:
 /// WebKit ends the app over it. So tasks are answered on the main thread only,
-/// where they are also stopped, and only while they are in `tasks`.
+/// where they are also stopped, and only while they are in `tasks`. The number
+/// is given once, where the identity of a task that is gone can come back.
 @MainActor
 private final class BodyFileServer: NSObject, WKURLSchemeHandler {
   private static let headers = [
@@ -484,17 +540,19 @@ private final class BodyFileServer: NSObject, WKURLSchemeHandler {
   private let files: [String: BodyFile]
   private let worker = DispatchQueue(
     label: "dev.animusstudio.alkion.character-body", qos: .userInitiated)
-  private var tasks: [ObjectIdentifier: any WKURLSchemeTask] = [:]
+  private var tasks: [Int: any WKURLSchemeTask] = [:]
+  private var lastTask = 0
 
   init(_ files: [String: BodyFile]) {
     self.files = files
     super.init()
   }
 
-  func close() { tasks.removeAll() }
+  func forgetTasks() { tasks.removeAll() }
 
   func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
-    let id = ObjectIdentifier(urlSchemeTask)
+    lastTask += 1
+    let id = lastTask
     tasks[id] = urlSchemeTask
     let request = urlSchemeTask.request
     guard request.httpMethod == "GET", let address = request.url?.absoluteString,
@@ -523,10 +581,10 @@ private final class BodyFileServer: NSObject, WKURLSchemeHandler {
   }
 
   func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
-    tasks[ObjectIdentifier(urlSchemeTask)] = nil
+    tasks = tasks.filter { $0.value !== urlSchemeTask }
   }
 
-  private func refuse(_ id: ObjectIdentifier, _ code: Int) {
+  private func refuse(_ id: Int, _ code: Int) {
     #if DEBUG
       let address = tasks[id]?.request.url?.absoluteString ?? "a stopped request"
       bodyLog.error("\(code) for \(address, privacy: .public)")
@@ -536,7 +594,7 @@ private final class BodyFileServer: NSObject, WKURLSchemeHandler {
   }
 
   private func answer(
-    _ id: ObjectIdentifier, _ code: Int, _ headers: [String: String], _ data: Data
+    _ id: Int, _ code: Int, _ headers: [String: String], _ data: Data
   ) {
     guard let task = tasks.removeValue(forKey: id) else { return }
     guard let url = task.request.url,

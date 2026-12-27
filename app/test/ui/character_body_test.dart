@@ -661,6 +661,17 @@ void main() {
     expect(opacity(), allOf(greaterThan(1 / 255), lessThan(.05)));
     await report('ready');
     expect(opacity(), 1);
+    // iOS ended the page's process: the same view loads it again.
+    await report('loading');
+    await tester.pump(Motion.grace);
+    expect(
+      find.byKey(const Key('character-body-loading-silhouette')),
+      findsOneWidget,
+    );
+    expect(opacity(), allOf(greaterThan(1 / 255), lessThan(.05)));
+    expect(created, hasLength(1));
+    await report('ready');
+    expect(opacity(), 1);
     await report('error');
     expect(opacity(), .65);
     controller.retry();
@@ -669,6 +680,8 @@ void main() {
     expect(created, hasLength(2));
     expect(displays, hasLength(2));
     expect(statuses, [
+      CharacterBodyStatus.ready,
+      CharacterBodyStatus.loading,
       CharacterBodyStatus.ready,
       CharacterBodyStatus.error,
       CharacterBodyStatus.loading,
