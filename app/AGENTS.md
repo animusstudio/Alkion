@@ -1,6 +1,6 @@
 # Alkion app guidance
 
-This is the standalone pre-1.0 Alkion app (see root AGENTS.md). Android is the
+This is the standalone Alkion app, version 1.0 (see root AGENTS.md). Android is the
 product target; Linux supports development and synthetic qualification; iOS runs
 on a simulator only ([state](../docs/alkion/development.md#ios)). Normal
 startup opens existing selected profiles/store generations directly. Fresh

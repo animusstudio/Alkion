@@ -1,6 +1,6 @@
 # Working on Alkion
 
-Alkion, by Animus, is a pre-1.0, account-free workout app. The active runtime is
+Alkion, by Animus, is an account-free workout app, version 1.0. The active runtime is
 Flutter over a standalone profile-scoped SQLite store. Android is the product
 target; Linux supports development and synthetic qualification. iOS is a start:
 `ios.yml` builds a development app and uses it on a simulator, with

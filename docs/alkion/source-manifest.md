@@ -1,6 +1,6 @@
 # Alkion development source manifest
 
-Pre-1.0 development source. The final application ID is `com.animusbase.alkion`
+Source of version 1.0. The final application ID is `com.animusbase.alkion`
 (decided 2026-12-26); the release remains open. The
 [current licensing contract](licensing.md) covers new owner-controlled
 software under AGPL-3.0-only, with retained legacy MIT and third-party/font
