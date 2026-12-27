@@ -10,9 +10,11 @@
 // delete the sign-in that an earlier installation left there. And it uses the
 // body figure there: coloured by the logged set on Today and in Progress, and
 // in Explore tapped, turned, and still answering after the app was in the
-// background and after the process of its page ended. Linux has no figure and must say so. The data is synthetic. It stops before the app starts on Android, on a real iPhone, and
-// where the app's folder already holds something; Linux (for trying a change
-// to it) also needs an explicit XDG_DATA_HOME.
+// background and after the process of its page ended. Linux has no figure and
+// must say so. The data is synthetic. It stops before the app starts on
+// Android, on a real iPhone, and where the app's folder already holds
+// something; Linux (for trying a change to it) also needs an explicit
+// XDG_DATA_HOME.
 //
 // It is a program of its own, not a `flutter test integration_test`: the
 // integration_test package would add itself to the Android builds. In the

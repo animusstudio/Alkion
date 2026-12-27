@@ -182,6 +182,9 @@ def answer(simulator, output):
             part.replace(output / f'{name}.png')
         elif request == 'end the page':
             simulator.end_pages()
+            # The figure loads again, under its skeleton: to look at, no proof.
+            time.sleep(1)
+            simulator.picture(output / 'figure-loading.png')
         elif request in ('background', 'end the page in the background'):
             simulator.open(OTHER_APP)
             time.sleep(BACKGROUND_SECONDS)
