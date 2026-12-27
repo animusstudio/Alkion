@@ -74,7 +74,8 @@ test-bundles-check:
 # sign-in, after restore: name and password from Profile with real taps, to the
 # reference server on this Mac; to an empty ALKION_OUTPUT.
 # browser-sign-in, after sign-in and with its ALKION_OUTPUT: a fresh install, the
-# system's sign-in window (tool/oidc_code_stand_in.dart) and the workout back.
+# system's sign-in window (tool/oidc_code_stand_in.dart) and the workout back,
+# then a real tap and drag on the body figure.
 # The last five build the app first, unless IOS_APP names a built one.
 # build-ios-simulator also checks the body figure's files in the built app.
 .PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup sign-in-ios-simulator browser-sign-in-ios-simulator

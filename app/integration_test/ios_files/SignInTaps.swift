@@ -76,6 +76,9 @@ final class SignInTaps: Taps {
     }
     try findWorkoutInHistory()
     keep("4-workout-in-history")
+
+    // This installation is removed next, and nothing comes after it.
+    try touchFigure()
   }
 
   private func given(_ name: String) throws -> String {

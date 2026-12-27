@@ -97,7 +97,8 @@ jobs:
       # This step alone proves that the app works: storage, a workout, History
       # after opening again, every tab, and the body figure, which must show in
       # the simulator's own pictures and answer taps and drags, also after the
-      # background. It leaves its workout for the backup.
+      # background and after its web page ended. It leaves its workout for the
+      # backup.
       - name: Use the app on the simulator
         id: flow
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
@@ -173,7 +174,8 @@ jobs:
 
       # Freshly installed, and in the system's own sign-in window: closed once,
       # then used. The workout comes back from the data of the step before. The
-      # window is Apple's, as the file dialogs are.
+      # window is Apple's, as the file dialogs are. At last a real finger taps and
+      # turns the body figure; that comes here because no later step needs the app.
       - name: Sign in through the browser window with real taps
         if: ${{ !cancelled() && steps.sign_in.outcome == 'success' }}
         timeout-minutes: 20
