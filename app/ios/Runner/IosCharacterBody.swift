@@ -323,7 +323,8 @@ private final class BodySurface: NSObject {
   private func processEnded() {
     guard !closed, !failed else { return }
     bodyLog.error("The process of the figure's page ended")
-    guard paused || !reopened else {
+    let seen = !paused && display?.visible == true
+    guard !seen || !reopened else {
       fail()
       return
     }
@@ -337,7 +338,7 @@ private final class BodySurface: NSObject {
     if paused {
       ended = true
     } else {
-      reopened = true
+      reopened = seen
       open()
     }
   }
