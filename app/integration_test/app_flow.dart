@@ -10,7 +10,7 @@
 // delete the sign-in that an earlier installation left there. And it uses the
 // body figure there: coloured by the logged set on Today and in Progress, and
 // in Explore tapped, turned, and still answering after the app was in the
-// background. Linux has no figure and must say so. The data is synthetic. It stops before the app starts on Android, on a real iPhone, and
+// background and after the process of its page ended. Linux has no figure and must say so. The data is synthetic. It stops before the app starts on Android, on a real iPhone, and
 // where the app's folder already holds something; Linux (for trying a change
 // to it) also needs an explicit XDG_DATA_HOME.
 //
@@ -18,9 +18,9 @@
 // integration_test package would add itself to the Android builds. In the
 // folder ALKION_OUTPUT it leaves its pictures, steps.txt and, last, result.txt
 // with PASS or FAIL; without a result it did not finish. It does not exit.
-// What only the Mac can do, a picture of the whole screen and sending the app
-// to the background, it asks of ios_simulator.py with the file request.txt,
-// which that script deletes once it is done.
+// What only the Mac can do, a picture of the whole screen, sending the app to
+// the background and ending the figure's page, it asks of ios_simulator.py with
+// the file request.txt, which that script deletes once it is done.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -161,7 +161,8 @@ final class _FigureMessenger extends TestDefaultBinaryMessenger {
   static const _channel = 'dev.animusstudio.alkion/character-body/';
   static final _clock = Stopwatch()..start();
   static String last = 'nothing';
-  final _statuses = <String, Object?>{};
+  static final statuses = <Object?>[];
+  final _status = <String, Object?>{};
 
   @override
   void setMessageHandler(String channel, MessageHandler? handler) {
@@ -178,8 +179,9 @@ final class _FigureMessenger extends TestDefaultBinaryMessenger {
     final said = const StandardMethodCodec().decodeMethodCall(message);
     final event = said.arguments;
     final status = event is Map ? event['status'] : event;
-    if (_statuses[channel] == status) return;
-    _statuses[channel] = status;
+    if (_status[channel] == status) return;
+    _status[channel] = status;
+    statuses.add(status);
     last =
         '${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(1)} s, view '
         '${channel.substring(_channel.length)}: ${said.method} $event';
@@ -431,8 +433,22 @@ final class _Flow {
       await _leaveAndReturn();
       await _waitForFigure(body);
       await _tap(find.byKey(const Key('catalog-body-reset')));
-      await _tapMuscle(body, not: first);
+      final second = await _tapMuscle(body, not: first);
       await _expectFigure(body, '10-explore-after-background', trained: true);
+
+      _step('a new page for the figure');
+      final third = await _expectNewPage(
+        body,
+        second,
+        '15-explore-new-page',
+        () => _askHost('end the page'),
+      );
+      await _expectNewPage(
+        body,
+        third,
+        '16-explore-new-page-after-background',
+        () => _leaveAndReturn(endPage: true),
+      );
     } else {
       await _expectFigure(body, '8-explore');
     }
@@ -440,6 +456,33 @@ final class _Flow {
       find.descendant(of: explorer, matching: find.byTooltip(l.commonDone)),
     );
     await pumpUntilGone(tester, explorer, timeout: _patience);
+  }
+
+  /// After [end] ended the process of the figure's page, as iOS does to free
+  /// memory, the figure loads again by itself and answers a tap on a muscle
+  /// other than [selected]. That muscle is the result.
+  Future<WorkloadMuscle> _expectNewPage(
+    Finder body,
+    WorkloadMuscle selected,
+    String name,
+    Future<void> Function() end,
+  ) async {
+    final before = _FigureMessenger.statuses.length;
+    await end();
+    await _waitUntil(() {
+      final since = _FigureMessenger.statuses.skip(before);
+      if (since.lastOrNull == 'error' || since.lastOrNull == 'unavailable') {
+        fail(
+          'The figure did not load again.\n'
+          'The page said last: ${_FigureMessenger.last}',
+        );
+      }
+      return since.contains('loading') && since.last == 'ready';
+    }, 'the figure to load again after its page ended');
+    await _waitForFigure(body);
+    final next = await _tapMuscle(body, not: selected);
+    await _expectFigure(body, name, trained: true);
+    return next;
   }
 
   /// Today shows a running workout without a plan by the sets done so far.
@@ -572,12 +615,12 @@ final class _Flow {
   }
 
   /// Sends the app to the background and brings it back, as opening another
-  /// app and returning does.
-  Future<void> _leaveAndReturn() async {
+  /// app and returning does. With [endPage] the figure's page ends meanwhile.
+  Future<void> _leaveAndReturn({bool endPage = false}) async {
     final states = <AppLifecycleState>[];
     final listener = AppLifecycleListener(onStateChange: states.add);
     try {
-      await _askHost('background');
+      await _askHost(endPage ? 'end the page in the background' : 'background');
       await _waitUntil(
         () => states.lastOrNull == AppLifecycleState.resumed,
         'the app to be in front again',
