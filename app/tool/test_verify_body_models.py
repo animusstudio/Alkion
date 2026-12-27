@@ -1,5 +1,7 @@
 import hashlib
 import json
+from pathlib import Path
+import tempfile
 import unittest
 
 import verify_body_models as models
@@ -52,6 +54,20 @@ class VerifyBodyModelsTest(unittest.TestCase):
         self.files['figure/body.mesh.json'] = digest(other)
         with self.assertRaisesRegex(ValueError, 'does not describe'):
             self.check()
+
+    def test_reads_a_built_app_from_its_folder(self):
+        with tempfile.TemporaryDirectory() as app:
+            folder = Path(app, 'body_models')
+            with self.assertRaisesRegex(ValueError, 'NOTICE.md: missing'):
+                models.verify_folder(folder, self.files)
+            (folder / 'figure').mkdir(parents=True)
+            (folder / 'NOTICE.md').write_text('synthetic notice')
+            for name, content in self.content.items():
+                (folder / name).write_bytes(content)
+            models.verify_folder(folder, self.files)
+            (folder / 'figure/extra.bin').write_bytes(b'extra')
+            with self.assertRaisesRegex(ValueError, 'figure/extra.bin: not an approved file'):
+                models.verify_folder(folder, self.files)
 
 
 if __name__ == '__main__':
