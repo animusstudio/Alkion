@@ -136,6 +136,7 @@ final class WorkoutTaps: Taps {
     if left < 45 { try haveRest(100) }
     guard let before = rest else { throw NotShown(what: "a rest") }
     if app.state == .runningForeground || !system(more).exists { try openList() }
+    try waitUntilDrawn(before)
     let clockBefore = clock()
     try press(more)
     rest = Rest(left: before.left + 30, total: before.total + 30, end: before.end + 30)
@@ -170,9 +171,8 @@ final class WorkoutTaps: Taps {
   /// The same with the app's process ended: the tap counts exactly once, and a
   /// tap on the Live Activity opens the workout.
   @MainActor private func addThirtySecondsAfterTheEnd() throws {
-    let before = try haveRest(100)
-    try endTheProcess()
-    try openList()
+    let before = try haveRest(130)
+    try endTheProcess(during: before)
     let clockBefore = clock()
     try press(more)
     expectBehind()
@@ -196,9 +196,8 @@ final class WorkoutTaps: Taps {
   }
 
   @MainActor private func skipAfterTheEnd() throws {
-    let before = try haveRest(100)
-    try endTheProcess()
-    try openList()
+    let before = try haveRest(130)
+    try endTheProcess(during: before)
     try press(skip)
     lastEnd = before.end
     try wait("the Live Activity without a rest") { !system(skip).exists }
@@ -313,10 +312,34 @@ final class WorkoutTaps: Taps {
     return nil
   }
 
-  /// As iOS does to free memory: the Live Activity stays.
-  @MainActor private func endTheProcess() throws {
+  /// As iOS does to free memory: to an app in the background, whose Live Activity
+  /// stays. Ended in front right after a change, it left iOS drawing that change
+  /// for more than ten seconds. Leaves the list open.
+  @MainActor private func endTheProcess(during rest: Rest) throws {
+    try openList()
+    try waitUntilDrawn(rest)
     app.terminate()
     try wait("the end of Alkion's process") { app.state == .notRunning }
+    if iconsShow || !system(more).exists { try openList() }
+    try waitUntilDrawn(rest)
+  }
+
+  /// Until iOS has drawn a change, the list shows the old time under a spinner,
+  /// and a tap on a button there opens the app instead.
+  @MainActor private func waitUntilDrawn(_ rest: Rest) throws {
+    guard poll(5, { shownLeft() != nil }) else {
+      note("The list does not say the time, so nothing tells whether it is up to date.")
+      return
+    }
+    let start = Date()
+    let isDrawn = poll(40) {
+      shownLeft().map { abs($0 - rest.end.timeIntervalSinceNow) < 10 } ?? false
+    }
+    let waited = Int(Date().timeIntervalSince(start).rounded())
+    if !isDrawn {
+      throw NotShown(what: "the rest as it is now; the list says \(clock() ?? "nothing")")
+    }
+    if waited > 2 { note("iOS drew the change \(waited) seconds after the list was open.") }
   }
 
   @MainActor private func expectBehind() {
@@ -405,6 +428,14 @@ final class WorkoutTaps: Taps {
     words(of: springboard).first { word in
       word.contains("Rest") && word.contains(#/\d:\d\d|\d+ (?:second|minute)/#)
     }
+  }
+
+  /// The seconds left of the rest, as the list says them.
+  @MainActor private func shownLeft() -> TimeInterval? {
+    guard let found = clock()?.firstMatch(of: #/(\d+):(\d\d)/#),
+      let minutes = Double(found.1), let seconds = Double(found.2)
+    else { return nil }
+    return minutes * 60 + seconds
   }
 
   @MainActor private func noteClock(before: String?) {
