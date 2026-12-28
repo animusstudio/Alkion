@@ -298,6 +298,13 @@ class SettingsService extends ChangeNotifier {
   /// Whether the first-start notification explainer was shown. An absent key
   /// reads as not yet explained.
   bool get notificationsExplained => _notificationsExplained;
+  bool _exactAlarmsOffered = false;
+
+  /// Whether Android's switch for exact alarms was offered by this
+  /// installation. Not synced; an absent key reads as not yet offered. A
+  /// restore treats both answers as this installation's own
+  /// (`installationSettingKeys`).
+  bool get exactAlarmsOffered => _exactAlarmsOffered;
   bool _keepScreenOn = true;
 
   /// Whether the screen stays on while a workout is open. A value of this
@@ -353,6 +360,7 @@ class SettingsService extends ChangeNotifier {
         : RirControls.off;
     _muscleTargetsEnabled = data['training_muscle_targets'] == true;
     _notificationsExplained = data['notifications_explained'] == true;
+    _exactAlarmsOffered = data['exact_alarms_offered'] == true;
     _keepScreenOn = data['keep_screen_on'] != false;
     _bodyStyle = data['body_style'] == 'female' ? 'female' : 'male';
     _mode = data['mode'] as String? ?? 'dark';
@@ -386,6 +394,7 @@ class SettingsService extends ChangeNotifier {
     'locale': _localeOverride,
     'bodyweight_goal': _bodyweightGoal.name,
     if (_notificationsExplained) 'notifications_explained': true,
+    if (_exactAlarmsOffered) 'exact_alarms_offered': true,
     // Written once it was turned off or already stored.
     if (!_keepScreenOn || _loaded.containsKey('keep_screen_on'))
       'keep_screen_on': _keepScreenOn,
@@ -474,6 +483,12 @@ class SettingsService extends ChangeNotifier {
   /// Remembers that the notification explainer was shown (never unset).
   Future<void> setNotificationsExplained() {
     _notificationsExplained = true;
+    return _save();
+  }
+
+  /// Remembers that the switch for exact alarms was offered (never unset).
+  Future<void> setExactAlarmsOffered() {
+    _exactAlarmsOffered = true;
     return _save();
   }
 

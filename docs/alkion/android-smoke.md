@@ -31,6 +31,9 @@ neither. Record the source revision, APK, Android version and observed results.
   and confirm the saved history remains.
 - Check rest notifications and their actions with permission granted; deny
   permission and confirm the app remains usable with an honest capability state.
+- Android 14 or newer, fresh install: the first workout start offers Alarms &
+  reminders once after the notification question. With it on, a rest alert comes
+  on time with the screen off; after "Not now" no later start asks again.
 - Notification actions: during a rest, tap +30s and Skip rest from the shade
   with Alkion in the foreground, backgrounded and swiped from recents. Each tap
   changes the notification in place without opening the app; after the

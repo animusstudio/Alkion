@@ -62,13 +62,16 @@ final class OidcSyncSignIn implements SyncOidcPort {
     @visibleForTesting bool? isIOS,
   }) async {
     if (Platform.isAndroid || (isIOS ?? Platform.isIOS)) {
-      return Uri.parse('${AlkionIdentity.applicationId}:/oauth2redirect');
+      return androidRedirectUri(AlkionIdentity.current);
     }
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = socket.port;
     await socket.close();
     return Uri.parse('http://127.0.0.1:$port/callback');
   }
+
+  static Uri androidRedirectUri(AlkionVariant variant) =>
+      Uri.parse('${variant.applicationId}:/oauth2redirect');
 
   @override
   Future<SyncTokens?> signIn(OidcSignIn oidc) async {

@@ -159,7 +159,11 @@ and [current qualification](acceptance.md).
    `.partial`, rename, directory fsync) and turned into the next generation in
    one SQLite transaction: target installation ID; generation
    `max(previous + 1, backup) + 1`, writable; local-state rows adopted into that
-   generation; restore lineage of the previous generation carried verbatim
+   generation; whether this installation asked its one-time questions
+   (`installationSettingKeys`: notifications, exact alarms) taken from its
+   previous generation, and from the backup only when this installation made it,
+   so a new phone or the store version asks again and an older backup does not;
+   restore lineage of the previous generation carried verbatim
    (journal entries, `restore_*` reviews and their decisions); one
    `restore_newer_work` review per newer row; one `restore_reconciliation`
    summary; a `restore_journal` `selection` entry. Integrity and foreign keys are
@@ -185,12 +189,14 @@ review whose evidence holds the exact canonical previous and backup rows,
 including operations, dependencies, pending attempts, rejected/acknowledged
 outcomes, revisions, tombstones, drafts/timers, imports and artifacts.
 `profile_state` and `schema_migrations` are selection metadata; a local-state
-generation stamp alone is not work. When the previous generation is unreadable,
+generation stamp alone is not work, nor is a settings row that differs only in
+those answers. When the previous generation is unreadable,
 its newer work is an explicit unknown loss boundary: one `restore_newer_work`
 review with disposition `unknown_previous_unreadable` (and the preserved file
 digests) is listed like any other review and keeps the transport gate blocked
 until the owner decides it. Nothing is merged, replayed or re-applied:
-the selected generation equals the backup plus restore lineage and reviews, and
+the selected generation equals the backup plus those answers, restore lineage and
+reviews, and
 the previous generation stays intact and fenced. `RestoreReviews` lists the
 reviews, records an explicit `kept_as_evidence` decision and reports a
 `transportGate`: the T6 contract keeps future transport closed while newer work

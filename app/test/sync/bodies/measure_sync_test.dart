@@ -88,13 +88,19 @@ void main() {
         await save(a.store, 'body_style', 'female');
         await save(a.store, 'bodyweight_goal', 'cut');
         await save(a.store, 'notifications_explained', true);
+        await save(a.store, 'exact_alarms_offered', true);
         await save(a.store, 'haptics', 'strong');
 
         final sent = await a.synced();
         expect(sent.firstConnection, isTrue);
         expect([sent.sent, sent.applied, sent.waiting], [15, 15, 0]);
         final wire = jsonEncode(a.api.pushes);
-        for (final never in ['notifications_explained', 'haptics', 'strong']) {
+        for (final never in [
+          'notifications_explained',
+          'exact_alarms_offered',
+          'haptics',
+          'strong',
+        ]) {
           expect(wire, isNot(contains(never)));
         }
         final held = await a.serverRecords();
@@ -118,6 +124,7 @@ void main() {
         expect(await stored(b.store, 'accent'), 0xFFFF8A65);
         expect(await stored(b.store, 'locale'), isNull);
         expect(await stored(b.store, 'notifications_explained'), isNull);
+        expect(await stored(b.store, 'exact_alarms_offered'), isNull);
         await agree(a, b);
         // A record the server brought is no local action.
         expect(await b.rows('operations'), isEmpty);

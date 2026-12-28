@@ -23,6 +23,14 @@ const syncedSettingKeys = <String, String>{
   'bodyweight_goal': 'settings',
 };
 
+/// The answers in the `settings` row that belong to one installation: that it
+/// was asked once for notifications and for exact alarms. A restore keeps the
+/// installation's own and never brings those of another one.
+const installationSettingKeys = {
+  'notifications_explained',
+  'exact_alarms_offered',
+};
+
 /// The sync connection record's key in `local_state` (`semanticSetting`),
 /// written by `LocalSyncConnectionRecords`; the store cannot import the
 /// sync code, so a test keeps the two equal.

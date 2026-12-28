@@ -28,6 +28,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import '../support/app_fonts.dart';
+import '../support/pump_until.dart' show pumpUntil;
 import '../support/rebuild_counter.dart';
 import '../support/screen_harness.dart';
 
@@ -646,24 +647,48 @@ void main() {
     // Today's bodyweight tile and the Progress Bodyweight section (a kept
     // section the screen does not rebuild) show the chosen unit.
     final app0 = find.byType(MaterialApp);
-    expect(find.text('kg'), findsWidgets);
+    bool only(String unit, String other, Finder Function(String) shows) =>
+        shows(unit).evaluate().isNotEmpty && shows(other).evaluate().isEmpty;
+    Finder inApp(String unit) => textWithAnyOf(app0, [unit]);
+    // The tile holds a dash without a unit until the store answers.
+    await pumpUntil(
+      tester,
+      () => only('kg', 'lb', find.text),
+      reason: 'the bodyweight in kg on Today',
+    );
     await app.tab(tester, 1);
     await app.section(tester, ProgressSection.bodyweight);
-    expect(textWithAnyOf(app0, ['kg']), findsWidgets);
+    await pumpUntil(
+      tester,
+      () => inApp('kg').evaluate().isNotEmpty,
+      reason: 'kg in the Bodyweight section',
+    );
     unawaited(app.runtime.units.setUnit(Unit.lb));
-    await settleReal(tester, ticks: 10);
-    expect(textWithAnyOf(app0, ['kg']), findsNothing);
-    expect(textWithAnyOf(app0, ['lb']), findsWidgets);
+    await pumpUntil(
+      tester,
+      () => only('lb', 'kg', inApp),
+      reason: 'the Bodyweight section in lb',
+    );
     await app.tab(tester, 0);
-    expect(find.text('lb'), findsWidgets);
-    expect(find.text('kg'), findsNothing);
+    await pumpUntil(
+      tester,
+      () => only('lb', 'kg', find.text),
+      reason: 'the bodyweight in lb on Today',
+    );
     await app.tab(tester, 2);
     // Language: the tab bar and the visible tab follow.
     unawaited(app.runtime.settings.setLocaleOverride('de'));
-    await settleReal(tester, ticks: 10);
-    expect(find.text('Verlauf'), findsWidgets);
+    await pumpUntil(
+      tester,
+      () => find.text('Verlauf').evaluate().isNotEmpty,
+      reason: 'the tab bar in German',
+    );
     unawaited(app.runtime.settings.setLocaleOverride(null));
-    await settleReal(tester, ticks: 10);
+    await pumpUntil(
+      tester,
+      () => find.text('Verlauf').evaluate().isEmpty,
+      reason: 'the tab bar in English again',
+    );
     // The Plan toggle follows the muscle-target preference.
     await app.tab(tester, 3);
     final targets = find.text('Targets');
@@ -673,8 +698,11 @@ void main() {
         !app.runtime.settings.muscleTargetsEnabled,
       ),
     );
-    await settleReal(tester, ticks: 10);
-    expect(targets.evaluate().isNotEmpty, !shown);
+    await pumpUntil(
+      tester,
+      () => targets.evaluate().isNotEmpty != shown,
+      reason: 'the Plan toggle to follow the preference',
+    );
     await app.close(tester);
   });
 

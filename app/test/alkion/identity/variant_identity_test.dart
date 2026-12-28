@@ -69,7 +69,7 @@ void main() {
       expect(dev.notificationChannel, 'alkion.dev.workout_session');
       expect(dev.addRestAction, 'alkion.dev.add_30s');
       expect(dev.restEndChannel, 'alkion.dev.rest_end');
-      expect(supported.applicationId, 'dev.animusstudio.alkion');
+      expect(supported.applicationId, 'com.animusbase.alkion');
       expect(supported.displayName, 'Alkion');
       expect(supported.preferencePrefix, 'alkion.');
       expect(supported.credentialPrefix, 'alkion.auth.');

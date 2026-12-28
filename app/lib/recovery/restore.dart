@@ -365,7 +365,9 @@ final class RestoreService {
           !uuid.hasMatch(value['profile_id'] as String) ||
           !uuid.hasMatch(value['installation_id'] as String) ||
           !restoreIdPattern.hasMatch(value['request_id'] as String) ||
-          evidence['application_id'] != AlkionIdentity.applicationId ||
+          !AlkionIdentity.current.restoresBackupOf(
+            evidence['application_id'],
+          ) ||
           !RegExp(
             r'^[a-f0-9]{64}$',
           ).hasMatch(evidence['container_sha256'] as String) ||
@@ -609,7 +611,8 @@ final class RestoreService {
 
   /// Writes the verified snapshot into a new generation directory and turns it
   /// into the next generation in one SQLite transaction: target installation,
-  /// new generation, local state adopted into it, carried restore lineage and
+  /// new generation, local state adopted into it with this installation's own
+  /// answers to its one-time questions, carried restore lineage and
   /// one review per newer row of the previous generation.
   Future<Map<String, Object?>> _stage(
     String profileDirectory,
@@ -873,8 +876,9 @@ final class RestoreService {
   Future<RestoreOutcome> complete(String restoreId) async {
     final (directory, intent) = await _pendingIntent(restoreId);
     final restorable = _restorable(intent);
-    if ((intent['backup'] as Map)['application_id'] !=
-        AlkionIdentity.applicationId) {
+    if (!AlkionIdentity.current.restoresBackupOf(
+      (intent['backup'] as Map)['application_id'],
+    )) {
       throw const StoreException('backup_foreign_variant');
     }
     if (!restorable) {
@@ -1149,6 +1153,12 @@ Future<_Staged> _stageDatabase(_Staging staging) async {
         [installationId, generation],
       );
       db.execute('UPDATE local_state SET generation=?', [generation]);
+      _keepInstallationSettings(
+        db,
+        previousState,
+        generation: generation,
+        ownBackup: installationId == staging.backupInstallationId,
+      );
       // Sync engine E11: the restored profile starts unconnected. A backup
       // of this build carries no sync state; one that does loses it here.
       db.execute('PRAGMA secure_delete = ON');
@@ -1588,9 +1598,10 @@ _Plan _reconcile(
       } else if (backed == null) {
         review(entry.key, 'newer_than_backup', entry.value, null);
       } else if (!_same(
-        comparable(table, backed),
-        comparable(table, entry.value),
-      )) {
+            comparable(table, backed),
+            comparable(table, entry.value),
+          ) &&
+          !_onlyInstallationSettingsDiffer(table, backed, entry.value)) {
         review(entry.key, 'changed_since_backup', entry.value, backed);
       }
     }
@@ -1602,6 +1613,81 @@ _Plan _reconcile(
     }
   }
   return plan;
+}
+
+bool _isSettings(Map<String, Object?> row) =>
+    row['state_kind'] == 'semanticSetting' && row['state_key'] == 'settings';
+
+/// The settings a `local_state` row holds, or null when they cannot be read.
+Map<String, Object?>? _settingsOf(Object? payload) {
+  try {
+    final bytes = (sqlValue(payload)! as List).cast<int>();
+    return Map<String, Object?>.from(jsonDecode(utf8.decode(bytes)) as Map);
+  } on Object {
+    return null;
+  }
+}
+
+/// Gives the staged settings the answers of [installationSettingKeys] this
+/// installation has: those of its [previous] generation, and the backup's only
+/// when this installation made it ([ownBackup]). So another phone, or the store
+/// version after the development version, asks again, and an older backup does
+/// not. Everything else, and a row that needs no change, stays byte for byte.
+void _keepInstallationSettings(
+  sqlite.Database db,
+  CoveredState? previous, {
+  required int generation,
+  required bool ownBackup,
+}) {
+  const where = "state_kind='semanticSetting' AND state_key='settings'";
+  final row = db
+      .select('SELECT payload_bytes FROM local_state WHERE $where')
+      .singleOrNull;
+  final backed = row == null
+      ? const <String, Object?>{}
+      : _settingsOf(row['payload_bytes']);
+  if (backed == null) return;
+  final before = previous?.tables['local_state']!
+      .where(_isSettings)
+      .singleOrNull;
+  final own = _settingsOf(before?['payload_bytes']) ?? const {};
+  final kept = {
+    for (final MapEntry(:key, :value) in backed.entries)
+      if (ownBackup || !installationSettingKeys.contains(key)) key: value,
+    for (final key in installationSettingKeys)
+      if (own[key] == true) key: true,
+  };
+  if (_same(backed, kept)) return;
+  if (row != null) {
+    db.execute('UPDATE local_state SET payload_bytes=? WHERE $where', [
+      localBytes(kept),
+    ]);
+  } else {
+    _insert(db, 'local_state', {
+      ...before!,
+      'generation': generation,
+      'payload_bytes': localBytes(kept),
+    });
+  }
+}
+
+/// Whether two settings rows hold the same settings, the answers of
+/// [installationSettingKeys] aside: a restore keeps those, and the revision
+/// their save took is no newer work.
+bool _onlyInstallationSettingsDiffer(
+  String table,
+  Map<String, Object?> backed,
+  Map<String, Object?> current,
+) {
+  if (table != 'local_state' || !_isSettings(backed)) return false;
+  final a = _settingsOf(backed['payload_bytes']);
+  final b = _settingsOf(current['payload_bytes']);
+  if (a == null || b == null) return false;
+  for (final key in installationSettingKeys) {
+    a.remove(key);
+    b.remove(key);
+  }
+  return _same(a, b);
 }
 
 /// Rows that are not work, so never compared (sync engine E11): the sync

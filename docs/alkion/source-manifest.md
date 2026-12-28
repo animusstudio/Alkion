@@ -1,7 +1,9 @@
 # Alkion development source manifest
 
-Pre-1.0 development source; final application ID, signing and release remain
-open. The [current licensing contract](licensing.md) covers new owner-controlled
+Source of version 1.0. The final application ID is `com.animusbase.alkion`
+(decided 2026-12-26). Version 1.0.0 is the first release; each release is the
+owner's decision. The
+[current licensing contract](licensing.md) covers new owner-controlled
 software under AGPL-3.0-only, with retained legacy MIT and third-party/font
 permissions, and the 453 exercise stills and 453 films under CC BY-NC-ND 4.0. The
 exercise illustrations of earlier published versions stay under CC BY-SA 4.0 in

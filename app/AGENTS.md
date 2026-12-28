@@ -1,6 +1,6 @@
 # Alkion app guidance
 
-This is the standalone pre-1.0 Alkion app (see root AGENTS.md). Android is the
+This is the standalone Alkion app, version 1.0 (see root AGENTS.md). Android is the
 product target; Linux supports development and synthetic qualification; iOS runs
 on a simulator only ([state](../docs/alkion/development.md#ios)). Normal
 startup opens existing selected profiles/store generations directly. Fresh
@@ -13,7 +13,8 @@ resume and while the app is open, never while the app is closed, and sync is
 not a backup (`lib/sync/`, the [sync engine plan](../docs/plans/2026-12-21-sync-engine.md)).
 The manual send of one workout and the old Animus connection are retired
 ([disposition](../docs/alkion/legacy-retirement.md)). OTA update transport is not
-enabled. Final release identity/signing remain separate work.
+enabled. The store version is `com.animusbase.alkion`, built only by the
+[store build](README.md#store-build).
 
 ## Commands and boundaries
 
@@ -25,7 +26,9 @@ FVM pins Flutter 3.44.0. Use `get` (offline, lock enforced), `analyze`,
 explicit owned FORMAT_FILES; no broad format. Android builds use Java21, the
 existing SDK and an explicit disposable ANDROID_USER_HOME. Never read production
 signing keys or inherited key.properties. The opt-in `build-apk-local-test-release`
-route reuses the disposable debug certificate for a private dev/arm64 APK only.
+route reuses the disposable debug certificate for a private dev/arm64 APK only;
+`build-store-bundle` and `build-store-apk` read only the signing file the owner
+names (try them with throwaway keys).
 Other release tasks and implicit run/install/device/scaffold/clean routes fail
 closed. See README.md for current build guidance.
 

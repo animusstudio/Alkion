@@ -255,6 +255,18 @@ void main() {
     },
   );
 
+  test('only the store version takes a backup of the other version', () {
+    const dev = AlkionVariant.dev, store = AlkionVariant.supported;
+    expect(dev.restoresBackupOf(dev.applicationId), isTrue);
+    expect(store.restoresBackupOf(store.applicationId), isTrue);
+    expect(store.restoresBackupOf(dev.applicationId), isTrue);
+    expect(dev.restoresBackupOf(store.applicationId), isFalse);
+    for (final other in ['dev.animusstudio.alkion', '', null, 1]) {
+      expect(dev.restoresBackupOf(other), isFalse);
+      expect(store.restoresBackupOf(other), isFalse);
+    }
+  });
+
   test('development runner/provider/notification identities are isolated', () {
     final gradle = File('android/app/build.gradle.kts').readAsStringSync();
     final manifest = File(
@@ -267,10 +279,27 @@ void main() {
       'lib/session/workout_notification_render.dart',
     ].map((path) => File(path).readAsStringSync()).join('\n');
     expect(gradle, contains('namespace = "dev.animusstudio.alkion"'));
-    expect(gradle, contains('applicationId = "dev.animusstudio.alkion"'));
+    // Each flavor names its own ID; its sign-in returns to the same name.
+    for (final variant in AlkionVariant.values) {
+      final flavor = gradle.substring(
+        gradle.indexOf('create("${variant.name}") {'),
+      );
+      expect(
+        RegExp(r'applicationId = "([^"]+)"').firstMatch(flavor)![1],
+        variant.applicationId,
+      );
+      expect(
+        RegExp(
+          r'manifestPlaceholders\["oidcRedirectScheme"\] = "([^"]+)"',
+        ).firstMatch(flavor)![1],
+        variant.applicationId,
+      );
+    }
+    expect(AlkionVariant.dev.applicationId, 'dev.animusstudio.alkion.dev');
+    expect(AlkionVariant.supported.applicationId, 'com.animusbase.alkion');
     expect(gradle, contains('create("dev")'));
     expect(gradle, contains('create("supported")'));
-    expect(gradle, contains('applicationIdSuffix = ".dev"'));
+    expect(gradle, isNot(contains('applicationIdSuffix')));
     expect(gradle, isNot(contains('FileInputStream')));
     expect(manifest, contains('android:label="\${alkionLabel}"'));
     expect(manifest, contains('android:taskAffinity="\${applicationId}"'));

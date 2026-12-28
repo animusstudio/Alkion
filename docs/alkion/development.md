@@ -458,6 +458,14 @@ restore, the folder of the save; for the browser, that of the sign-in), and **re
 data from that simulator**; only the restore leaves them, for the sign-in. Never run `app_flow.dart` on a
 phone.
 
+- `make -C app build-ios-preview` (on a Mac; the job `iphone-preview` of `ios.yml`) makes an unsigned
+  release build for a real iPhone, `app/build/ios/preview/alkion-<version>-ios-preview.ipa`. Whoever
+  installs it signs it with their own Apple account, for example with Sideloadly or AltStore. With a free
+  account it opens for 7 days, then it must be signed and installed over itself again; removing it
+  removes its data. It is the development app: a store version for iOS does not exist yet, is meant to be
+  a separate app, and should take its backup as on Android. For a release take the file of a run on
+  `main`, never one of a pull request. A tester reported
+  on 2026-12-28 that the app starts on a real iPhone; nothing beyond that is checked there.
 - Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
   functions (`open`, `fcntl`) must be declared with `VarArgs` there.
 - Add no Flutter plugin as a dev dependency, `integration_test` included: `pub get` writes it into
@@ -531,7 +539,10 @@ CATALOG_EXPORT=<folder>` ([catalog](exercise-catalog.md),
 Since 2026-11-08, History and Progress show no `reps-compat/1` compatibility
 caption; the derivation, its numbers and its exports are unchanged. When exact
 alarms are not allowed, rest notifications fall back to inexact scheduling
-without a separate "may be delayed" notice. Since 2026-11-11 the rest
+without a separate "may be delayed" notice. Since 2026-12-27 a workout start
+offers Android's switch for exact alarms once, after the notification question,
+when notifications are allowed and exact alarms are not
+(`shell/notification_explainer.dart`). Since 2026-11-11 the rest
 notification's +30s and Skip rest act in the background through a durable
 intent journal that the app applies at its next drain
 ([notification actions](recovery.md#notification-actions)); the local release
@@ -579,9 +590,9 @@ The dated handoff below records earlier states and limits, not current setup.
 
 Since the legacy store removal (schema 8) no command changed. `make -C app alkion-verify-backup ALKION_BACKUP=<file> ALKION_OUTPUT=<fresh dir>` verifies backups of schema versions 1 to 9 (containers 1 to 3) and prints `in_app_restore`; the app restores only version 8 or newer ([backup](backup.md#version-floor)). Real-SQLite tests for the gate, migration 8, Start new and backups sit under `app/test/` with the existing store and recovery suites (`make -C app test TEST="--concurrency=2 test/alkion/recovery/"`).
 
-T1 author evidence on 2026-10-13; T1 was independently accepted as a bounded task on 2026-10-13. Status: [integrated acceptance](acceptance.md). Normal launch now opens the integrated account-free app over the selected store generation; the preflight widget remains only as the startup-failure screen, and it opens no application paths, preferences, credentials, database, notifications, capture plugin, network or updates. The sections below keep the T1 driver handoff as recorded, including its statements about the checkout as it was then. The source is now developed before 1.0 on `main` of this public repository.
+T1 author evidence on 2026-10-13; T1 was independently accepted as a bounded task on 2026-10-13. Status: [integrated acceptance](acceptance.md). Normal launch now opens the integrated account-free app over the selected store generation; the preflight widget remains only as the startup-failure screen, and it opens no application paths, preferences, credentials, database, notifications, capture plugin, network or updates. The sections below keep the T1 driver handoff as recorded, including its statements about the checkout as it was then. The source is developed on `main` of this public repository; version 1.0.0 is the first release.
 
-Development identity: Android namespace/application ID and Linux application ID `dev.animusstudio.alkion.dev`, Dart package/Linux binary `alkion`, display `Alkion Dev`, endorsement `Alkion, by Animus`. Final application ID, release identity, signing and release remain open. Android OTA permission/provider/native method channel are removed; inherited scheduled/action receivers are disabled for this phase. Notification channel/action/rest-preference keys have separate development identities. OS backup/restore and Android co-install/background/notification behavior are unqualified. No signing configuration was read.
+Development identity: Android namespace/application ID and Linux application ID `dev.animusstudio.alkion.dev`, Dart package/Linux binary `alkion`, display `Alkion Dev`, endorsement `Alkion, by Animus`. Since 2026-12-26 the store version is `com.animusbase.alkion` ([store build](../../app/README.md#store-build)); the Kotlin package and channel names stay. Android OTA permission/provider/native method channel are removed; inherited scheduled/action receivers are disabled for this phase. Notification channel/action/rest-preference keys have separate development identities. OS backup/restore and Android co-install/background/notification behavior are unqualified. No signing configuration was read.
 
 ## Commands and actual checks
 

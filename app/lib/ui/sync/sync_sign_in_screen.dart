@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../../sync/signin/sign_in_presenter.dart';
 import '../../l10n/app_localizations.dart';
-import '../../sync/adapters/browser_launcher.dart';
 import '../../sync/connection.dart';
 import '../../sync/core/sign_in_steps.dart';
 import '../../sync/core/tokens.dart' show SyncSignInMethod;
@@ -15,6 +14,7 @@ import '../../theme/alkion_icon.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
+import '../../util/browser_launcher.dart';
 import '../../widgets/busy_row.dart';
 import 'animus_sign_in.dart';
 import '../profile_rows.dart';
@@ -46,7 +46,7 @@ class SyncSignInScreen extends StatefulWidget {
     this.initialAddress,
     this.openAddress = false,
     this.defaultServer = alkionSyncDefaultServer,
-    this.launchUrl = launchSyncBrowser,
+    this.launchUrl = launchInBrowser,
     this.secureWindow = const AnimusPlatformSecureWindow(),
     @visibleForTesting this.finishAutofillContext,
   });

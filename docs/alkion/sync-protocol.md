@@ -226,10 +226,14 @@ to the sync server; with `oidc_code` (section 4.6) it holds the server's.
 
 | Build | Redirect address |
 | --- | --- |
-| Android, release builds | `dev.animusstudio.alkion:/oauth2redirect` |
+| Android, release builds | `com.animusbase.alkion:/oauth2redirect` |
 | Android, development builds | `dev.animusstudio.alkion.dev:/oauth2redirect` |
 | iOS, development builds | `dev.animusstudio.alkion.dev:/oauth2redirect` |
 | Desktop development builds (Linux) | `http://127.0.0.1:<port>/callback`, any port (RFC 8252 loopback) |
+
+Changed on 2026-12-26, before the first release: until then this table gave
+release builds `dev.animusstudio.alkion:/oauth2redirect`. No released app used
+it, so an operator who registered it replaces it.
 
 - The app sends the access token to the API as a bearer token. How the server
   checks it (signature, audience, scopes) is its business.
@@ -756,7 +760,9 @@ One record per setting; the record ID equals `key`. Synced keys:
 | `bodyweight_goal` | `cut`, `bulk` or `maintain`. |
 
 Never synced, because they describe one device or one installation:
-`notifications_explained` (whether the notification explainer was shown), the
+`notifications_explained` (whether the notification explainer was shown),
+`exact_alarms_offered` (whether Android's switch for exact alarms was offered;
+added on 2026-12-27, before the first release, with no change for a server), the
 goal set-up state, onboarding, order choices, and any key the app keeps for its
 own connection. A server MUST keep a key it does not know; an app ignores a key
 it does not know and keeps the record. A setting is never deleted: the app

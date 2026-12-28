@@ -389,11 +389,12 @@ final class VerifiedBackup {
   /// Whether this build can restore it (spec D7).
   bool get restorableHere => userVersion >= restorableUserVersion;
 
-  /// Receiving inspection is variant-neutral; actual restore is same-variant.
+  /// Receiving inspection is variant-neutral; an actual restore takes only the
+  /// backups [AlkionVariant.restoresBackupOf] names.
   void requireWriterVariant() {
     final tool = manifest['tool'];
     if (tool is! Map ||
-        tool['application_id'] != AlkionIdentity.applicationId) {
+        !AlkionIdentity.current.restoresBackupOf(tool['application_id'])) {
       throw const StoreException('backup_foreign_variant');
     }
   }

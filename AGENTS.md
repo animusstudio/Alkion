@@ -1,6 +1,6 @@
 # Working on Alkion
 
-Alkion, by Animus, is a pre-1.0, account-free workout app. The active runtime is
+Alkion, by Animus, is an account-free workout app, version 1.0. The active runtime is
 Flutter over a standalone profile-scoped SQLite store. Android is the product
 target; Linux supports development and synthetic qualification. iOS is a start:
 `ios.yml` builds a development app and uses it on a simulator, with
@@ -21,7 +21,8 @@ and the relevant approved plan before changing behavior; app rules are in
   and while the app is open; there is no sync while the app is closed. Sync is
   not a backup. The manual send of one finished workout to the Animus
   connection is retired ([disposition](docs/alkion/legacy-retirement.md)); no
-  OTA transport is enabled. Final release identity/signing remain open.
+  OTA transport is enabled. The store version is `com.animusbase.alkion`; its
+  signing keys and any release belong to the owner.
 - Use explicit disposable storage and synthetic fixtures for qualification.
   Never discover/read owner profiles, keys, credentials, queues or real exports.
 - Preserve originals, corrections, derived results and provenance separately.
@@ -68,8 +69,10 @@ use `get-online` once for connected dependency bootstrap with the same lock
 enforced. `format` checks only;
 `fmt FORMAT_FILES=...` writes explicitly owned paths. Debug APK builds require
 an explicit disposable Android user directory; never read inherited signing
-configuration. The sole release-mode exception is the opt-in private dev APK
-test route documented in `app/README.md`, using that disposable debug certificate.
+configuration. The release-mode exceptions, both documented in `app/README.md`:
+the opt-in private dev APK test route with that disposable debug certificate, and
+the store build (`build-store-bundle`, `build-store-apk`), which reads only the
+signing file the owner names. Try it with throwaway keys; never look for real ones.
 Other release tasks and implicit run/device/scaffold/clean routes fail closed.
 No backend is required for local use or ordinary tests; the sync tests use the
 in-repo reference server and loopback fixtures only. `app-ci.yml`
