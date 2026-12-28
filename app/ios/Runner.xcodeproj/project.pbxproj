@@ -19,7 +19,24 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		A1D0C5412EC3CC0700C636F2 /* WorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5402EC3CC0400C636F2 /* WorkoutActivityAttributes.swift */; };
+		A1D0C5422EC3CC0700C636F2 /* WorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5402EC3CC0400C636F2 /* WorkoutActivityAttributes.swift */; };
+		A1D0C5442EC3CC0700C636F2 /* WorkoutActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5432EC3CC0400C636F2 /* WorkoutActivityWidget.swift */; };
+		A1D0C5462EC3CC0700C636F2 /* IosWorkoutActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5452EC3CC0400C636F2 /* IosWorkoutActivity.swift */; };
+		A1D0C5482EC3CC0700C636F2 /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1D0C5472EC3CC0400C636F2 /* ActivityKit.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
+		A1D0C54A2EC3CC0700C636F2 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1D0C5492EC3CC0400C636F2 /* WidgetKit.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
+		A1D0C54D2EC3CC0700C636F2 /* WorkoutActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1D0C54C2EC3CC0400C636F2 /* WorkoutActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1D0C5532EC3CC0700C636F2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1D0C54E2EC3CC0400C636F2;
+			remoteInfo = WorkoutActivity;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
 		9705A1C41CF9048500538489 /* Embed Frameworks */ = {
@@ -30,6 +47,17 @@
 			files = (
 			);
 			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1D0C5522EC3CC0700C636F2 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1D0C54D2EC3CC0700C636F2 /* WorkoutActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -54,6 +82,13 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1D0C5402EC3CC0400C636F2 /* WorkoutActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivityAttributes.swift; sourceTree = "<group>"; };
+		A1D0C5432EC3CC0400C636F2 /* WorkoutActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivityWidget.swift; sourceTree = "<group>"; };
+		A1D0C5452EC3CC0400C636F2 /* IosWorkoutActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWorkoutActivity.swift; sourceTree = "<group>"; };
+		A1D0C5472EC3CC0400C636F2 /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
+		A1D0C5492EC3CC0400C636F2 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		A1D0C54B2EC3CC0400C636F2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1D0C54C2EC3CC0400C636F2 /* WorkoutActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WorkoutActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -62,6 +97,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+				A1D0C5482EC3CC0700C636F2 /* ActivityKit.framework in Frameworks */,
+				A1D0C54A2EC3CC0700C636F2 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1D0C5502EC3CC0400C636F2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -85,6 +129,8 @@
 			children = (
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
+				A1D0C5592EC3CC0400C636F2 /* WorkoutActivity */,
+				A1D0C55A2EC3CC0400C636F2 /* Frameworks */,
 				97C146EF1CF9000F007C117D /* Products */,
 			);
 			sourceTree = "<group>";
@@ -93,6 +139,7 @@
 			isa = PBXGroup;
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
+				A1D0C54C2EC3CC0400C636F2 /* WorkoutActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -111,10 +158,30 @@
 				A1D0C5012EC3CC0400C636F2 /* IosDocuments.swift */,
 				A1D0C5032EC3CC0400C636F2 /* IosSecureWindow.swift */,
 				A1D0C5052EC3CC0400C636F2 /* IosCharacterBody.swift */,
+				A1D0C5452EC3CC0400C636F2 /* IosWorkoutActivity.swift */,
 				A1D0C5072EC3CC0400C636F2 /* body_models */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		A1D0C5592EC3CC0400C636F2 /* WorkoutActivity */ = {
+			isa = PBXGroup;
+			children = (
+				A1D0C5402EC3CC0400C636F2 /* WorkoutActivityAttributes.swift */,
+				A1D0C5432EC3CC0400C636F2 /* WorkoutActivityWidget.swift */,
+				A1D0C54B2EC3CC0400C636F2 /* Info.plist */,
+			);
+			path = WorkoutActivity;
+			sourceTree = "<group>";
+		};
+		A1D0C55A2EC3CC0400C636F2 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				A1D0C5472EC3CC0400C636F2 /* ActivityKit.framework */,
+				A1D0C5492EC3CC0400C636F2 /* WidgetKit.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -129,11 +196,13 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				A1D0C5522EC3CC0700C636F2 /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1D0C5542EC3CC0700C636F2 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -142,6 +211,23 @@
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A1D0C54E2EC3CC0400C636F2 /* WorkoutActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1D0C5552EC3CC0400C636F2 /* Build configuration list for PBXNativeTarget "WorkoutActivity" */;
+			buildPhases = (
+				A1D0C54F2EC3CC0400C636F2 /* Sources */,
+				A1D0C5502EC3CC0400C636F2 /* Frameworks */,
+				A1D0C5512EC3CC0400C636F2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WorkoutActivity;
+			productName = WorkoutActivity;
+			productReference = A1D0C54C2EC3CC0400C636F2 /* WorkoutActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -156,6 +242,9 @@
 					97C146ED1CF9000F007C117D = {
 						CreatedOnToolsVersion = 7.3.1;
 						LastSwiftMigration = 1100;
+					};
+					A1D0C54E2EC3CC0400C636F2 = {
+						CreatedOnToolsVersion = 26.0;
 					};
 				};
 			};
@@ -176,6 +265,7 @@
 			projectRoot = "";
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
+				A1D0C54E2EC3CC0400C636F2 /* WorkoutActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -190,6 +280,13 @@
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				A1D0C5082EC3CC0700C636F2 /* body_models in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1D0C5512EC3CC0400C636F2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -240,10 +337,29 @@
 				A1D0C5022EC3CC0700C636F2 /* IosDocuments.swift in Sources */,
 				A1D0C5042EC3CC0700C636F2 /* IosSecureWindow.swift in Sources */,
 				A1D0C5062EC3CC0700C636F2 /* IosCharacterBody.swift in Sources */,
+				A1D0C5462EC3CC0700C636F2 /* IosWorkoutActivity.swift in Sources */,
+				A1D0C5412EC3CC0700C636F2 /* WorkoutActivityAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1D0C54F2EC3CC0400C636F2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1D0C5422EC3CC0700C636F2 /* WorkoutActivityAttributes.swift in Sources */,
+				A1D0C5442EC3CC0700C636F2 /* WorkoutActivityWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1D0C5542EC3CC0700C636F2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1D0C54E2EC3CC0400C636F2 /* WorkoutActivity */;
+			targetProxy = A1D0C5532EC3CC0700C636F2 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		97C146FA1CF9000F007C117D /* Main.storyboard */ = {
@@ -493,6 +609,73 @@
 			};
 			name = Release;
 		};
+		A1D0C5562EC3CC0400C636F2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB21CF90195004384FC /* Debug.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				INFOPLIST_FILE = WorkoutActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.animusstudio.alkion.dev.WorkoutActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Debug;
+		};
+		A1D0C5572EC3CC0400C636F2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				INFOPLIST_FILE = WorkoutActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.animusstudio.alkion.dev.WorkoutActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
+		A1D0C5582EC3CC0400C636F2 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				INFOPLIST_FILE = WorkoutActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.animusstudio.alkion.dev.WorkoutActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -512,6 +695,16 @@
 				97C147061CF9000F007C117D /* Debug */,
 				97C147071CF9000F007C117D /* Release */,
 				249021D4217E4FDB00AE95B9 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1D0C5552EC3CC0400C636F2 /* Build configuration list for PBXNativeTarget "WorkoutActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1D0C5562EC3CC0400C636F2 /* Debug */,
+				A1D0C5572EC3CC0400C636F2 /* Release */,
+				A1D0C5582EC3CC0400C636F2 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
