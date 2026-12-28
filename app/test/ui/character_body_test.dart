@@ -562,8 +562,135 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('on iOS the native view is painted while it loads, below the '
+      'skeleton, and a retry makes a new one', (tester) async {
+    CharacterBody.debugForceIos = true;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final created = <int>[];
+    final displays = <Map<Object?, Object?>>[];
+    addTearDown(() {
+      CharacterBody.debugForceIos = false;
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+      for (final id in created) {
+        messenger.setMockMethodCallHandler(
+          MethodChannel('dev.animusstudio.alkion/character-body/$id'),
+          null,
+        );
+      }
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+      call,
+    ) async {
+      if (call.method != 'create') return null;
+      final arguments = call.arguments as Map;
+      expect(arguments['viewType'], 'dev.animusstudio.alkion/character-body');
+      created.add(arguments['id'] as int);
+      messenger.setMockMethodCallHandler(
+        MethodChannel('dev.animusstudio.alkion/character-body/${created.last}'),
+        (call) async {
+          if (call.method == 'display') {
+            displays.add(Map.of(call.arguments as Map));
+          }
+          return null;
+        },
+      );
+      return null;
+    });
+    final controller = CharacterBodyController();
+    addTearDown(controller.dispose);
+    final statuses = <CharacterBodyStatus>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 128,
+            height: 212,
+            child: CharacterBody(
+              style: CharacterBodyStyle.male,
+              scores: const {},
+              neutral: Colors.white,
+              accent: Colors.orange,
+              background: Colors.black,
+              brightness: Brightness.dark,
+              visible: true,
+              reducedMotion: true,
+              compact: true,
+              controller: controller,
+              onStatus: statuses.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    Future<void> report(String status) async {
+      final done = Completer<void>();
+      messenger.handlePlatformMessage(
+        'dev.animusstudio.alkion/character-body/${created.last}',
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('status', {'version': 5, 'status': status, 'yaw': 0.0}),
+        ),
+        (_) => done.complete(),
+      );
+      await done.future;
+      await tester.pump();
+    }
+
+    double opacity() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(
+            of: find.byType(UiKitView),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+
+    expect(find.byType(AndroidView), findsNothing);
+    expect(created, hasLength(1));
+    expect(displays.single['version'], 5);
+    // The reveal does not paint its child yet, and an unpainted view is not on
+    // screen: its page would wait, and the figure never be ready.
+    expect(
+      find.descendant(
+        of: find.byType(GlyphReveal),
+        matching: find.byType(UiKitView),
+      ),
+      findsNothing,
+    );
+    expect(opacity(), allOf(greaterThan(1 / 255), lessThan(.05)));
+    await report('ready');
+    expect(opacity(), 1);
+    // iOS ended the page's process: the same view loads it again.
+    await report('loading');
+    await tester.pump(Motion.grace);
+    expect(
+      find.byKey(const Key('character-body-loading-silhouette')),
+      findsOneWidget,
+    );
+    expect(opacity(), allOf(greaterThan(1 / 255), lessThan(.05)));
+    expect(created, hasLength(1));
+    await report('ready');
+    expect(opacity(), 1);
+    await report('error');
+    expect(opacity(), .65);
+    controller.retry();
+    await tester.pump();
+    await tester.pump();
+    expect(created, hasLength(2));
+    expect(displays, hasLength(2));
+    expect(statuses, [
+      CharacterBodyStatus.ready,
+      CharacterBodyStatus.loading,
+      CharacterBodyStatus.ready,
+      CharacterBodyStatus.error,
+      CharacterBodyStatus.loading,
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
-    'non-Android host preserves fallback regardless of theme target',
+    'a host without a native view preserves fallback regardless of theme target',
     (tester) async {
       final controller = CharacterBodyController();
       final statuses = <CharacterBodyStatus>[];

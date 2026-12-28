@@ -74,8 +74,10 @@ test-bundles-check:
 # sign-in, after restore: name and password from Profile with real taps, to the
 # reference server on this Mac; to an empty ALKION_OUTPUT.
 # browser-sign-in, after sign-in and with its ALKION_OUTPUT: a fresh install, the
-# system's sign-in window (tool/oidc_code_stand_in.dart) and the workout back.
+# system's sign-in window (tool/oidc_code_stand_in.dart) and the workout back,
+# then a real tap and drag on the body figure.
 # The last five build the app first, unless IOS_APP names a built one.
+# build-ios-simulator also checks the body figure's files in the built app.
 .PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup sign-in-ios-simulator browser-sign-in-ios-simulator
 IOS_SIMULATOR_APP := build/ios/iphonesimulator/Runner.app
 IOS_APP ?=
@@ -95,6 +97,7 @@ test-ios-simulator: $(L10N_OUTPUT)
 	python3 integration_test/ios_simulator.py flow --simulator "$${SIMULATOR}" --app $(IOS_SIMULATOR_APP) --output "$${ALKION_OUTPUT}"
 build-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_BUILD)
+	python3 tool/verify_body_models.py --ios-app $(IOS_SIMULATOR_APP)
 save-ios-backup: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,save)
 start-ios-simulator: $(L10N_OUTPUT)

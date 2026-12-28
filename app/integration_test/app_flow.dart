@@ -7,19 +7,28 @@
 // screen, Start on this phone, a workout with one set and the page of its
 // exercise, History before and after the runtime is closed and opened again,
 // and the five tabs. On iOS it also uses the real Keychain, and the start must
-// delete the sign-in that an earlier installation left there. The data is
-// synthetic. It stops before the app starts on Android, on a real iPhone, and
-// where the app's folder already holds something; Linux (for trying a change
-// to it) also needs an explicit XDG_DATA_HOME.
+// delete the sign-in that an earlier installation left there. And it uses the
+// body figure there: coloured by the logged set on Today and in Progress, and
+// in Explore tapped, turned, and still answering after the app was in the
+// background and after the process of its page ended. Linux has no figure and
+// must say so. The data is synthetic. It stops before the app starts on
+// Android, on a real iPhone, and where the app's folder already holds
+// something; Linux (for trying a change to it) also needs an explicit
+// XDG_DATA_HOME.
 //
 // It is a program of its own, not a `flutter test integration_test`: the
 // integration_test package would add itself to the Android builds. In the
 // folder ALKION_OUTPUT it leaves its pictures, steps.txt and, last, result.txt
 // with PASS or FAIL; without a result it did not finish. It does not exit.
+// What only the Mac can do, a picture of the whole screen, sending the app to
+// the background and ending the figure's page, it asks of ios_simulator.py with
+// the file request.txt, which that script deletes once it is done.
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:alkion/catalog_ui/catalog_muscle_explorer.dart';
 import 'package:alkion/catalog_ui/exercise_film.dart';
+import 'package:alkion/data/body_workload.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/main.dart' as app;
 import 'package:alkion/session/session_summary_screen.dart';
@@ -27,6 +36,7 @@ import 'package:alkion/sync/adapters/os_secret_store.dart';
 import 'package:alkion/sync/core/secret_store.dart';
 import 'package:alkion/sync/core/server_address.dart';
 import 'package:alkion/sync/core/server_identity.dart';
+import 'package:alkion/ui/character_body.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/launch_failure_app.dart';
 import 'package:alkion/ui/plan_screen.dart';
@@ -56,6 +66,14 @@ const _patience = Duration(seconds: 90);
 /// Bench press in the bundled catalog: load and repetitions, both opened with
 /// a value, so its set can be logged as it is.
 const _benchPress = 'a0489f36-f3bb-56c0-b0e3-c992c45fa5ae';
+
+/// Where muscles are on the figure from the front: from the middle of its top
+/// edge, in shares of its height.
+const _musclePoints = {
+  WorkloadMuscle.chest: Offset(.04, .23),
+  WorkloadMuscle.core: Offset(.04, .38),
+  WorkloadMuscle.quads: Offset(.08, .58),
+};
 
 void main() {
   _AppFlowBinding().framePolicy =
@@ -113,6 +131,10 @@ final class _AppFlowBinding extends LiveTestWidgetsFlutterBinding {
       super.debugOutstandingSemanticsHandles -
       (platformDispatcher.semanticsEnabled ? 1 : 0);
 
+  @override
+  TestDefaultBinaryMessenger createBinaryMessenger() =>
+      _FigureMessenger(super.createBinaryMessenger());
+
   /// The description would be painted over the app, and into the pictures.
   @override
   void setLabel(String value) {}
@@ -131,6 +153,156 @@ final class _AppFlowBinding extends LiveTestWidgetsFlutterBinding {
       size: _surface ?? view.physicalSize / view.devicePixelRatio,
     );
   }
+}
+
+/// Writes down what the figure's page says about itself, for a machine nobody
+/// can look at: each new status with its numbers, in figure.txt and the log.
+final class _FigureMessenger extends TestDefaultBinaryMessenger {
+  _FigureMessenger(super.delegate);
+
+  static const _channel = 'dev.animusstudio.alkion/character-body/';
+  static final _clock = Stopwatch()..start();
+  static String last = 'nothing';
+  static final statuses = <Object?>[];
+  final _status = <String, Object?>{};
+
+  @override
+  void setMessageHandler(String channel, MessageHandler? handler) {
+    if (handler == null || !channel.startsWith(_channel)) {
+      return super.setMessageHandler(channel, handler);
+    }
+    super.setMessageHandler(channel, (message) {
+      if (message != null) _note(channel, message);
+      return handler(message);
+    });
+  }
+
+  void _note(String channel, ByteData message) {
+    final said = const StandardMethodCodec().decodeMethodCall(message);
+    final event = said.arguments;
+    final status = event is Map ? event['status'] : event;
+    if (_status[channel] == status) return;
+    _status[channel] = status;
+    statuses.add(status);
+    last =
+        '${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(1)} s, view '
+        '${channel.substring(_channel.length)}: ${said.method} $event';
+    debugPrint('app flow: figure at $last');
+    if (_output.isEmpty) return;
+    File(
+      '$_output/figure.txt',
+    ).writeAsStringSync('$last\n', mode: FileMode.append, flush: true);
+  }
+}
+
+typedef _Shot = ({ByteData pixels, int width, int height});
+
+/// A figure's place in a picture, cell by cell. In a cell's average the
+/// figure's small signs are an even tone, and the waves behind it stay below
+/// [_least]. A cell is lit where the figure is, and coloured where a muscle
+/// has some of the accent.
+final class _FigureShot {
+  _FigureShot(_Shot shot, Rect area, CharacterBody body)
+    : rows = (_columns * area.height / area.width).round() {
+    List<double> parts(Color color) => [color.r, color.g, color.b];
+    final page = parts(body.background);
+    final ink = parts(body.neutral), accent = parts(body.accent);
+    final grey = accent.reduce((a, b) => a + b) / 3;
+    var inkSquare = 0.0, accentSquare = 0.0;
+    for (var i = 0; i < 3; i++) {
+      ink[i] -= page[i];
+      accent[i] -= grey;
+      inkSquare += ink[i] * ink[i];
+      accentSquare += accent[i] * accent[i];
+    }
+    for (var row = 0; row < rows; row++) {
+      for (var column = 0; column < _columns; column++) {
+        final cell = _average(
+          shot,
+          Rect.fromLTWH(
+            area.left + column * area.width / _columns,
+            area.top + row * area.height / rows,
+            area.width / _columns,
+            area.height / rows,
+          ),
+        );
+        var light = 0.0, tint = 0.0;
+        for (var i = 0; i < 3; i++) {
+          light += (cell[i] - page[i]) * ink[i] / inkSquare;
+          // The accent without its grey has no grey: a grey cell gives 0.
+          tint += (cell[i] - page[i]) * accent[i] / accentSquare;
+        }
+        lit.add(light > _least);
+        // One set gives a muscle a fifth of the accent.
+        coloured.add(light > _least && tint > light * .1);
+      }
+    }
+  }
+
+  static const _columns = 20;
+  static const _least = .08;
+  final int rows;
+  final lit = <bool>[], coloured = <bool>[];
+
+  static List<double> _average(_Shot shot, Rect cell) {
+    final sum = [0.0, 0.0, 0.0];
+    var count = 0;
+    final right = cell.right.round().clamp(0, shot.width);
+    final bottom = cell.bottom.round().clamp(0, shot.height);
+    for (var y = cell.top.round().clamp(0, shot.height); y < bottom; y++) {
+      for (var x = cell.left.round().clamp(0, shot.width); x < right; x++) {
+        final at = (y * shot.width + x) * 4;
+        for (var i = 0; i < 3; i++) {
+          sum[i] += shot.pixels.getUint8(at + i) / 255;
+        }
+        count++;
+      }
+    }
+    return [for (final part in sum) count == 0 ? 0 : part / count];
+  }
+
+  double _share(bool Function(double x, double y) within) {
+    var cells = 0, found = 0;
+    for (var i = 0; i < lit.length; i++) {
+      if (!within(
+        (i % _columns + .5) / _columns,
+        (i ~/ _columns + .5) / rows,
+      )) {
+        continue;
+      }
+      cells++;
+      if (lit[i]) found++;
+    }
+    return found / cells;
+  }
+
+  /// What keeps this from being the figure that was asked for, or null. The
+  /// trunk is in the middle in every turn, and nothing is at the two sides:
+  /// neither a bare page, nor one that hides the background, nor a line of
+  /// text looks like that.
+  String? missing({required bool trained, _FigureShot? unlike}) {
+    final trunk = _share((x, y) => (x - .5).abs() < .1 && y > .15 && y < .45);
+    final sides = _share((x, _) => x < .05 || x > .95);
+    if (trunk < .6 || sides > .1) {
+      return 'no figure: ${_percent(trunk)} of its middle and '
+          '${_percent(sides)} of its sides are drawn';
+    }
+    final muscles = coloured.where((cell) => cell).length;
+    if (trained && muscles < 4) {
+      return 'the figure has no coloured muscle ($muscles cells)';
+    }
+    if (unlike != null) {
+      var changed = 0;
+      for (var i = 0; i < lit.length; i++) {
+        if (lit[i] != unlike.lit[i]) changed++;
+      }
+      final share = changed / lit.where((cell) => cell).length;
+      if (share < .25) return 'the figure looks as before (${_percent(share)})';
+    }
+    return null;
+  }
+
+  static String _percent(double share) => '${(share * 100).round()} %';
 }
 
 final class _Flow {
@@ -169,6 +341,7 @@ final class _Flow {
     await _tap(find.text(l.sessionAddExercise));
     final search = find.byKey(const Key('catalog-search'));
     await _waitFor(search.hitTestable(), 'the exercise picker');
+    await _explore(l);
     final name = _runtime.catalog!
         .index(l.localeName)
         .variantLabel(_benchPress);
@@ -180,6 +353,7 @@ final class _Flow {
       () => _runtime.sessions.active?.canFinish ?? false,
       'the logged set to make the workout finishable',
     );
+    await _todayInWorkout(l);
     await _tap(find.text(l.sessionFinishWorkout));
     await _waitFor(find.byType(SessionSummaryScreen), 'the workout summary');
     final workout = _runtime.sessions.lastFinished!.sessionId;
@@ -216,13 +390,261 @@ final class _Flow {
     await _expectInHistory(workout, name);
 
     _step('the five tabs');
-    await _openTab(0, find.byType(TodayScreen), '2-today');
-    // No native body view here: the figure's own fallback stands in for it.
-    expect(find.text(l.bodyArtworkUnavailable), findsWidgets);
+    final today = find.byType(TodayScreen);
+    await _openTab(0, today);
+    // With no plan it shows the empty workout, so no muscle is coloured.
+    await _expectFigure(_bodyIn(today), '2-today');
     await _openTab(3, find.byType(PlanScreen), '3-plan');
     await _openTab(2, find.byType(HistoryScreen), '4-history');
-    await _openTab(1, find.byType(ProgressScreen), '5-progress');
+    final progress = find.byType(ProgressScreen);
+    await _openTab(1, progress, '5-progress');
+    await _tap(find.byKey(const ValueKey('progress-section-muscles')));
+    await _expectFigure(
+      _bodyIn(progress),
+      '12-progress-muscles',
+      trained: true,
+    );
     await _openTab(4, find.byType(ProfileScreen), '6-profile');
+
+    _step('Today again');
+    await _openTab(0, today);
+    final before = await _expectFigure(_bodyIn(today), '13-today-again');
+    if (before != null) {
+      await _turn(_bodyIn(today));
+      await _expectFigure(_bodyIn(today), '14-today-turned', unlike: before);
+    }
+  }
+
+  /// Explore's figure under real gestures, before and after the background.
+  Future<void> _explore(AppLocalizations l) async {
+    _step('the figure in Explore');
+    await _tap(find.byKey(const Key('catalog-browse-muscles')));
+    final explorer = find.byType(CatalogMuscleExplorer);
+    await _waitFor(explorer.hitTestable(), 'Explore');
+    final body = _bodyIn(explorer);
+    if (Platform.isIOS) {
+      await _waitForFigure(body);
+      // Explore has come to rest, so a point stays where it is.
+      await tester.pump(const Duration(seconds: 1));
+      final first = await _tapMuscle(body);
+      final front = await _expectFigure(body, '8-explore', trained: true);
+      await _turn(body);
+      await _expectFigure(body, '9-explore-turned', unlike: front);
+
+      _step('the background and back');
+      await _leaveAndReturn();
+      await _waitForFigure(body);
+      await _tap(find.byKey(const Key('catalog-body-reset')));
+      final second = await _tapMuscle(body, not: first);
+      await _expectFigure(body, '10-explore-after-background', trained: true);
+
+      _step('a new page for the figure');
+      final third = await _expectNewPage(
+        body,
+        second,
+        '15-explore-new-page',
+        () => _askHost('end the page'),
+      );
+      await _expectNewPage(
+        body,
+        third,
+        '16-explore-new-page-after-background',
+        () => _leaveAndReturn(endPage: true),
+      );
+    } else {
+      await _expectFigure(body, '8-explore');
+    }
+    await _tap(
+      find.descendant(of: explorer, matching: find.byTooltip(l.commonDone)),
+    );
+    await pumpUntilGone(tester, explorer, timeout: _patience);
+  }
+
+  /// After [end] ended the process of the figure's page, as iOS does to free
+  /// memory, the figure loads again by itself and answers a tap on a muscle
+  /// other than [selected]. That muscle is the result.
+  Future<WorkloadMuscle> _expectNewPage(
+    Finder body,
+    WorkloadMuscle selected,
+    String name,
+    Future<void> Function() end,
+  ) async {
+    final before = _FigureMessenger.statuses.length;
+    await end();
+    await _waitUntil(() {
+      final since = _FigureMessenger.statuses.skip(before);
+      if (since.lastOrNull == 'error' || since.lastOrNull == 'unavailable') {
+        fail(
+          'The figure did not load again.\n'
+          'The page said last: ${_FigureMessenger.last}',
+        );
+      }
+      return since.contains('loading') && since.last == 'ready';
+    }, 'the figure to load again after its page ended');
+    await _waitForFigure(body);
+    final next = await _tapMuscle(body, not: selected);
+    await _expectFigure(body, name, trained: true);
+    return next;
+  }
+
+  /// Today shows a running workout without a plan by the sets done so far.
+  Future<void> _todayInWorkout(AppLocalizations l) async {
+    _step('Today during the workout');
+    await _tap(find.byKey(const Key('session-minimize')));
+    final resume = find.text(l.todayResumeWorkout);
+    await _waitFor(resume.hitTestable(), 'the running workout on Today');
+    await _expectFigure(
+      _bodyIn(find.byType(TodayScreen)),
+      '11-today-in-a-workout',
+      trained: true,
+    );
+    await _tap(resume);
+  }
+
+  Finder _bodyIn(Finder screen) =>
+      find.descendant(of: screen, matching: find.byType(CharacterBody));
+
+  /// Waits until the figure on [body] has loaded and its cover is gone.
+  Future<void> _waitForFigure(Finder body) async {
+    await _waitFor(body, 'a figure: $body');
+    final l = AppLocalizations.of(tester.element(body));
+    bool shows(Finder finder) =>
+        find.descendant(of: body, matching: finder).evaluate().isNotEmpty;
+    try {
+      await _waitUntil(() {
+        if (shows(find.text(l.bodyArtworkUnavailable))) {
+          fail('The figure says "${l.bodyArtworkUnavailable}": $body');
+        }
+        return body.evaluate().isNotEmpty &&
+            !shows(find.text(l.bodyLoadingArtwork)) &&
+            !shows(find.byKey(const Key('character-body-loading-silhouette')));
+      }, 'the figure to be ready: $body');
+    } on TestFailure catch (failure) {
+      fail('${failure.message}\nThe page said last: ${_FigureMessenger.last}');
+    }
+  }
+
+  /// Takes the picture [name], which must show the figure of [body]: with a
+  /// coloured muscle if [trained], and turned against [unlike]. Linux has no
+  /// figure: there the app must say so.
+  Future<_FigureShot?> _expectFigure(
+    Finder body,
+    String name, {
+    bool trained = false,
+    _FigureShot? unlike,
+  }) async {
+    if (!Platform.isIOS) {
+      await _waitFor(body, 'a figure: $body');
+      final l = AppLocalizations.of(tester.element(body));
+      await _waitFor(
+        find.descendant(
+          of: body,
+          matching: find.text(l.bodyArtworkUnavailable),
+        ),
+        'the text in place of the figure',
+      );
+      await _picture(name);
+      return null;
+    }
+    await _waitForFigure(body);
+    final clock = Stopwatch()..start();
+    while (true) {
+      final shot = await _picture(name);
+      final area = tester.getRect(body);
+      final scale = shot.width / tester.binding.renderViews.single.size.width;
+      final figure = _FigureShot(
+        shot,
+        Rect.fromLTRB(
+          area.left * scale,
+          area.top * scale,
+          area.right * scale,
+          area.bottom * scale,
+        ),
+        tester.widget(body),
+      );
+      final missing = figure.missing(trained: trained, unlike: unlike);
+      if (missing == null) return figure;
+      if (clock.elapsed > _patience) {
+        fail(
+          'The picture $name shows $missing.\n'
+          'The page said last: ${_FigureMessenger.last}',
+        );
+      }
+      // Its cover still dissolves, or it makes its first turn, which takes
+      // eight seconds and shows the back.
+      await tester.pump(const Duration(seconds: 1));
+      _expectHealthy('the figure in the picture $name');
+    }
+  }
+
+  /// Taps muscles until the page answers with one, which must be the tapped
+  /// one; [not] is selected already.
+  Future<WorkloadMuscle> _tapMuscle(Finder body, {WorkloadMuscle? not}) async {
+    for (var round = 0; round < 3; round++) {
+      for (final MapEntry(key: muscle, value: point) in _musclePoints.entries) {
+        if (muscle == not) continue;
+        final area = tester.getRect(body);
+        await tester.tapAt(area.topCenter + point * area.height);
+        // The app waits two seconds for the page's answer.
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          _expectHealthy('the answer to a tap on the ${muscle.name}');
+          final selected = tester.widget<CharacterBody>(body).selectedRegion;
+          if (selected == null || selected == not) continue;
+          expect(selected, muscle, reason: 'the muscle a tap selected');
+          return selected;
+        }
+      }
+    }
+    fail(
+      'No tap on the figure selected a muscle'
+      '${not == null ? '' : ' other than the ${not.name}'}.\n'
+      'The page said last: ${_FigureMessenger.last}',
+    );
+  }
+
+  /// Drags across the figure and waits until it has stopped turning.
+  Future<void> _turn(Finder body) async {
+    double yaw() => tester.widget<CharacterBody>(body).controller.yaw;
+    final before = yaw();
+    await tester.timedDragFrom(
+      tester.getCenter(body),
+      const Offset(-100, 0),
+      const Duration(milliseconds: 500),
+    );
+    await _waitUntil(() => yaw() != before, 'a drag to turn the figure');
+    await tester.pump(const Duration(seconds: 2));
+  }
+
+  /// Sends the app to the background and brings it back, as opening another
+  /// app and returning does. With [endPage] the figure's page ends meanwhile.
+  Future<void> _leaveAndReturn({bool endPage = false}) async {
+    final states = <AppLifecycleState>[];
+    final listener = AppLifecycleListener(onStateChange: states.add);
+    try {
+      await _askHost(endPage ? 'end the page in the background' : 'background');
+      await _waitUntil(
+        () => states.lastOrNull == AppLifecycleState.resumed,
+        'the app to be in front again',
+      );
+      expect(
+        states,
+        contains(AppLifecycleState.paused),
+        reason: 'the app was never in the background',
+      );
+    } finally {
+      listener.dispose();
+    }
+  }
+
+  /// Lets ios_simulator.py do [request]. No frame comes in the background, so
+  /// this ends after the return.
+  Future<void> _askHost(String request) async {
+    final file = File('$_output/request.txt');
+    File('$_output/request.part')
+      ..writeAsStringSync(request, flush: true)
+      ..renameSync(file.path);
+    await _waitUntil(() => !file.existsSync(), 'the Mac to do: $request');
   }
 
   /// The page of the workout's only exercise, with its film.
@@ -427,7 +849,7 @@ final class _Flow {
     await tester.pump();
   }
 
-  Future<void> _openTab(int index, Finder screen, String picture) async {
+  Future<void> _openTab(int index, Finder screen, [String? picture]) async {
     await _tap(find.byKey(ValueKey('destination-$index')));
     await _waitFor(screen.hitTestable(), 'to show $screen');
     // The loads and entrances of a first visit; an exception in one of them
@@ -435,7 +857,7 @@ final class _Flow {
     await tester.pump(const Duration(seconds: 2));
     _expectHealthy('$screen to settle');
     _expectNoErrorState(screen);
-    await _picture(picture);
+    if (picture != null) await _picture(picture);
   }
 
   /// What the tabs show in place of a value they could not read. Plan has no
@@ -487,22 +909,38 @@ final class _Flow {
     );
   }
 
-  /// What the app painted last, as a PNG; it holds no status bar. A picture
-  /// of one single colour shows nothing, so it fails.
-  Future<void> _picture(String name) async {
-    final view = tester.binding.renderViews.single;
-    final image = await (view.debugLayer! as OffsetLayer).toImage(
-      Offset.zero & view.flutterView.physicalSize,
-    );
+  /// The screen as a PNG. On iOS the Mac takes it, because a picture of what
+  /// Flutter painted leaves native views out. A picture of one single colour
+  /// shows nothing, so it fails; the system's bars do not count.
+  Future<_Shot> _picture(String name) async {
+    final file = File('$_output/$name.png');
+    final ui.Image image;
+    if (Platform.isIOS) {
+      await _askHost('picture $name');
+      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
+      image = (await codec.getNextFrame()).image;
+      codec.dispose();
+    } else {
+      final view = tester.binding.renderViews.single;
+      image = await (view.debugLayer! as OffsetLayer).toImage(
+        Offset.zero & view.flutterView.physicalSize,
+      );
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      await file.writeAsBytes(png!.buffer.asUint8List());
+    }
     try {
-      final pixels = (await image.toByteData())!.buffer.asUint32List();
+      final pixels = (await image.toByteData())!;
+      final bar = image.height ~/ 10 * image.width;
+      final middle = pixels.buffer.asUint32List(
+        bar * 4,
+        image.width * image.height - 2 * bar,
+      );
       expect(
-        pixels.any((pixel) => pixel != pixels.first),
+        middle.any((pixel) => pixel != middle.first),
         isTrue,
         reason: 'the picture $name is empty',
       );
-      final png = await image.toByteData(format: ui.ImageByteFormat.png);
-      await File('$_output/$name.png').writeAsBytes(png!.buffer.asUint8List());
+      return (pixels: pixels, width: image.width, height: image.height);
     } finally {
       image.dispose();
     }
@@ -516,6 +954,8 @@ final class _Flow {
         (element.widget as RichText).text.toPlainText(),
     ];
     debugPrint('app flow: texts on the failed screen: $texts');
+    // On iOS ios_simulator.py takes it, when it reads the result.
+    if (Platform.isIOS) return;
     try {
       await _picture('failure');
     } on Object catch (error) {
