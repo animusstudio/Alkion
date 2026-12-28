@@ -2,8 +2,9 @@
 """Check the bundled body figure against its approved SHA-256 values.
 
 Every Android build packages app/android/app/src/main/assets/body_models/.
-With --apk, the same files inside that APK are checked instead. Xcode copies
-that folder into the iOS app; --ios-app checks it in a built Runner.app.
+With --apk, the same files inside that APK or app bundle are checked instead.
+Xcode copies that folder into the iOS app; --ios-app checks it in a built
+Runner.app.
 """
 import argparse
 import hashlib
@@ -57,8 +58,10 @@ def main():
     try:
         if args.apk:
             with ZipFile(args.apk) as apk:
-                root = 'assets/body_models/'
-                names = [name[len(root):] for name in apk.namelist() if name.startswith(root)]
+                members = apk.namelist()
+                bundle = 'BundleConfig.pb' in members
+                root = 'base/assets/body_models/' if bundle else 'assets/body_models/'
+                names = [name[len(root):] for name in members if name.startswith(root)]
                 verify(lambda name: apk.read(root + name), names)
         else:
             verify_folder(args.ios_app / 'body_models' if args.ios_app else MODELS)

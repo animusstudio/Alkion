@@ -1,7 +1,7 @@
 name: alkion
-description: Alkion development client, by Animus. Local foundation qualification.
+description: Alkion, a workout log by Animus. It works on the phone, without an account.
 publish_to: none
-version: 0.18.1+37
+version: 1.0.0+38
 
 environment:
   sdk: ^3.11.0

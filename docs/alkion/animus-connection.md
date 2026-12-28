@@ -90,8 +90,9 @@ would require an unrelated sharing upgrade. No dependency overrides are used.
 The default OIDC persistent store is deliberately absent.
 
 Android uses the system browser (Custom Tabs on the existing FlutterActivity).
-Its callback is exactly `dev.animusstudio.alkion.dev:/oauth2redirect` for dev,
-or `dev.animusstudio.alkion:/oauth2redirect` for supported builds. Register that
+Its callback is exactly `dev.animusstudio.alkion.dev:/oauth2redirect` for dev;
+for release builds see the [sync protocol](sync-protocol.md#43-oidc-browser-sign-in),
+whose address replaced the one named here on 2026-12-26. Register that
 exact value on the public OIDC client. The plugin's redirect receiver is
 disabled unless `ALKION_ANIMUS_NATIVE=1` at build time. Android minimum SDK
 remains 24. Backups remain disabled. Interrupted login after process death

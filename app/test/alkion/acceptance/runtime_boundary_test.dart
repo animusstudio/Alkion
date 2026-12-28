@@ -36,8 +36,9 @@ void main() {
       'lib/sync/oidc_sign_in.dart',
       // The sync connection's tokens in the OS secret store.
       'lib/sync/adapters/os_secret_store.dart',
-      // Opens a server's browser step in the system browser.
-      'lib/sync/adapters/browser_launcher.dart',
+      // Opens a server's browser step or the privacy policy in the system
+      // browser.
+      'lib/util/browser_launcher.dart',
     };
     final alwaysForbidden = RegExp(
       r"package:(powersync|firebase_[a-z_]+|google_sign_in|grpc|ota_update)[/:]",

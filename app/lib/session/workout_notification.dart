@@ -188,6 +188,29 @@ class WorkoutNotification extends ChangeNotifier {
     }
   }
 
+  /// Whether Android lets the app set exact alarms; null when that is unknown.
+  /// Android 14 and later refuse it to a new installation until the user turns
+  /// the switch on, and an inexact rest-end alert comes late while the screen
+  /// is off.
+  Future<bool?> exactAlarmsAllowed() async {
+    if (!_ready || _closed) return null;
+    try {
+      return await _android?.canScheduleExactNotifications();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens Android's page with this app's switch for exact alarms. Completes
+  /// when the user comes back, or at once when there is no such page. The next
+  /// [showFor] reads the new state. Only the one-time offer calls this.
+  Future<void> openExactAlarmPage() async {
+    if (!_ready || _closed) return;
+    try {
+      await _android?.requestExactAlarmsPermission();
+    } catch (_) {}
+  }
+
   /// Mirrors the workout. During a rest it counts down and schedules the
   /// rest-end post: the alert variant ([buildRestEndAndroidDetails]) when
   /// [alertAtRestEnd], otherwise the quiet elapsed mirror. [nextName] names

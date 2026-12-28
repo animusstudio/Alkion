@@ -5,8 +5,9 @@ Every APK must carry the approved public catalog byte-identical to
 app/assets/catalog/ (checked first with the importer and the approval pair)
 and no other catalog data: no other catalog folder or file and no *.dev.json
 anywhere. --catalog-only stops there and suits any build mode or flavor;
-otherwise the APK must be the local release test (devRelease) build, and its
-selected native ABI, fresh SQLite and AOT payloads are verified too.
+otherwise the file must be a release build, the local release test one or with
+--variant supportedRelease the store one, and its selected native ABI, fresh
+SQLite and AOT payloads are verified too. An app bundle is read like an APK.
 
 This reads explicitly supplied build artifacts only, without extracting the APK
 or invoking Android tools other than the pinned NDK llvm-strip.
@@ -104,11 +105,12 @@ def _importer():
 
 
 def _apk_entries(archive):
-    entries = {}
-    for entry in archive.infolist():
-        if entry.filename in entries:
-            raise ValueError('Duplicate APK ZIP member')
-        entries[entry.filename] = entry
+    """The members by their name in an APK: a bundle holds them in base/."""
+    members = archive.infolist()
+    root = 'base/' if any(entry.filename == 'BundleConfig.pb' for entry in members) else ''
+    entries = {entry.filename.removeprefix(root): entry for entry in members}
+    if len(entries) != len(members):
+        raise ValueError('Duplicate APK ZIP member')
     return entries
 
 
@@ -192,8 +194,9 @@ def _stripped_hash(source, machine, ndk_dir):
 
 
 def _verify_code_chain(archive, entries, generated_jni, platform,
-                       intermediates_dir=None, ndk_dir=None):
+                       intermediates_dir=None, ndk_dir=None, variant='devRelease'):
     """Bind each packaged release library to the current build and its strip."""
+    task = variant[0].upper() + variant[1:]
     _, abi, machine = TARGETS[platform]
     generated_jni = Path(generated_jni)
     intermediates = (Path(intermediates_dir) if intermediates_dir is not None
@@ -205,16 +208,16 @@ def _verify_code_chain(archive, entries, generated_jni, platform,
         upstream = _file_elf_hash(source, machine)
         generated = _file_elf_hash(generated_jni / abi / library, machine)
         merged_jni = _file_elf_hash(
-            intermediates / 'merged_jni_libs/devRelease/mergeDevReleaseJniLibFolders/out' /
+            intermediates / f'merged_jni_libs/{variant}/merge{task}JniLibFolders/out' /
             abi / library, machine)
         merged_native = _file_elf_hash(
-            intermediates / 'merged_native_libs/devRelease/mergeDevReleaseNativeLibs/out/lib' /
+            intermediates / f'merged_native_libs/{variant}/merge{task}NativeLibs/out/lib' /
             abi / library, machine)
         if len({upstream, generated, merged_jni, merged_native}) != 1:
             raise ValueError(f'Stale upstream/generated/merged JNI library: {library}')
         transformed = _stripped_hash(source, machine, ndk_dir)
         stripped = _file_elf_hash(
-            intermediates / 'stripped_native_libs/devRelease/stripDevReleaseDebugSymbols/out/lib' /
+            intermediates / f'stripped_native_libs/{variant}/strip{task}DebugSymbols/out/lib' /
             abi / library, machine)
         member = f'lib/{abi}/{library}'
         if member not in entries:
@@ -230,7 +233,7 @@ def _verify_code_chain(archive, entries, generated_jni, platform,
 
 
 def verify(apk, platform, generated_jni_dir, pair, catalog_dir=CATALOG_DIR, *,
-           intermediates_dir=None, ndk_dir=None):
+           intermediates_dir=None, ndk_dir=None, variant='devRelease'):
     """Return the verified catalog and release native chain digests, or fail closed."""
     if platform not in TARGETS:
         raise ValueError('Unsupported Android platform')
@@ -249,7 +252,7 @@ def verify(apk, platform, generated_jni_dir, pair, catalog_dir=CATALOG_DIR, *,
             with archive.open(entries[member]) as stream:
                 digests[library] = _elf_hash(stream, machine, f'APK {library}')
         code_chain = _verify_code_chain(archive, entries, generated_jni_dir, platform,
-                                        intermediates_dir, ndk_dir)
+                                        intermediates_dir, ndk_dir, variant)
     return {'platform': platform, 'abi': abi, 'elf_machine': machine,
             'sha256': digests, 'catalog': catalog, 'code_chain': code_chain}
 
@@ -272,6 +275,8 @@ def main(argv=None):
     parser.add_argument('--catalog-only', action='store_true',
                         help='verify only the packaged catalog (any build mode or flavor)')
     parser.add_argument('--platform', choices=TARGETS)
+    parser.add_argument('--variant', choices=('devRelease', 'supportedRelease'),
+                        default='devRelease', help='the release build that made the file')
     parser.add_argument('--generated-jni-dir', type=Path)
     parser.add_argument('--intermediates-dir', type=Path)
     parser.add_argument('--ndk-dir', type=Path)
@@ -286,7 +291,8 @@ def main(argv=None):
     try:
         receipt = (verify_catalog_only(args.apk, pair, args.catalog_dir) if args.catalog_only else
                    verify(args.apk, args.platform, args.generated_jni_dir, pair, args.catalog_dir,
-                          intermediates_dir=args.intermediates_dir, ndk_dir=args.ndk_dir))
+                          intermediates_dir=args.intermediates_dir, ndk_dir=args.ndk_dir,
+                          variant=args.variant))
     except (OSError, ValueError, BadZipFile, RuntimeError, subprocess.CalledProcessError) as error:
         print(f'Catalog APK verification failed: {error}', file=sys.stderr)
         return 1

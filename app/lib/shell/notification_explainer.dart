@@ -50,3 +50,39 @@ Future<void> explainNotificationsOnce(
   }
   if (allow == true) await notifier.requestPermission();
 }
+
+/// Before a workout start, offers Android's switch for exact alarms once:
+/// without it the rest-end alert comes late while the screen is off. It follows
+/// [explainNotificationsOnce], so it also reaches a user who answered that one
+/// long ago. Shown only when notifications are allowed and Android says that
+/// exact alarms are not; an unknown state asks nothing and stays open for a
+/// later start.
+///
+/// Whatever the answer, it is remembered and the workout starts: the page opens
+/// over it, and the mirror posted on return uses what the user chose.
+Future<void> offerExactAlarmsOnce(
+  BuildContext context, {
+  required WorkoutNotification? notifier,
+  required SettingsService? settings,
+}) async {
+  if (notifier == null ||
+      settings == null ||
+      !notifier.supported ||
+      settings.exactAlarmsOffered) {
+    return;
+  }
+  if (await notifier.notificationsEnabled() != true) return;
+  if (await notifier.exactAlarmsAllowed() != false || !context.mounted) return;
+  final l = AppLocalizations.of(context);
+  final open = await showWDialog<bool>(
+    context,
+    title: l.exactAlarmsOfferTitle,
+    message: l.exactAlarmsOfferBody,
+    actions: [
+      WDialogAction(label: l.alkionNotificationsExplainLater, value: false),
+      WDialogAction(label: l.alkionNotificationsExplainContinue, value: true),
+    ],
+  );
+  unawaited(settings.setExactAlarmsOffered().catchError((Object _) {}));
+  if (open == true) unawaited(notifier.openExactAlarmPage());
+}

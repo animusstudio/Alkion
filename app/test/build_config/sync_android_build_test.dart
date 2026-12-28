@@ -63,6 +63,8 @@ void main() {
       expect(make, isNot(contains('--dart-define=ALKION_SYNC=1')));
     });
 
+    // What each route lets run is checked with Gradle itself:
+    // tool/check_release_guards.py.
     test('the release and profile guards are untouched', () {
       expect(
         gradle,
@@ -100,6 +102,15 @@ void main() {
         {'debug', 'release', 'profile'},
       );
       expect(RegExp(r'build apk[^\n]*SYNC_DEFINES').allMatches(make).length, 3);
+      // The store build takes none: its server address stays empty.
+      final store = RegExp(
+        r'ALKION_STORE_BUILD=[^\n]*',
+      ).allMatches(make).map((m) => m[0]!).toList();
+      expect(store, hasLength(2));
+      for (final line in store) {
+        expect(line, isNot(contains('DEFINE')));
+        expect(line, isNot(contains('--dart-define')));
+      }
       expect(
         make,
         contains(
@@ -124,6 +135,40 @@ void main() {
   });
 
   group('the Makefile guards its inputs', () {
+    test('a store build stops without a signing file, with a server address '
+        'and in a home folder', () {
+      final dir = Directory.systemTemp.createTempSync('alkion-store-guard');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/signing.properties')..createSync();
+      for (final target in ['build-store-bundle', 'build-store-apk']) {
+        for (final (env, message) in [
+          (<String, String>{}, 'Set ALKION_SIGNING_PROPERTIES'),
+          (
+            {'ALKION_SIGNING_PROPERTIES': '${dir.path}/none'},
+            'Set ALKION_SIGNING_PROPERTIES',
+          ),
+          (
+            {
+              'ALKION_SIGNING_PROPERTIES': file.path,
+              'ALKION_SYNC_DEFAULT_SERVER': 'https://sync.example.org',
+            },
+            'Unset ALKION_SYNC_DEFAULT_SERVER',
+          ),
+          (
+            {
+              'ALKION_SIGNING_PROPERTIES': file.path,
+              'HOME': Directory.current.parent.path,
+            },
+            'this checkout lies in a personal folder',
+          ),
+        ]) {
+          final r = _make(target, env);
+          expect(r.exitCode, 2, reason: '$target $env');
+          expect(r.stderr, contains(message), reason: '$target $env');
+        }
+      }
+    });
+
     test('a hostile ALKION_SYNC_DEFAULT_SERVER stops at the guard and runs '
         'nothing', () {
       final dir = Directory.systemTemp.createTempSync('alkion-sync-hostile');

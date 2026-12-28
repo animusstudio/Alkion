@@ -54,6 +54,38 @@ void main() {
       },
     );
 
+    test('the offer of exact alarms: absent until it was made, kept, never '
+        'synced', () async {
+      Future<Map<String, dynamic>> stored() async {
+        final row = await database.readTransaction(
+          (tx) => tx.localState(LocalStateKind.semanticSetting, 'settings'),
+        );
+        return jsonDecode(
+              utf8.decode((row!['payload_bytes'] as List).cast<int>()),
+            )
+            as Map<String, dynamic>;
+      }
+
+      final svc = SettingsService.local(database);
+      await svc.load();
+      expect(svc.exactAlarmsOffered, isFalse);
+      await svc.setNotificationsExplained();
+      expect(await stored(), isNot(contains('exact_alarms_offered')));
+      await svc.setExactAlarmsOffered();
+      final reloaded = SettingsService.local(database);
+      await reloaded.load();
+      expect(reloaded.exactAlarmsOffered, isTrue);
+      expect(reloaded.notificationsExplained, isTrue);
+      await reloaded.setMode('light');
+      expect((await stored())['exact_alarms_offered'], isTrue);
+      final synced = await database.readTransaction(
+        (tx) => tx.getAll('SELECT setting_key FROM sync_setting_revisions'),
+      );
+      final keys = [for (final row in synced) row['setting_key']];
+      expect(keys, contains('mode'));
+      expect(keys, isNot(contains('exact_alarms_offered')));
+    });
+
     test('keep screen on: on without the key, kept, never synced', () async {
       Future<Map<String, dynamic>> stored() async {
         final row = await database.readTransaction(

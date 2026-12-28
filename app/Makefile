@@ -11,7 +11,7 @@ override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
 .PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
-	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator, restore-ios-backup, sign-in-ios-simulator, browser-sign-in-ios-simulator and workout-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
+	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator, restore-ios-backup, sign-in-ios-simulator, browser-sign-in-ios-simulator and workout-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, build-ios-preview, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
 	$(FLUTTER) pub get --offline --enforce-lockfile
 # Explicit connected bootstrap for a fresh dependency cache; never upgrades.
@@ -101,6 +101,22 @@ test-ios-simulator: $(L10N_OUTPUT)
 build-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_BUILD)
 	python3 tool/verify_body_models.py --ios-app $(IOS_SIMULATOR_APP)
+# The development app as a release build for a real iPhone, unsigned (macOS only).
+# Whoever installs it signs it with their own Apple account. Needs a checkout
+# that holds no earlier one.
+.PHONY: build-ios-preview
+IOS_PREVIEW_APP := build/ios/iphoneos/Runner.app
+IOS_PREVIEW_FOLDER := build/ios/preview
+IOS_PREVIEW_NAME = $(notdir $(STORE_CHECKED))-ios-preview.ipa
+build-ios-preview: $(L10N_OUTPUT)
+	@test ! -e $(IOS_PREVIEW_FOLDER) || (echo 'app/$(IOS_PREVIEW_FOLDER) exists already; use a fresh checkout.' >&2; exit 2)
+	$(MAKE) verify-catalog-bundle
+	$(MAKE) verify-exercise-media
+	$(FLUTTER) build ios --release --no-codesign --no-pub
+	python3 tool/verify_body_models.py --ios-app $(IOS_PREVIEW_APP)
+	mkdir -p $(IOS_PREVIEW_FOLDER)/Payload
+	cp -R $(IOS_PREVIEW_APP) $(IOS_PREVIEW_FOLDER)/Payload/
+	cd $(IOS_PREVIEW_FOLDER) && zip -qry $(IOS_PREVIEW_NAME) Payload && shasum -a 256 $(IOS_PREVIEW_NAME)
 save-ios-backup: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,save)
 start-ios-simulator: $(L10N_OUTPUT)
@@ -194,6 +210,65 @@ build-apk-local-test-profile:
 	python3 tool/verify_body_models.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk
 	python3 tool/exercise_media.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk $(CATALOG_APPROVED_PAIR) --catalog-only
+# The store build (README, "Store build"): the signed bundle for a store and the
+# signed arm64 APK of the same version, supported flavor. The signing file that
+# ALKION_SIGNING_PROPERTIES names lies outside the repository;
+# android/app/build.gradle.kts checks it and lets no other task run.
+# A file that passed every check moves to build/store/ under a name with its
+# version. None stays at Flutter's and Gradle's own paths, also after a failure,
+# so that nobody takes an unchecked file for it.
+.PHONY: build-store-bundle build-store-apk store-bundle-steps store-apk-steps test-store-build test-release-guards
+STORE_BUNDLE := build/app/outputs/bundle/supportedRelease/app-supported-release.aab
+STORE_APK := build/app/outputs/flutter-apk/app-supported-release.apk
+STORE_UNCHECKED := $(STORE_BUNDLE) $(STORE_APK) $(STORE_APK).sha1 build/app/outputs/apk/supported/release/app-supported-release.apk
+STORE_CHECKED = build/store/alkion-$(shell sed -n 's/^version: \(.*\)+\(.*\)$$/\1-\2/p' pubspec.yaml)
+STORE_BUILD_OPTIONS := --release --no-pub --flavor supported --target-platform
+define STORE_CHECK
+@test -f "$${ALKION_SIGNING_PROPERTIES}" || (echo 'Set ALKION_SIGNING_PROPERTIES to the full path of the signing file (README, "Store build").' >&2; exit 2)
+@test -z "$${ALKION_SYNC_DEFAULT_SERVER}" || (echo 'Unset ALKION_SYNC_DEFAULT_SERVER: the server address of a store build is empty.' >&2; exit 2)
+@python3 tool/verify_store_build.py --checkout
+@test -d "$${ANDROID_HOME}/build-tools" || (echo 'Set ANDROID_HOME to the Android SDK.' >&2; exit 2)
+$(MAKE) verify-catalog-bundle
+$(MAKE) verify-body-models
+$(MAKE) verify-exercise-media
+endef
+STORE_VERIFY_CATALOG = python3 tool/verify_catalog_apk.py $(CATALOG_APPROVED_PAIR) --variant supportedRelease --generated-jni-dir build/app/intermediates/flutter/supportedRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR:-$${ANDROID_HOME}/ndk/28.2.13676358}" --apk
+STORE_VERIFY = python3 tool/verify_store_build.py --signing-file "$${ALKION_SIGNING_PROPERTIES}" --sdk-dir "$${ANDROID_HOME}"
+build-store-bundle: STORE_KIND := bundle
+build-store-bundle: STORE_FILE = $(STORE_CHECKED).aab
+build-store-apk: STORE_KIND := apk
+build-store-apk: STORE_FILE = $(STORE_CHECKED).apk
+build-store-bundle build-store-apk:
+	$(STORE_CHECK)
+	rm -f -- $(STORE_UNCHECKED) $(STORE_FILE)
+	$(MAKE) store-$(STORE_KIND)-steps; status=$$?; rm -f -- $(STORE_UNCHECKED); exit $$status
+	@echo 'For publishing: $(CURDIR)/$(STORE_FILE)'
+store-bundle-steps:
+	ALKION_STORE_BUILD=bundle $(FLUTTER) build appbundle $(STORE_BUILD_OPTIONS) android-arm64,android-x64
+	python3 tool/verify_body_models.py --apk $(STORE_BUNDLE)
+	python3 tool/exercise_media.py --apk $(STORE_BUNDLE)
+	$(STORE_VERIFY_CATALOG) $(STORE_BUNDLE) --platform android-arm64
+	$(STORE_VERIFY_CATALOG) $(STORE_BUNDLE) --platform android-x64
+	$(MAKE) verify-android-libraries ANDROID_LIBRARIES_OF=supportedRelease
+	$(STORE_VERIFY) --bundle $(STORE_BUNDLE)
+	mkdir -p build/store
+	mv -- $(STORE_BUNDLE) $(STORE_CHECKED).aab
+store-apk-steps:
+	ALKION_STORE_BUILD=apk $(FLUTTER) build apk $(STORE_BUILD_OPTIONS) android-arm64
+	python3 tool/verify_body_models.py --apk $(STORE_APK)
+	python3 tool/exercise_media.py --apk $(STORE_APK)
+	$(STORE_VERIFY_CATALOG) $(STORE_APK) --platform android-arm64
+	$(MAKE) verify-android-libraries ANDROID_LIBRARIES_OF=supportedRelease
+	$(STORE_VERIFY) --apk $(STORE_APK)
+	mkdir -p build/store
+	mv -- $(STORE_APK) $(STORE_CHECKED).apk
+test-store-build:
+	python3 -m unittest discover -s tool -p test_verify_store_build.py
+# Which release and profile builds Gradle lets run, with throwaway keys and
+# without building. The first line writes android/gradlew.
+test-release-guards:
+	$(FLUTTER) build apk --config-only --debug --no-pub --flavor dev
+	python3 tool/check_release_guards.py
 # Implicit app/device/scaffold actions and retired capture/release routes
 # remain unavailable; use explicit build and qualification routes above.
 run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean:
@@ -231,8 +306,9 @@ build-character-body-preview:
 # Fails when the release app holds an Android library that the licenses page
 # does not list. Needs android/gradlew, which the first APK build creates.
 .PHONY: verify-android-libraries test-android-libraries
+ANDROID_LIBRARIES_OF ?= devRelease
 verify-android-libraries:
-	cd android && ./gradlew -q :app:dependencies --configuration devReleaseRuntimeClasspath | python3 ../tool/verify_android_libraries.py
+	cd android && ./gradlew -q :app:dependencies --configuration $(ANDROID_LIBRARIES_OF)RuntimeClasspath | python3 ../tool/verify_android_libraries.py
 test-android-libraries:
 	python3 -m unittest discover -s tool -p test_verify_android_libraries.py
 verify-body-models:
