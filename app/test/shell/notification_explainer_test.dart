@@ -136,6 +136,7 @@ void main() {
 
   group('iOS', () {
     const own = MethodChannel('dev.animusstudio.alkion/notifications');
+    const live = MethodChannel('dev.animusstudio.alkion/workout-activity');
     late bool notAsked, notNow;
     final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
 
@@ -161,7 +162,12 @@ void main() {
           _ => true,
         };
       });
-      addTearDown(() => messenger.setMockMethodCallHandler(own, null));
+      messenger.setMockMethodCallHandler(live, (_) async => null);
+      addTearDown(
+        () => messenger
+          ..setMockMethodCallHandler(own, null)
+          ..setMockMethodCallHandler(live, null),
+      );
       final value = WorkoutNotification(isAndroid: false, isIOS: true);
       await value.init(onResponse: (_) {});
       return value;
