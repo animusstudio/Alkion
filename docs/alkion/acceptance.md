@@ -34,6 +34,11 @@ observed: 2026-11-11
   ended the app in front, about 5 s after a change of the rest, and more than ten seconds later iOS still showed the old time, dim and
   under a spinner; until that is gone it takes no button. While the app lives, a change was drawn within about 2 s. The test now ends the
   app in the background, once the lock screen's list shows the change.
+- `ios.yml` run 52298268133 at `f67ca401`: all nine parts of the workout passed in tries 3 and 4, yet both tries failed elsewhere. Try 3:
+  the simulator gave no picture within 120 s; it now gets a second try. Try 4: after the tap in the sign-in window the app waited more than
+  20 s and said "Couldn't reach the server". The cause is not known: this step had passed in the 14 runs before, the app's sign-in is the
+  one of public main, and 12,000 such requests to the same server program on Linux were answered within 0.05 s. The program now writes down each call,
+  so another case shows whether the request arrived.
 - Known: of two taps right behind each other the second can count as the same one, as on Android.
 - Not checked: that no alert comes with the workout on screen (Dart tests only); a real iPhone, so neither vibration, a locked phone, a Focus nor signing with a free account; a process
   ended by hand in the app switcher; iOS 15 to 26.4. The list for it: [iPhone check](iphone-check.md).
