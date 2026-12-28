@@ -125,7 +125,9 @@ Future<void> _moveRestAlert(
   FlutterLocalNotificationsPlugin plugin,
   RestMirror state,
 ) async {
-  if (!state.mode.countdown) return plugin.cancel(id: workoutNotificationId);
+  // Only what is planned: a tap that comes after the end extends nothing, and
+  // the alert of that rest stays on the lock screen.
+  if (!state.mode.countdown) return plugin.cancelAllPendingNotifications();
   await IosNotifications.removeDelivered(workoutNotificationId);
   try {
     await planIosRestAlert(plugin, state);

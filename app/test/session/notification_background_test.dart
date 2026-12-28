@@ -876,9 +876,17 @@ void main() {
 
       calls.clear();
       expect(await tap('skip', on: next, id: 2, at: 40), 'rendered');
-      expect(calls, unorderedEquals(['cancel', 'show']));
+      expect(calls, unorderedEquals(['cancelAllPendingNotifications', 'show']));
       expect(shown.last['rest_end'], isNull);
       expect(await entries(), hasLength(2));
+    });
+
+    test('+30s after the end leaves the alert of that rest', () async {
+      await listen();
+      expect(await tap('add', at: 95), 'rendered');
+      expect(calls, isNot(contains('cancel')));
+      expect(calls, isNot(contains('removeDelivered')));
+      expect(calls, isNot(contains('zonedSchedule')));
     });
 
     test(

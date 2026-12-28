@@ -42,7 +42,8 @@ enum RestButtonTaps {
     await turn.value
   }
 
-  /// The limits together stay below the 30 seconds that iOS gives an intent.
+  /// The limits of one tap together stay below the 30 seconds that iOS gives an
+  /// intent. A tap that waits behind one that used them up can be lost.
   private static func hand(over tap: [String: Any]) async {
     // An app that is just opening gets a moment, instead of a second engine
     // beside it.
