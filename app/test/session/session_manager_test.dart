@@ -457,80 +457,75 @@ void main() {
     (NotificationLimitation.notAsked, TargetPlatform.iOS, false),
     (NotificationLimitation.unavailable, TargetPlatform.android, false),
   ]) {
-    testWidgets(
-      'runtime notification feedback for ${problem.name}'
-      '${saidNotNow ? ' after "Not now"' : ''}',
-      (tester) async {
-        const own = MethodChannel('dev.animusstudio.alkion/notifications');
-        final messenger = tester.binding.defaultBinaryMessenger
-          ..setMockMethodCallHandler(
-            own,
-            (call) async => switch (call.method) {
-              'notAskedYet' => problem == NotificationLimitation.notAsked,
-              'saidNotNow' => saidNotNow,
-              _ => true,
-            },
-          );
-        addTearDown(() => messenger.setMockMethodCallHandler(own, null));
-        final temp = await tester.runAsync(
-          () =>
-              Directory.systemTemp.createTemp('alkion-notification-feedback-'),
+    testWidgets('runtime notification feedback for ${problem.name}'
+        '${saidNotNow ? ' after "Not now"' : ''}', (tester) async {
+      const own = MethodChannel('dev.animusstudio.alkion/notifications');
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(
+          own,
+          (call) async => switch (call.method) {
+            'notAskedYet' => problem == NotificationLimitation.notAsked,
+            'saidNotNow' => saidNotNow,
+            _ => true,
+          },
         );
-        AlkionRuntime? runtime;
-        final notifier = FakeWorkoutNotification(
-          problem: problem,
-          isIOS: platform == TargetPlatform.iOS,
-        );
-        try {
-          await tester.runAsync(() async {
-            await preloadAppFonts();
-            runtime = await AlkionRuntime.open(
-              Directory('${temp!.path}/${AlkionIdentity.applicationId}'),
-              notifications: notifier,
-            );
-          });
-          await mountReal(tester, AlkionApp(runtime: runtime!));
-          await realSettle(tester, ticks: 5);
-          final l = AppLocalizations.of(appNavigatorKey.currentContext!);
-          expect(
-            find.text(switch ((problem, platform)) {
-              (NotificationLimitation.denied, TargetPlatform.iOS) =>
-                l.alkionNotificationsDeniedIos,
-              (NotificationLimitation.denied, _) => l.alkionNotificationsDenied,
-              (NotificationLimitation.notAsked, _) =>
-                l.alkionNotificationsNotAsked,
-              (NotificationLimitation.unavailable, _) =>
-                l.alkionNotificationsUnavailable,
-            }),
-            findsOneWidget,
+      addTearDown(() => messenger.setMockMethodCallHandler(own, null));
+      final temp = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('alkion-notification-feedback-'),
+      );
+      AlkionRuntime? runtime;
+      final notifier = FakeWorkoutNotification(
+        problem: problem,
+        isIOS: platform == TargetPlatform.iOS,
+      );
+      try {
+        await tester.runAsync(() async {
+          await preloadAppFonts();
+          runtime = await AlkionRuntime.open(
+            Directory('${temp!.path}/${AlkionIdentity.applicationId}'),
+            notifications: notifier,
           );
-          if (problem == NotificationLimitation.notAsked) {
-            expect(notifier.requests, 0);
-            await tester.tap(find.text(l.trainingEnable));
-            await realSettle(tester, ticks: 3);
-            if (!saidNotNow) {
-              expect(notifier.requests, 0);
-              expect(
-                find.text(l.alkionNotificationsExplainBodyIos),
-                findsOneWidget,
-              );
-              await tester.tap(find.text(l.alkionNotificationsExplainContinue));
-              await realSettle(tester, ticks: 3);
-            }
-            expect(notifier.requests, 1);
-          }
-          expect(runtime!.sessions.notificationLimitation, problem);
-        } finally {
-          await mountReal(tester, const SizedBox());
+        });
+        await mountReal(tester, AlkionApp(runtime: runtime!));
+        await realSettle(tester, ticks: 5);
+        final l = AppLocalizations.of(appNavigatorKey.currentContext!);
+        expect(
+          find.text(switch ((problem, platform)) {
+            (NotificationLimitation.denied, TargetPlatform.iOS) =>
+              l.alkionNotificationsDeniedIos,
+            (NotificationLimitation.denied, _) => l.alkionNotificationsDenied,
+            (NotificationLimitation.notAsked, _) =>
+              l.alkionNotificationsNotAsked,
+            (NotificationLimitation.unavailable, _) =>
+              l.alkionNotificationsUnavailable,
+          }),
+          findsOneWidget,
+        );
+        if (problem == NotificationLimitation.notAsked) {
+          expect(notifier.requests, 0);
+          await tester.tap(find.text(l.trainingEnable));
           await realSettle(tester, ticks: 3);
-          await tester.runAsync(() async {
-            await runtime?.close();
-            await temp!.delete(recursive: true);
-          });
+          if (!saidNotNow) {
+            expect(notifier.requests, 0);
+            expect(
+              find.text(l.alkionNotificationsExplainBodyIos),
+              findsOneWidget,
+            );
+            await tester.tap(find.text(l.alkionNotificationsExplainContinue));
+            await realSettle(tester, ticks: 3);
+          }
+          expect(notifier.requests, 1);
         }
-      },
-      variant: TargetPlatformVariant.only(platform),
-    );
+        expect(runtime!.sessions.notificationLimitation, problem);
+      } finally {
+        await mountReal(tester, const SizedBox());
+        await realSettle(tester, ticks: 3);
+        await tester.runAsync(() async {
+          await runtime?.close();
+          await temp!.delete(recursive: true);
+        });
+      }
+    }, variant: TargetPlatformVariant.only(platform));
   }
 
   test('screenOpen flag notifies on change only', () {
