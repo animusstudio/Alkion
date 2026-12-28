@@ -30,6 +30,10 @@ observed: 2026-11-11
   pictures look the same.
 - That run also built the file for a real iPhone: unsigned, release mode, arm64, 104 MB, version 1.0.0 (38). The workout
   for the lock screen is inside, with the app's own version. It has not been installed anywhere.
+- `ios.yml` run 52287747685 at `12c86775`, which changed documents only, failed: **Skip rest** opened the app. The test had
+  ended the app in front, about 5 s after a change of the rest, and more than ten seconds later iOS still showed the old time, dim and
+  under a spinner; until that is gone it takes no button. While the app lives, a change was drawn within about 2 s. The test now ends the
+  app in the background, once the lock screen's list shows the change.
 - Known: of two taps right behind each other the second can count as the same one, as on Android.
 - Not checked: that no alert comes with the workout on screen (Dart tests only); a real iPhone, so neither vibration, a locked phone, a Focus nor signing with a free account; a process
   ended by hand in the app switcher; iOS 15 to 26.4. The list for it: [iPhone check](iphone-check.md).

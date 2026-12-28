@@ -50,7 +50,8 @@ The buttons (iOS 17 or newer):
 7. Locked, tap **+30s**, then **Skip rest** in the next rest. Does it work at once, or does the iPhone want Face ID first? The
    alert comes at the new time only, and not after Skip rest.
 8. Swipe Alkion away in the app switcher during a rest and tap **+30s** on the lock screen. Open Alkion: the rest has 30 seconds
-   more, once.
+   more, once. Then the same right after a change of the rest in Alkion: if the workout on the lock screen is dim with a spinner, note
+   for how long. Until it is gone a tap there opens Alkion.
 9. At the end of a rest, how long until the lock screen itself says "Rest finished"?
 10. Hold the Dynamic Island: nothing is cut off, and both buttons work.
 11. Tap the workout on the lock screen: Alkion opens in the workout. Finish: it disappears from the lock screen.
