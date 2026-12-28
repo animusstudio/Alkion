@@ -320,6 +320,8 @@ final class _Flow {
       _step('keychain');
       await _keychainRoundTrip();
       await _leaveSignIns();
+      _step('live activity');
+      await _liveActivityRoundTrip();
     }
 
     _step('first screen');
@@ -635,6 +637,31 @@ final class _Flow {
     } finally {
       listener.dispose();
     }
+  }
+
+  /// iOS shows the extension's view while another app is in front: a rest that
+  /// counts down, and the same Live Activity after its end.
+  Future<void> _liveActivityRoundTrip() async {
+    const channel = MethodChannel('dev.animusstudio.alkion/workout-activity');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final shown = await channel.invokeMethod<String>('show', {
+      'started_at': now - 65000,
+      'name': 'Push day',
+      'next': 'Next · Bench press',
+      'rest_label': 'Rest',
+      'rest_end_label': 'Rest finished',
+      'add_rest_label': '+30s',
+      'skip_rest_label': 'Skip rest',
+      'rest_start': now,
+      'rest_end': now + 20000,
+    });
+    final state = await channel.invokeMapMethod<String, Object?>('state');
+    expect(shown, 'shown', reason: '$state');
+    expect(state!['activities'], hasLength(1), reason: '$state');
+    await _askHost('away live-activity');
+    await channel.invokeMethod<void>('end');
+    final ended = await channel.invokeMapMethod<String, Object?>('state');
+    expect(ended!['activities'], isEmpty, reason: '$ended');
   }
 
   /// Lets ios_simulator.py do [request]. No frame comes in the background, so
