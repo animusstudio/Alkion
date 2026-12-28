@@ -382,9 +382,14 @@ final class WorkoutTaps: Taps {
     tapMiddle(of: named.exists ? named : system(label))
   }
 
+  /// On the headline: a button of a Live Activity also takes a tap on the line
+  /// right above it.
   @MainActor private func openFromTheList() throws {
     for _ in 0..<3 {
-      if app.state != .runningForeground, system(next).exists { tapMiddle(of: system(next)) }
+      if app.state != .runningForeground, system(next).exists {
+        system(next).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+          .withOffset(CGVector(dx: 0, dy: -35)).tap()
+      }
       if poll(20, { app.state == .runningForeground }) { return }
     }
     throw NotShown(what: "Alkion after a tap on the Live Activity")

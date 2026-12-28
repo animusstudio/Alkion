@@ -12,6 +12,10 @@ struct WorkoutActivityBundle: WidgetBundle {
 /// The running workout on the lock screen and in the Dynamic Island. A tap
 /// opens the app; `ios/Runner/IosWorkoutActivity.swift` tells Dart about it.
 struct WorkoutActivityWidget: Widget {
+  /// The open Dynamic Island cuts off what reaches into its round corners, also
+  /// inside the margins that iOS gives it.
+  private static let roundCorner: CGFloat = 8
+
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
       LockScreen(moment: Moment(context))
@@ -26,9 +30,11 @@ struct WorkoutActivityWidget: Widget {
             .foregroundStyle(.white)
             .lineLimit(2)
             .minimumScaleFactor(0.8)
+            .padding(.leading, Self.roundCorner)
         }
         DynamicIslandExpandedRegion(.trailing) {
           WorkoutClock(moment: moment, size: 26)
+            .padding(.trailing, Self.roundCorner)
         }
         DynamicIslandExpandedRegion(.bottom) {
           // With the buttons there is no room for the name; the lock screen
@@ -43,6 +49,7 @@ struct WorkoutActivityWidget: Widget {
             NextExercise(moment: moment)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Self.roundCorner)
           .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
       } compactLeading: {
