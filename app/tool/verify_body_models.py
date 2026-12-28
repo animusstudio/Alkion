@@ -3,6 +3,8 @@
 
 Every Android build packages app/android/app/src/main/assets/body_models/.
 With --apk, the same files inside that APK or app bundle are checked instead.
+Xcode copies that folder into the iOS app; --ios-app checks it in a built
+Runner.app.
 """
 import argparse
 import hashlib
@@ -41,9 +43,17 @@ def verify(read, names, files=FILES):
                 raise ValueError(f'{name}: does not describe {binary}')
 
 
+def verify_folder(folder, files=FILES):
+    names = [path.relative_to(folder).as_posix() for path in folder.rglob('*')
+             if not path.is_dir()]
+    verify(lambda name: (folder / name).read_bytes(), names, files)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--apk', type=Path)
+    built = parser.add_mutually_exclusive_group()
+    built.add_argument('--apk', type=Path)
+    built.add_argument('--ios-app', type=Path, metavar='RUNNER_APP')
     args = parser.parse_args()
     try:
         if args.apk:
@@ -54,9 +64,7 @@ def main():
                 names = [name[len(root):] for name in members if name.startswith(root)]
                 verify(lambda name: apk.read(root + name), names)
         else:
-            names = [path.relative_to(MODELS).as_posix() for path in MODELS.rglob('*')
-                     if not path.is_dir()]
-            verify(lambda name: (MODELS / name).read_bytes(), names)
+            verify_folder(args.ios_app / 'body_models' if args.ios_app else MODELS)
     except (ValueError, OSError, BadZipFile) as error:
         sys.exit(f'Body figure: {error}')
     print(f'Body figure: {len(FILES)} approved files verified')

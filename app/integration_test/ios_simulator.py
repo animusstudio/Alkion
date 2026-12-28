@@ -3,6 +3,9 @@
 
 flow     the app flow program (app_flow.dart): passes only on its own PASS and
          with every picture there. No result, a crash or the time limit fails.
+         While it runs it asks for pictures of the screen, to be sent to the
+         background and for the end of the body figure's page, with the file
+         request.txt in the output folder.
          After a PASS it leaves the program and its workout for `save`.
 save     the app itself, installed over that program: real taps
          (ios_files/FilesTaps.swift) save a backup to "On My iPhone".
@@ -16,7 +19,9 @@ sign-in  the app with its workout: real taps (ios_files/SignInTaps.swift) sign i
          reference server, and the app is still signed in after opening again.
 browser  the app itself, freshly installed: real taps sign in through the
          system's sign-in window, to a server with the data of `sign-in`, in the
-         same output folder, and find the workout in History.
+         same output folder, and find the workout in History. At last real
+         touches (ios_files/FigureTaps.swift) select a muscle on the body figure
+         and turn it.
 
 The two sign-in checks run their server on this machine, whose addresses the
 simulator shares, and stop it. The user and the password are made up.
@@ -40,9 +45,14 @@ import time
 import urllib.request
 
 BUNDLE = 'dev.animusstudio.alkion.dev'
+OTHER_APP = 'com.apple.Preferences'
 PICTURES = ('1-first-screen', '2-today', '3-plan', '4-history', '5-progress',
-            '6-profile', '7-exercise')
-FLOW_SECONDS = 600
+            '6-profile', '7-exercise', '8-explore', '9-explore-turned',
+            '10-explore-after-background', '11-today-in-a-workout',
+            '12-progress-muscles', '13-today-again', '14-today-turned',
+            '15-explore-new-page', '16-explore-new-page-after-background')
+FLOW_SECONDS = 900
+BACKGROUND_SECONDS = 5
 START_SECONDS = 30
 APP_FOLDER = Path(__file__).resolve().parents[1]
 TAPS = Path(__file__).resolve().parent / 'ios_files' / 'AlkionFiles.xcodeproj'
@@ -53,7 +63,8 @@ RESTORE_PICTURES = ('4-open-dialog', '5-open-on-my-iphone', '6-restored')
 SIGN_IN_PICTURES = ('1-name-and-password', '2-connected', '3-synced',
                     '4-still-signed-in')
 BROWSER_PICTURES = ('1-sign-in-window', '2-window-closed', '3-connected',
-                    '4-workout-in-history')
+                    '4-workout-in-history', '5-figure-tapped',
+                    '6-figure-turned')
 SERVER_DATA = 'server-data.json'
 SERVER_SECONDS = 120
 USER, PASSWORD = 'sam', 'synthetic26'
@@ -83,8 +94,12 @@ class Simulator:
         """Install [app] with empty storage and start it."""
         self.install(app, fresh=True)
         self.since = time.strftime('%Y-%m-%d %H:%M:%S')
-        started = simctl('launch', self.id, BUNDLE, *arguments)
-        self.pid = int(started.rsplit(':', 1)[1])
+        self.pid = self.open(BUNDLE, *arguments)
+
+    def open(self, bundle, *arguments):
+        """Bring an app to the front, started if it does not run; its pid."""
+        opened = simctl('launch', self.id, bundle, *arguments)
+        return int(opened.rsplit(':', 1)[1])
 
     def has_app(self):
         return bool(simctl('get_app_container', self.id, BUNDLE, 'data',
@@ -104,7 +119,34 @@ class Simulator:
             return False
 
     def picture(self, file):
-        simctl('io', self.id, 'screenshot', str(file))
+        simctl('io', self.id, 'screenshot', '--type=png', str(file))
+
+    def end_pages(self):
+        """End the process of every web page on this simulator, as iOS itself
+        does to free memory.
+
+        Only a child of this simulator's own launchd that also runs from the
+        simulator's files: never a page of the Mac or of another simulator.
+        """
+        listed = subprocess.run(
+            ['ps', '-axww', '-o', 'pid=', '-o', 'ppid=', '-o', 'command='],
+            check=True, text=True, errors='replace', stdout=subprocess.PIPE,
+            timeout=60).stdout
+        rows = [row for row in (line.split(None, 2)
+                                for line in listed.splitlines()) if len(row) == 3]
+        launchd = {pid for pid, _, command in rows
+                   if 'launchd_sim' in command and self.id in command}
+        pages = [int(pid) for pid, parent, command in rows
+                 if parent in launchd and 'WebContent' in command
+                 and ('/CoreSimulator/' in command or '.simruntime/' in command)]
+        if not pages:
+            seen = [' '.join(row) for row in rows
+                    if 'WebContent' in row[2] or 'launchd_sim' in row[2]]
+            raise Failed('No web page runs on this simulator, only:\n'
+                         + '\n'.join(seen))
+        for pid in pages:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
 
     def log(self):
         return simctl('spawn', self.id, 'log', 'show', '--start', self.since,
@@ -125,6 +167,39 @@ def missing(pictures, output):
             or not (output / f'{name}.png').stat().st_size]
 
 
+def answer(simulator, output):
+    """Do what the program asks for in request.txt, then delete that file."""
+    file = output / 'request.txt'
+    if not file.exists():
+        return
+    request = file.read_text()
+    try:
+        # No `match`: the Python that comes with Xcode is older than that.
+        if request.startswith('picture '):
+            name = request.split()[1]
+            part = output / f'{name}.part'
+            simulator.picture(part)
+            part.replace(output / f'{name}.png')
+        elif request == 'end the page':
+            simulator.end_pages()
+            # The figure loads again, under its skeleton: to look at, no proof.
+            time.sleep(1)
+            simulator.picture(output / 'figure-loading.png')
+        elif request in ('background', 'end the page in the background'):
+            simulator.open(OTHER_APP)
+            time.sleep(BACKGROUND_SECONDS)
+            if request != 'background':
+                simulator.end_pages()
+            # Opened again, a running app comes back as it was.
+            if simulator.open(BUNDLE) != simulator.pid:
+                raise Failed('The app did not live through the background.')
+        else:
+            raise Failed(f'The program asked for {request!r}.')
+    except (subprocess.SubprocessError, OSError) as error:
+        raise Failed(f'The simulator refused {request!r}: {error}') from error
+    file.unlink()
+
+
 def flow(simulator, app, output):
     if any(output.iterdir()):
         sys.exit(f'{output} is not empty.')
@@ -138,7 +213,8 @@ def flow(simulator, app, output):
                 raise Failed('The app stopped before it gave a result.')
             if time.monotonic() > end:
                 raise Failed(f'No result after {FLOW_SECONDS} seconds.')
-            time.sleep(1)
+            answer(simulator, output)
+            time.sleep(.2)
         text = result.read_text()
         if text != 'PASS\n':
             raise Failed(text)
@@ -149,7 +225,12 @@ def flow(simulator, app, output):
         steps = output / 'steps.txt'
         print('Steps begun:', steps.read_text().split('\n')[:-1]
               if steps.exists() else 'none')
-        simulator.picture(output / 'at-the-failure.png')
+        figure = output / 'figure.txt'
+        print('What the body figure said:', figure.read_text()
+              if figure.exists() else 'nothing')
+        # The reason matters more than its picture.
+        with contextlib.suppress(subprocess.SubprocessError):
+            simulator.picture(output / 'at-the-failure.png')
         log = simulator.log()
         (output / 'flow.log').write_text(log)
         # What the program itself said, for a run that could not write.

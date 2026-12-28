@@ -167,10 +167,13 @@ class CharacterBodyController extends ChangeNotifier {
 /// An artwork surface only. Callers supply bounded sizing, native controls,
 /// localized fallback/counts and horizontal GestureDetector drag arbitration.
 /// [visible] MUST include pager, route, sheet and viewport visibility. App
-/// lifecycle is additionally observed here and in the Android host.
+/// lifecycle is additionally observed here and in the native hosts.
 class CharacterBody extends StatefulWidget {
   @visibleForTesting
   static bool debugForceAndroid = false;
+
+  @visibleForTesting
+  static bool debugForceIos = false;
 
   const CharacterBody({
     super.key,
@@ -359,8 +362,11 @@ class _CharacterBodyState extends State<CharacterBody>
     return null;
   }
 
-  bool get _supported =>
-      !kIsWeb && (Platform.isAndroid || CharacterBody.debugForceAndroid);
+  bool get _android => Platform.isAndroid || CharacterBody.debugForceAndroid;
+  bool get _ios => Platform.isIOS || CharacterBody.debugForceIos;
+  bool get _supported => !kIsWeb && (_android || _ios);
+
+  static const _viewType = 'dev.animusstudio.alkion/character-body';
 
   @override
   void initState() {
@@ -563,7 +569,7 @@ class _CharacterBodyState extends State<CharacterBody>
     if (!mounted) return;
     _invalidatePick();
     _resetSends();
-    _channel = MethodChannel('dev.animusstudio.alkion/character-body/$id');
+    _channel = MethodChannel('$_viewType/$id');
     _channel!.setMethodCallHandler((call) async {
       if (!mounted || call.method != 'status' || call.arguments is! Map) return;
       final event = call.arguments as Map;
@@ -598,6 +604,27 @@ class _CharacterBodyState extends State<CharacterBody>
     _send();
   }
 
+  /// [faint] is as good as unseen, but still painted: at 0 it would not be.
+  Widget _figure(
+    BuildContext context, {
+    required Widget view,
+    bool faint = false,
+  }) => ExcludeSemantics(
+    child: IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: switch (_status) {
+          CharacterBodyStatus.error || CharacterBodyStatus.unavailable => .65,
+          _ => faint ? .02 : 1,
+        },
+        duration: widget.reducedMotion
+            ? Duration.zero
+            : Motion.of(context, Motion.base),
+        curve: Motion.bodyFadeCurve,
+        child: view,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -620,6 +647,20 @@ class _CharacterBodyState extends State<CharacterBody>
                   ? Colors.transparent
                   : widget.background,
             ),
+          // iOS draws the figure's page only while its view is on screen, and
+          // the reveal leaves out what it covers. So there the view lies
+          // below it and fades in under the skeleton once it is ready.
+          if (_supported && !_android)
+            _figure(
+              context,
+              faint: _status == CharacterBodyStatus.loading,
+              view: UiKitView(
+                key: ValueKey(_retryGeneration),
+                viewType: _viewType,
+                onPlatformViewCreated: _created,
+                layoutDirection: TextDirection.ltr,
+              ),
+            ),
           if (_supported)
             // The native view has no fill of its own. It loads hidden behind
             // a feathered glyph box over the whole canvas, which then
@@ -636,27 +677,17 @@ class _CharacterBodyState extends State<CharacterBody>
                 ink: widget.neutral.withValues(alpha: .7),
                 highlight: widget.neutral,
               ),
-              child: ExcludeSemantics(
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity:
-                        _status == CharacterBodyStatus.error ||
-                            _status == CharacterBodyStatus.unavailable
-                        ? .65
-                        : 1,
-                    duration: widget.reducedMotion
-                        ? Duration.zero
-                        : Motion.of(context, Motion.base),
-                    curve: Motion.bodyFadeCurve,
-                    child: AndroidView(
-                      key: ValueKey(_retryGeneration),
-                      viewType: 'dev.animusstudio.alkion/character-body',
-                      onPlatformViewCreated: _created,
-                      layoutDirection: TextDirection.ltr,
-                    ),
-                  ),
-                ),
-              ),
+              child: _android
+                  ? _figure(
+                      context,
+                      view: AndroidView(
+                        key: ValueKey(_retryGeneration),
+                        viewType: _viewType,
+                        onPlatformViewCreated: _created,
+                        layoutDirection: TextDirection.ltr,
+                      ),
+                    )
+                  : const SizedBox.expand(),
             ),
           // The skeleton shows loading; the caller's label is spoken only.
           if (_status == CharacterBodyStatus.loading && widget.fallback != null)

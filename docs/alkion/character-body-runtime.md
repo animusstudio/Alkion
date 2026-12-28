@@ -3,7 +3,8 @@
 `app/lib/ui/character_body.dart` is an artwork surface with opt-in region picking. It does not read
 storage, calculate workload, infer body condition, or provide controls. The
 approved indexed geometry is rasterized by the existing WebGL/Canvas character
-pipeline in one Android system WebView. No new package is required.
+pipeline in one Android system WebView. No new package is required. This page describes
+Android; iOS shows the same page in a `WKWebView`, see [development](development.md#ios).
 
 ## Caller interface
 
