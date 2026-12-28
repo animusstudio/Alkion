@@ -33,7 +33,8 @@ enum IosSystem {
       case "saidNotNow":
         result(notNow.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
       case "rememberNotNow":
-        result(notNow.map { FileManager.default.createFile(atPath: $0.path, contents: nil) } ?? false)
+        result(
+          notNow.map { FileManager.default.createFile(atPath: $0.path, contents: nil) } ?? false)
       case "removeDelivered":
         if let id = call.arguments as? Int {
           UNUserNotificationCenter.current().removeDeliveredNotifications(
