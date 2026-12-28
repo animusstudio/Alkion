@@ -53,6 +53,7 @@ import 'util/error_surface.dart';
 import 'util/motion_frame_rate.dart';
 import 'util/power_save.dart';
 import 'util/timing_log.dart';
+import 'util/reduced_motion.dart';
 import 'units/unit_service.dart';
 import 'widgets/kept_data_notice.dart';
 import 'widgets/pending_input.dart';
@@ -576,7 +577,7 @@ Future<void> main() async {
   installReleaseErrorSurface();
   // Timing hooks exist only in the opt-in timing build.
   if (timingLogEnabled) markTimingMain();
-  WidgetsFlutterBinding.ensureInitialized();
+  AlkionBinding.ensureInitialized();
   if (timingLogEnabled) installFrameTimingLog();
   // Android only: the display's highest rate while the app moves.
   MotionFrameRate.install();

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../util/reduced_motion.dart';
 import 'motion.dart';
 import 'press_feedback.dart';
 import 'tokens.dart';
@@ -213,11 +214,9 @@ ThemeData _createTheme(Brightness brightness, Color accent) {
 class SurfacePageTransitionsBuilder extends PageTransitionsBuilder {
   const SurfacePageTransitionsBuilder();
 
-  static bool get _reduced => WidgetsBinding
-      .instance
-      .platformDispatcher
-      .accessibilityFeatures
-      .disableAnimations;
+  static bool get _reduced => reducesMotion(
+    WidgetsBinding.instance.platformDispatcher.accessibilityFeatures,
+  );
 
   @override
   Duration get transitionDuration => _reduced ? Duration.zero : Motion.slow;
