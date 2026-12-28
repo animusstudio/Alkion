@@ -289,11 +289,19 @@ void main() {
     );
     expect(status, 400);
     expect(page, isNot(contains('href')));
-    expect(log, [
+    expect(log.where((line) => line.startsWith('Sign-in page')), [
       'Sign-in page: shown, asked by Alkion',
       startsWith('Sign-in page: shown, asked by Dart'),
       startsWith('Sign-in page: refused, asked by Dart'),
     ]);
+    expect(
+      log,
+      containsAllInOrder([
+        'POST /sign-in/token: asked',
+        'POST /sign-in/token: answered 200',
+        'GET /alkion-sync/v1/session: answered 200',
+      ]),
+    );
   });
 
   test('a cycle during a Disconnect that fails does not pause sync', () async {

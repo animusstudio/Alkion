@@ -88,9 +88,9 @@ class Failed(Exception):
     """The app did not do what it should."""
 
 
-def simctl(*arguments, check=True, **options):
+def simctl(*arguments, check=True, timeout=120, **options):
     return subprocess.run(['xcrun', 'simctl', *arguments], check=check,
-                          text=True, stdout=subprocess.PIPE, timeout=120,
+                          text=True, stdout=subprocess.PIPE, timeout=timeout,
                           **options).stdout
 
 
@@ -132,7 +132,17 @@ class Simulator:
             return False
 
     def picture(self, file):
-        simctl('io', self.id, 'screenshot', '--type=png', str(file))
+        """A picture of the screen, with a second try if the first one hangs.
+
+        On a slow Mac one takes about 11 seconds. Two tries fit in the time that
+        app_flow.dart waits for the Mac.
+        """
+        take = ('io', self.id, 'screenshot', '--type=png', str(file))
+        try:
+            simctl(*take, timeout=40)
+        except subprocess.TimeoutExpired:
+            print(f'No picture {file.name} after 40 seconds; once more.')
+            simctl(*take, timeout=40)
 
     def end_pages(self):
         """End the process of every web page on this simulator, as iOS itself

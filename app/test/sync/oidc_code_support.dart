@@ -65,14 +65,21 @@ final class OidcCodeServer {
     final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final server = OidcCodeServer._(http, issuer, path, sync);
     http.listen((request) async {
+      final call = '${request.method} ${request.uri.path}';
+      server.log?.call('$call: asked');
       try {
         await server._handle(request);
+        server.log?.call('$call: answered ${request.response.statusCode}');
       } on IOException {
         // A cancel or a dropped answer closed the client's socket.
+        server.log?.call('$call: the client was gone');
       }
     });
     return server;
   }
+
+  /// Gets a line for each call when it arrives and when it is answered.
+  void Function(String)? log;
 
   final HttpServer _server;
   final FakeIssuer issuer;

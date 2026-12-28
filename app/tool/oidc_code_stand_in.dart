@@ -16,7 +16,8 @@ final class OidcCodeStandIn {
   OidcCodeStandIn._(this._reference, this._issuer, this._server);
 
   /// Serves the data of [dataFile], as the reference server wrote it. [log]
-  /// gets a line for each page that is asked for.
+  /// gets a line for each page that is asked for, and for each call to the
+  /// server when it arrives and when it is answered.
   static Future<OidcCodeStandIn> start({
     required String dataFile,
     void Function(String)? log,
@@ -35,7 +36,8 @@ final class OidcCodeStandIn {
       final uri = Uri.parse(issuer.issuer).resolveUri(request.uri);
       return _answer(request, known ? issuer.authorize(uri) : null);
     };
-    final server = await OidcCodeServer.start(issuer, sync: reference);
+    final server = await OidcCodeServer.start(issuer, sync: reference)
+      ..log = log;
     return OidcCodeStandIn._(reference, issuer, server);
   }
 
@@ -89,7 +91,7 @@ Future<void> main(List<String> args) async {
   }
   final standIn = await OidcCodeStandIn.start(
     dataFile: args.last,
-    log: stdout.writeln,
+    log: (line) => stdout.writeln('${DateTime.now()} $line'),
   );
   stdout.writeln('Alkion oidc_code stand-in at ${standIn.address}');
   await ProcessSignal.sigint.watch().first;
