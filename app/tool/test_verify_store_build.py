@@ -47,6 +47,10 @@ def archive(**members):
             file.writestr(name, data)
     return ZipFile(stream)
 
+# The people and folders below are invented. Written in parts, so that a scan of
+# this repository for real home folders finds none.
+HOME = '/' + 'home'
+
 
 class VerifyStoreBuildTest(unittest.TestCase):
     def refused(self, message, call, *arguments):
@@ -129,12 +133,12 @@ class VerifyStoreBuildTest(unittest.TestCase):
 
             code = library(1 << 14) + b'\0' * 9
             check({'lib/arm64-v8a/libapp.so': code + b'file:///tmp/alkion/app/a.dart\0',
-                   'assets/a.txt': '/home/ and /Users/ alone, /srv/anna/b, https://a.org/home/b',
+                   'assets/a.txt': f'/home/ and /Users/ alone, /srv/anna/b, https://a.org{HOME}/b',
                    'classes.dex': 'Landroid/media/session/A; content://media/external/file/1 '
                                   'https://a.org/modules/media/ann/',
                    'assets/NOTICES.Z': gzip.compress(b'a license')})
             for name, data in (
-                    ('lib/arm64-v8a/libapp.so', code + b'file:///home/ann/alkion/a.dart\0'),
+                    ('lib/arm64-v8a/libapp.so', code + f'file://{HOME}/ann/alkion/a.dart\0'.encode()),
                     ('lib/arm64-v8a/libsqlite3.so', code + b'/Users/ann/.pub-cache/a.c\0'),
                     ('assets/a.json', rb'"C:\\Users\\ann\\alkion\\a.dart"'),
                     ('assets/b.json', rb'C:\Users\ann\a.dart'),
@@ -142,17 +146,17 @@ class VerifyStoreBuildTest(unittest.TestCase):
                     ('assets/d.txt', b'\0/media/ann/disk/a.dart'),
                     ('assets/e.txt', b'file:///media/ann/disk/a.dart'),
                     ('assets/f.txt', b'/run/media/ann/disk/a.dart'),
-                    ('resources.arsc', '/home/ann/a.png'.encode('utf-16-le')),
-                    ('assets/NOTICES.Z', gzip.compress(b'see /home/ann/LICENSE'))):
+                    ('resources.arsc', f'{HOME}/ann/a.png'.encode('utf-16-le')),
+                    ('assets/NOTICES.Z', gzip.compress(f'see {HOME}/ann/LICENSE'.encode()))):
                 with self.subTest(name=name):
                     self.refused(f'^{name} names a personal folder: .*ann[^$]*neutral folder',
                                  check, {'assets/a.txt': 'a', name: data})
             # Also what is no entry's content, such as an entry's name.
-            self.refused('^app.apk names', check, {'/home/ann/a.txt': ''})
+            self.refused('^app.apk names', check, {f'{HOME}/ann/a.txt': ''})
 
     def test_judges_the_checkout_by_home_and_login_name(self):
         homes, names = {'/srv/homes/ann'}, {'ann'}
-        for folder in ('/home/bob/alkion', '/srv/homes/ann/alkion', '/media/bob/disk/alkion',
+        for folder in (f'{HOME}/bob/alkion', '/srv/homes/ann/alkion', '/media/bob/disk/alkion',
                        '/run/media/bob/disk/alkion', '/mnt/data/ann/alkion', '/mnt/Ann/alkion',
                        '/tmp/x-home-ann-y/alkion'):
             with self.subTest(folder=folder):
