@@ -10,7 +10,8 @@ class Taps: XCTestCase {
   @MainActor lazy var app = XCUIApplication(
     bundleIdentifier: "dev.animusstudio.alkion.dev")
   var output = URL(fileURLWithPath: "/")
-  private var failed = false
+  /// The files of a failure are there. Only the first one leaves any.
+  var failed = false
 
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -63,6 +64,25 @@ class Taps: XCTestCase {
     app.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS %@", part)
     ).firstMatch
+  }
+
+  /// Any type: which one the system gives a Flutter text field is its own matter.
+  @MainActor func field(_ label: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(
+      NSPredicate(format: "label == %@", label)
+    ).firstMatch
+  }
+
+  @MainActor func enter(_ text: String, into label: String) throws {
+    let target = field(label)
+    for _ in 0..<3 {
+      try wait("the field \(label), to take a tap") { isReady(target) }
+      target.tap()
+      if poll(10, { app.keyboards.firstMatch.exists }) { break }
+    }
+    // With a keyboard there already, nothing shows when this field has it.
+    _ = poll(2) { false }
+    app.typeText(text)
   }
 
   @MainActor func isReady(_ element: XCUIElement) -> Bool {
@@ -127,18 +147,20 @@ class Taps: XCTestCase {
       to: file.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
   }
 
+  @MainActor func keepFailure() {
+    keep("at-the-failure")
+    // An alert of the system itself is in this tree.
+    try? XCUIApplication(bundleIdentifier: "com.apple.springboard").debugDescription
+      .write(
+        to: output.appendingPathComponent("at-the-failure-system.txt"),
+        atomically: true, encoding: .utf8)
+  }
+
   /// Every failure comes through here, also one of XCTest's own.
   override func record(_ issue: XCTIssue) {
     if !failed && Thread.isMainThread {
       failed = true
-      MainActor.assumeIsolated {
-        keep("at-the-failure")
-        // An alert of the system itself is in this tree.
-        try? XCUIApplication(bundleIdentifier: "com.apple.springboard").debugDescription
-          .write(
-            to: output.appendingPathComponent("at-the-failure-system.txt"),
-            atomically: true, encoding: .utf8)
-      }
+      MainActor.assumeIsolated { keepFailure() }
     }
     super.record(issue)
   }
