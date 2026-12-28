@@ -15,6 +15,8 @@
 		A1D0C5042EC3CC0700C636F2 /* IosSecureWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5032EC3CC0400C636F2 /* IosSecureWindow.swift */; };
 		A1D0C5062EC3CC0700C636F2 /* IosCharacterBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5052EC3CC0400C636F2 /* IosCharacterBody.swift */; };
 		A1D0C5082EC3CC0700C636F2 /* body_models in Resources */ = {isa = PBXBuildFile; fileRef = A1D0C5072EC3CC0400C636F2 /* body_models */; };
+		A1D0C5112EC3CC0700C636F2 /* IosSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5102EC3CC0400C636F2 /* IosSystem.swift */; };
+		A1D0C5132EC3CC0700C636F2 /* silent_alert.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1D0C5122EC3CC0400C636F2 /* silent_alert.wav */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
@@ -45,6 +47,8 @@
 		A1D0C5032EC3CC0400C636F2 /* IosSecureWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosSecureWindow.swift; sourceTree = "<group>"; };
 		A1D0C5052EC3CC0400C636F2 /* IosCharacterBody.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosCharacterBody.swift; sourceTree = "<group>"; };
 		A1D0C5072EC3CC0400C636F2 /* body_models */ = {isa = PBXFileReference; lastKnownFileType = folder; name = body_models; path = ../android/app/src/main/assets/body_models; sourceTree = SOURCE_ROOT; };
+		A1D0C5102EC3CC0400C636F2 /* IosSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosSystem.swift; sourceTree = "<group>"; };
+		A1D0C5122EC3CC0400C636F2 /* silent_alert.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = silent_alert.wav; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
@@ -112,6 +116,8 @@
 				A1D0C5032EC3CC0400C636F2 /* IosSecureWindow.swift */,
 				A1D0C5052EC3CC0400C636F2 /* IosCharacterBody.swift */,
 				A1D0C5072EC3CC0400C636F2 /* body_models */,
+				A1D0C5102EC3CC0400C636F2 /* IosSystem.swift */,
+				A1D0C5122EC3CC0400C636F2 /* silent_alert.wav */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -190,6 +196,7 @@
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				A1D0C5082EC3CC0700C636F2 /* body_models in Resources */,
+				A1D0C5132EC3CC0700C636F2 /* silent_alert.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -240,6 +247,7 @@
 				A1D0C5022EC3CC0700C636F2 /* IosDocuments.swift in Sources */,
 				A1D0C5042EC3CC0700C636F2 /* IosSecureWindow.swift in Sources */,
 				A1D0C5062EC3CC0700C636F2 /* IosCharacterBody.swift in Sources */,
+				A1D0C5112EC3CC0700C636F2 /* IosSystem.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

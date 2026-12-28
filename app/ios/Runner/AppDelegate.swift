@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -10,11 +11,16 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Before anything writes data.
+    IosSystem.keepDataOutOfBackup()
+    // The notification package hears of a shown or tapped alert through this.
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    IosSystem.register(messenger: engineBridge.applicationRegistrar.messenger())
     documents = IosDocuments(messenger: engineBridge.applicationRegistrar.messenger())
     secureWindow = IosSecureWindow(messenger: engineBridge.applicationRegistrar.messenger())
     engineBridge.applicationRegistrar.register(
