@@ -9,6 +9,8 @@ import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/session/notification_background.dart';
 import 'package:alkion/session/notification_envelope.dart';
 import 'package:alkion/session/notification_journal.dart';
+import 'package:alkion/session/rest_buttons.dart';
+import 'package:alkion/session/workout_activity.dart';
 import 'package:alkion/session/workout_notification_render.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter/foundation.dart';
@@ -83,6 +85,7 @@ final class _Harness {
   final Directory root;
   final Directory journalDirectory;
   bool port = false;
+  bool renderFirst = false;
   bool exact = true;
   int wakes = 0;
   DateTime now = _t0;
@@ -112,6 +115,7 @@ final class _Harness {
     trace: traces.add,
     platformTimeout: platformTimeout,
     flushDirectory: flushDirectory,
+    renderFirst: renderFirst,
   );
 
   Future<NotificationBackgroundOutcome> deliver(NotificationResponse r) =>
@@ -762,6 +766,193 @@ void main() {
           expect(await journal.read(), hasLength(1));
         },
       );
+    });
+  });
+
+  group('the buttons of the Live Activity (iOS)', () {
+    const buttons = MethodChannel('dev.animusstudio.alkion/rest-buttons');
+    const live = MethodChannel('dev.animusstudio.alkion/workout-activity');
+    const system = MethodChannel('dev.animusstudio.alkion/notifications');
+    const alerts = MethodChannel('dexterous.com/flutter/local_notifications');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late List<String> calls;
+    late List<Map<Object?, Object?>> shown, planned;
+    late DateTime rest;
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      IOSFlutterLocalNotificationsPlugin.registerWith();
+      IsolateNameServer.removePortNameMapping(notificationPortName);
+      calls = [];
+      shown = [];
+      planned = [];
+      // A rest that is running now, so its end is in the future.
+      rest = DateTime.fromMillisecondsSinceEpoch(
+        DateTime.now().millisecondsSinceEpoch,
+        isUtc: true,
+      );
+      for (final channel in [buttons, live, system, alerts]) {
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          if (call.method == 'zonedSchedule') planned.add(call.arguments);
+          if (call.method != 'show') return null;
+          shown.add(call.arguments);
+          return 'shown';
+        });
+      }
+    });
+    tearDown(() {
+      for (final channel in [buttons, live, system, alerts]) {
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+      buttons.setMethodCallHandler(null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    String payload() => _payload(
+      view: NotificationView(
+        title: 'Upper A',
+        restBody: 'Next · Row',
+        elapsedBody: 'Next · Row',
+        startedAt: rest.subtract(const Duration(minutes: 20)),
+        restStart: rest,
+        restTotal: 90,
+        locale: 'en',
+      ),
+    );
+
+    /// The tap as `IosRestButtons.swift` hands it over, and its answer.
+    Future<Object?> tap(String button, {String? on, int id = 1, int at = 30}) {
+      final answer = Completer<Object?>();
+      messenger.handlePlatformMessage(
+        buttons.name,
+        buttons.codec.encodeMethodCall(
+          MethodCall('tap', {
+            'id': '00000000-0000-4000-8000-${id.toString().padLeft(12, '0')}',
+            'tapped_at': rest.add(Duration(seconds: at)).microsecondsSinceEpoch,
+            'button': button,
+            'payload': on ?? payload(),
+          }),
+        ),
+        (reply) => answer.complete(buttons.codec.decodeEnvelope(reply!)),
+      );
+      return answer.future;
+    }
+
+    Future<void> listen({bool renderFirst = true}) async {
+      await listenForRestButtons(
+        background: iosNotificationBackground(
+          renderFirst: renderFirst,
+          activity: WorkoutActivity(isIOS: true),
+          supportDirectory: () async => root,
+        ),
+      );
+      expect(calls, ['listening']);
+      calls.clear();
+    }
+
+    Future<List<NotificationJournalEntry>> entries() => NotificationJournal(
+      notificationJournalDirectory(notificationSupportRoot(root)),
+    ).read();
+
+    test('with no owner, +30s moves the alert and the clock, then Skip rest '
+        'takes both away', () async {
+      await listen();
+      expect(await tap('add'), 'rendered');
+      expect(
+        calls,
+        unorderedEquals(['removeDelivered', 'zonedSchedule', 'show']),
+      );
+      final end = rest.add(const Duration(seconds: 120));
+      expect(shown.single['rest_end'], end.millisecondsSinceEpoch);
+      expect(
+        DateTime.parse('${planned.single['scheduledDateTime']}Z'),
+        iosRestAlertAt(end).toUtc(),
+      );
+      final next = shown.single['action']! as String;
+      expect(NotificationEnvelope.decode(next)!.step, 2);
+      expect(planned.single['payload'], next);
+
+      calls.clear();
+      expect(await tap('skip', on: next, id: 2, at: 40), 'rendered');
+      expect(calls, unorderedEquals(['cancel', 'show']));
+      expect(shown.last['rest_end'], isNull);
+      expect(await entries(), hasLength(2));
+    });
+
+    test(
+      'an alert that cannot be moved goes, and the clock still moves',
+      () async {
+        await listen();
+        messenger.setMockMethodCallHandler(alerts, (call) async {
+          calls.add(call.method);
+          if (call.method != 'zonedSchedule') return null;
+          throw PlatformException(code: 'any');
+        });
+        expect(await tap('add'), 'unrendered');
+        expect(calls, containsAll(['zonedSchedule', 'cancel', 'show']));
+        expect(await entries(), hasLength(1));
+      },
+    );
+
+    test(
+      'the same tap handed over twice is one entry and counts once',
+      () async {
+        await listen();
+        final first = tap('add'), again = tap('add');
+        expect([await first, await again], ['rendered', 'rendered']);
+        expect(await entries(), hasLength(1));
+        expect(
+          shown.last['rest_end'],
+          rest.add(const Duration(seconds: 120)).millisecondsSinceEpoch,
+        );
+      },
+    );
+
+    test(
+      'an owner shows the tap itself, and the answer waits for it',
+      () async {
+        h.port = true;
+        final idle = Completer<void>();
+        await listenForRestButtons(
+          background: h.background,
+          ownerIdle: () => idle.future,
+        );
+        var answered = false;
+        final answer = tap('skip').whenComplete(() => answered = true);
+        while (h.wakes == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+        await pumpEventQueue();
+        expect(answered, isFalse);
+        idle.complete();
+        expect(await answer, 'handedOff');
+        expect(h.renders, isEmpty);
+        final intent = (await h.entries()).single.intent!;
+        expect(intent.kind, NotificationIntentKind.skip);
+        expect(intent.intentId, '00000000-0000-4000-8000-000000000001');
+        expect(intent.tappedAt, rest.add(const Duration(seconds: 30)));
+      },
+    );
+
+    test('without a screen it renders first, then wakes the owner', () async {
+      h
+        ..port = true
+        ..renderFirst = true
+        ..onRender = (_) async => expect(h.wakes, 0);
+      await listenForRestButtons(background: h.background);
+      expect(await tap('add'), 'rendered');
+      expect(h.renders, hasLength(1));
+      expect(h.wakes, 1);
+    });
+
+    test('anything else is answered and does nothing', () async {
+      await listen();
+      expect(await tap('other'), 'ignored');
+      expect(await tap('add', on: ''), 'ignored');
+      expect(calls, isEmpty);
+      expect(await entries(), isEmpty);
     });
   });
 

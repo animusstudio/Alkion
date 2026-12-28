@@ -11,12 +11,15 @@ const backgroundSafe = <String>[
   'session/notification_journal.dart',
   'session/notification_envelope.dart',
   'session/workout_notification_render.dart',
+  // The same on iOS, where the buttons sit on the Live Activity.
+  'session/rest_buttons.dart',
 ];
 
 /// Background modules that must be in [backgroundSafe] whenever they exist.
 const pendingBackgroundModules = <String>[
   'session/notification_background.dart',
   'session/notification_journal.dart',
+  'session/rest_buttons.dart',
 ];
 
 /// The `dart:` libraries each reachable module may import. A reachable
@@ -31,6 +34,10 @@ const allowedDartImports = <String, Set<String>>{
   // IsolateNameServer from dart:ui.
   'session/notification_background.dart': {'dart:io', 'dart:ui'},
   'session/notification_journal.dart': {'dart:convert', 'dart:io'},
+  // Its own entry point: DartPluginRegistrant, and Directory for the tests.
+  'session/rest_buttons.dart': {'dart:async', 'dart:io', 'dart:ui'},
+  'session/workout_activity.dart': {'dart:convert', 'dart:io'},
+  'session/ios_notifications.dart': {},
   // Spec D1: the journal flushes its directory through the libc fsync
   // binding, which needs dart:ffi. It imports no store code.
   'identity/directory_durability.dart': {'dart:convert', 'dart:ffi', 'dart:io'},
@@ -175,25 +182,49 @@ void main() {
       'notification_journal.dart',
       'workout_notification_render.dart',
     });
+    expect(direct('session/rest_buttons.dart'), {
+      'dart:async',
+      'dart:io',
+      'dart:ui',
+      'package:flutter/foundation.dart',
+      'package:flutter/scheduler.dart',
+      'package:flutter/services.dart',
+      'package:flutter_local_notifications/flutter_local_notifications.dart',
+      'ios_notifications.dart',
+      'notification_background.dart',
+      'notification_envelope.dart',
+      'notification_journal.dart',
+      'workout_activity.dart',
+      'workout_notification_render.dart',
+    });
   });
 
-  test('the background handler never initializes or prompts', () {
-    final source = _readLib('session/notification_background.dart');
-    for (final call in [
-      '.initialize(',
-      'requestNotificationsPermission',
-      'requestExactAlarmsPermission',
-      'requestFullScreenIntentPermission',
-      'getNotificationAppLaunchDetails',
+  test('the background handlers never initialize or prompt', () {
+    for (final (path, signature) in [
+      (
+        'session/notification_background.dart',
+        r'onBackgroundNotificationResponse\(NotificationResponse response\)',
+      ),
+      ('session/rest_buttons.dart', r'restButtonsMain\(\)'),
     ]) {
-      expect(source, isNot(contains(call)), reason: call);
+      final source = _readLib(path);
+      for (final call in [
+        '.initialize(',
+        'requestNotificationsPermission',
+        'requestExactAlarmsPermission',
+        'requestFullScreenIntentPermission',
+        'requestPermissions',
+        'getNotificationAppLaunchDetails',
+      ]) {
+        expect(source, isNot(contains(call)), reason: '$path $call');
+      }
+      final entry = RegExp(
+        r"@pragma\('vm:entry-point'\)\s*void "
+        '$signature'
+        r' \{\s*DartPluginRegistrant\.ensureInitialized\(\);',
+      );
+      expect(entry.hasMatch(source), isTrue, reason: path);
     }
-    final entry = RegExp(
-      r"@pragma\('vm:entry-point'\)\s*void onBackgroundNotificationResponse\("
-      r'NotificationResponse response\) \{\s*'
-      r'DartPluginRegistrant\.ensureInitialized\(\);',
-    );
-    expect(entry.hasMatch(source), isTrue);
   });
 
   test('the walker follows transitive imports, exports and parts', () {

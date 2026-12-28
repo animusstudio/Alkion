@@ -2,6 +2,7 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -752,6 +753,50 @@ void main() {
     expect(IsolateNameServer.lookupPortByName(notificationPortName), isNull);
   });
 
+  test(
+    'iOS learns that the owner takes the taps on the Live Activity only when '
+    'wake-ups drain at once',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('alkion-notif-taps-');
+      addTearDown(() => temp.delete(recursive: true));
+      const buttons = MethodChannel('dev.animusstudio.alkion/rest-buttons');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      late SessionManager m;
+      final modes = <NotificationPortMode>[];
+      messenger.setMockMethodCallHandler(buttons, (call) async {
+        if (call.method == 'listening') modes.add(m.notificationPortMode);
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(buttons, null);
+        buttons.setMethodCallHandler(null);
+      });
+      for (final isIOS in [false, true]) {
+        m = SessionManager(
+          notificationJournal: NotificationJournal(
+            Directory('${temp.path}/journal'),
+          ),
+        );
+        addTearDown(m.dispose);
+        m.registerNotificationPort();
+        await m.initializeNotifications(
+          _ReentrantNotification(
+            isIOS: isIOS,
+            onCancel: () {},
+            cancelled: () {},
+          ),
+        );
+        await m.settleNotificationMirror();
+        expect(modes, isEmpty);
+        await m.releaseOwedNotificationDrains();
+        await pumpEventQueue();
+        expect(modes, [if (isIOS) NotificationPortMode.immediate]);
+        m.unregisterNotificationPort();
+      }
+    },
+  );
+
   test('an owner port needs a journal: registering without one throws '
       'instead of silently skipping drains', () {
     final m = SessionManager();
@@ -793,8 +838,11 @@ void main() {
 /// A mirror whose cancel calls back into its owner before returning, then
 /// completes later.
 class _ReentrantNotification extends WorkoutNotification {
-  _ReentrantNotification({required this.onCancel, required this.cancelled})
-    : super(isAndroid: true);
+  _ReentrantNotification({
+    required this.onCancel,
+    required this.cancelled,
+    bool isIOS = false,
+  }) : super(isAndroid: !isIOS, isIOS: isIOS);
   final void Function() onCancel, cancelled;
   @override
   Future<NotificationResponse?> init({
