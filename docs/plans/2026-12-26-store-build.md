@@ -31,7 +31,7 @@ One command makes a signed Alkion app bundle for a store, and a signed APK of th
 
 ## Not in this plan
 
-Uploading, publishing, exercise media, iOS, real signing keys.
+Uploading, publishing, exercise media, a signed or store build for iOS, real signing keys.
 
 ## Tasks
 
@@ -42,6 +42,7 @@ Uploading, publishing, exercise media, iOS, real signing keys.
 | T3 Privacy policy in Profile (A8) | Done 2026-12-26 (`9f561c45`), reviewed |
 | T4 No personal folder in a store file (A9) | Done 2026-12-26 (`e42042f0`, `3393c0a7`, after the review `7ac6680a`, `7136fd6d`) |
 | T5 Exact alarms offered once, version 1.0.0 (D6, A10) | Done 2026-12-27 (`5220ada5`, `6d874757`) |
+| T6 An unsigned iPhone file for people who want to try it ([how](../alkion/development.md#ios)) | Written 2026-12-28; the first build runs with the pull request |
 
 Checks: the guard cases of A1 and A2 as a script in CI without a real key, focused Flutter tests, one local bundle and APK with a throwaway key, a restore on an emulator, `make -C app` checks named in the README.
 

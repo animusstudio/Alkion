@@ -458,6 +458,11 @@ restore, the folder of the save; for the browser, that of the sign-in), and **re
 data from that simulator**; only the restore leaves them, for the sign-in. Never run `app_flow.dart` on a
 phone.
 
+- `make -C app build-ios-preview` (on a Mac; the job `iphone-preview` of `ios.yml`) makes an unsigned
+  release build for a real iPhone, `app/build/ios/preview/alkion-<version>-ios-preview.ipa`. Whoever
+  installs it signs it with their own Apple account, for example with Sideloadly or AltStore. It is the
+  development app, so a later store version is a separate app and takes its backup. Nobody has started
+  it on a real iPhone yet.
 - Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
   functions (`open`, `fcntl`) must be declared with `VarArgs` there.
 - Add no Flutter plugin as a dev dependency, `integration_test` included: `pub get` writes it into

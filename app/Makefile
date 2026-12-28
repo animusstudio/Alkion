@@ -11,7 +11,7 @@ override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
 .PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
-	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator, restore-ios-backup, sign-in-ios-simulator and browser-sign-in-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
+	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator, restore-ios-backup, sign-in-ios-simulator and browser-sign-in-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, build-ios-preview, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
 	$(FLUTTER) pub get --offline --enforce-lockfile
 # Explicit connected bootstrap for a fresh dependency cache; never upgrades.
@@ -98,6 +98,22 @@ test-ios-simulator: $(L10N_OUTPUT)
 build-ios-simulator: $(L10N_OUTPUT)
 	$(IOS_SIMULATOR_BUILD)
 	python3 tool/verify_body_models.py --ios-app $(IOS_SIMULATOR_APP)
+# The development app as a release build for a real iPhone, unsigned (macOS only).
+# Whoever installs it signs it with their own Apple account. Needs a checkout
+# that holds no earlier one.
+.PHONY: build-ios-preview
+IOS_PREVIEW_APP := build/ios/iphoneos/Runner.app
+IOS_PREVIEW_FOLDER := build/ios/preview
+IOS_PREVIEW_NAME = $(notdir $(STORE_CHECKED))-ios-preview.ipa
+build-ios-preview: $(L10N_OUTPUT)
+	@test ! -e $(IOS_PREVIEW_FOLDER) || (echo 'app/$(IOS_PREVIEW_FOLDER) exists already; use a fresh checkout.' >&2; exit 2)
+	$(MAKE) verify-catalog-bundle
+	$(MAKE) verify-exercise-media
+	$(FLUTTER) build ios --release --no-codesign --no-pub
+	python3 tool/verify_body_models.py --ios-app $(IOS_PREVIEW_APP)
+	mkdir -p $(IOS_PREVIEW_FOLDER)/Payload
+	cp -R $(IOS_PREVIEW_APP) $(IOS_PREVIEW_FOLDER)/Payload/
+	cd $(IOS_PREVIEW_FOLDER) && zip -qry $(IOS_PREVIEW_NAME) Payload && shasum -a 256 $(IOS_PREVIEW_NAME)
 save-ios-backup: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,save)
 start-ios-simulator: $(L10N_OUTPUT)
