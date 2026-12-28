@@ -1,5 +1,5 @@
 # Character body lighting refinement
-Date: 2026-10-24. Lane: **standard**. Status: **Implemented and independently reviewed; owner visual acceptance pending**.
+Date: 2026-10-24. Lane: **standard**. Status: **Superseded** by the [new body figure](2026-12-23-body-figure-replacement.md) (PR #80). Before that: **Implemented and independently reviewed; owner visual acceptance pending**.
 Baseline: owner-approved `557d559`, recorded at `500895e`; [readability plan](2026-10-24-character-body-readability.md). Owner explicitly requests a fresh Astra High round for better lights/shades while keeping readability.
 Outcome: refine the current predominantly diffuse upper-side key/fill and bounded local recess tone into clearer broad sculptural planes, softer highlight rolloff and legible shadowed anatomy, without losing the calm character engraving at 128×212.
 Decisions: retain the complete source anatomy, UV muscle masks, framing, glyph family/layout, coral ink scale, semantic tokens and all controls. Lighting remains source-geometry-driven, fixed in view space and independent of workout/theme. Prefer restrained key/fill shaping and bounded recess contrast over extra render passes; no glossy rims, fake seams, muscle caps, halo or solid underlay.

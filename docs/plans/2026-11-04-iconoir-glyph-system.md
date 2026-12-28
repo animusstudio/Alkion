@@ -1,7 +1,7 @@
 # Iconoir glyph system
 
 Date: 2026-11-04. Lane: **Standard — interface integration**.
-Status: **Integrated and independently reviewed; whole-suite CI gates delivery.**
+Status: **Done** 2026-11-04 (PR #46). Before that: **Integrated and independently reviewed; whole-suite CI gates delivery.**
 Parent: [development](../alkion/development.md).
 
 ## Outcome and observed baseline

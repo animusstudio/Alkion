@@ -1,6 +1,6 @@
 # Exercise discovery and selection usability
 Date: 2026-10-29; revised 2026-10-30. Lane: **Standard — isolated trial UI and inputs.**
-Status: **Approved by owner 2026-10-30; implementation complete, native qualification pending.**
+Status: **Done** 2026-10-30 (PR #40). Before that: **Approved by owner 2026-10-30; implementation complete, native qualification pending.**
 Confirmed preference: target muscles by default, optional secondary-muscles toggle.
 Parent: [development](../alkion/development.md). Related: [catalog contract](../alkion/exercise-catalog.md),
 [integration plan](2026-10-29-exercise-catalog-integration.md), [boundaries](../../AGENTS.md).

@@ -1,6 +1,6 @@
 # Segmented ASCII workout body map
 
-Date: 2026-10-23. Lane: **standard**. Status: **2D artwork approved by owner; native integration pending**.
+Date: 2026-10-23. Lane: **standard**. Status: **Superseded** by the [new body figure](2026-12-23-body-figure-replacement.md) (PR #80). Before that: **2D artwork approved by owner; native integration pending**.
 
 ## Outcome
 

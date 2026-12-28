@@ -1,5 +1,5 @@
 # Character body density refinement
-Date: 2026-10-24. Lane: **standard**. Status: **Implemented and independently reviewed; owner visual acceptance pending**.
+Date: 2026-10-24. Lane: **standard**. Status: **Superseded** by the [new body figure](2026-12-23-body-figure-replacement.md) (PR #80). Before that: **Implemented and independently reviewed; owner visual acceptance pending**.
 Baseline: `faf858a`, lighting implementation `23616e2`; [lighting plan](2026-10-24-character-body-lighting.md). Owner calls the current result near-perfect and explicitly asks fresh Astra High to make it just a little less dense.
 Outcome: a small, controlled reduction in apparent character density, with more breathing room in the engraving and the same sculptural lighting and readable full body.
 Decisions: prefer a modest optical ink/spacing adjustment over changing anatomy or light. Keep silhouette continuity, thin limbs and card readability; do not merely lower opacity or remove random glyphs. Preserve the calm glyph vocabulary and all lighting/tone, palette, masks, framing and UI decisions. Roughly one small perceptual step, not a sparse redesign.

@@ -1,6 +1,6 @@
 # Store build and the final app ID
 
-2026-12-26 · Standard lane · **Approved** by the owner 2026-12-26. Branch `feat/store-build-20261226` from `6a9ae598`. `lib/`, `test/` and `android/` paths are relative to `app/`.
+2026-12-26 · Standard lane · **Done** 2026-12-28 (PR #96), released as 1.0.0. **Approved** by the owner 2026-12-26. Branch `feat/store-build-20261226` from `6a9ae598`. `lib/`, `test/` and `android/` paths are relative to `app/`.
 Parent: [app README](../../app/README.md). Related: [sync protocol](../alkion/sync-protocol.md), [exercise media](../alkion/exercise-media.md).
 
 ## Outcome

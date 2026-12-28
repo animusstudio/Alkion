@@ -1,7 +1,7 @@
 # Direct exercise browsing and responsive discovery
 
 Date: 2026-10-30. Lane: **Standard — presentation and performance.**
-Status: **Approved**; tasks 1–3 reviewed. Next: native qualification and delivery.
+Status: **Done** 2026-10-30 (PR #42). Before that: **Approved**; tasks 1–3 reviewed. Next: native qualification and delivery.
 Parent: [development](../alkion/development.md).
 Related: [normal Dev integration](2026-10-30-catalog-in-alkion-dev.md),
 [discovery contract](2026-10-29-muscle-guided-exercise-discovery.md).

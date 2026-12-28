@@ -1,6 +1,6 @@
 # Sync connection: any server, the server's own sign-in
 
-2026-12-21 · Full lane (sign-in, secrets) · **Approved** (owner, 2026-12-21).
+2026-12-21 · Full lane (sign-in, secrets) · **Done** 2026-12-22 (PRs #69, #71). **Approved** (owner, 2026-12-21).
 Parent: [development](../alkion/development.md). Contract: [Alkion sync protocol](../alkion/sync-protocol.md), sections 1 to 5 and 12.
 
 ## Outcome and why

@@ -1,6 +1,6 @@
 # Saved data across catalog bundles
 
-2026-12-22 · Full lane · **Implemented.** The design and code reviews of 2026-12-22 passed with fixes, which are in this text. `lib/`, `test/` and `tool/` paths are relative to `app/`; line numbers are those before this plan's first code change.
+2026-12-22 · Full lane · **Done** 2026-12-22 (PR #74). **Implemented.** The design and code reviews of 2026-12-22 passed with fixes, which are in this text. `lib/`, `test/` and `tool/` paths are relative to `app/`; line numbers are those before this plan's first code change.
 Parent: [common exercises and shorter names](2026-12-22-catalog-basics-names.md), whose limits this plan removes before that bundle ships. Contracts: [exercise catalog](../alkion/exercise-catalog.md#saved-data-and-a-new-bundle), [storage](../alkion/storage.md), [sync protocol](../alkion/sync-protocol.md).
 
 ## Outcome

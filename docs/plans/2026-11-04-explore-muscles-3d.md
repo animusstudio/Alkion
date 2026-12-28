@@ -1,7 +1,7 @@
 # Select muscles on the existing 3D body
 
 Date: 2026-11-04. Lane: **Standard — Flutter/Android interaction.**
-Status: **Approved**; implemented and independently reviewed in host/build scope; native touch acceptance remains unrun. Owner approved on 2026-11-04.
+Status: **Done** in November 2026; tried on a phone with the [gestures](2026-11-07-explore-gestures.md). Before that: **Approved**; implemented and independently reviewed in host/build scope; native touch acceptance remains unrun. Owner approved on 2026-11-04.
 Parent: [development](../alkion/development.md).
 Related: [body runtime](../alkion/character-body-runtime.md),
 [discovery](2026-10-29-muscle-guided-exercise-discovery.md).
