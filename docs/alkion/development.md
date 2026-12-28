@@ -451,9 +451,11 @@ every pull request that touches `app/`: the native file functions on the Mac its
 start, a workout, the exercise page with its film, the body figure in Explore, Today and Progress,
 History, close and open again, the five tabs, the plain app for 30 seconds, a backup saved and restored
 in a new installation with real taps through the system's file dialogs, and two sign-ins with real taps against stand-in servers on the Mac: in the app,
-and in the system's window. At last a real finger taps and turns the figure.
+and in the system's window. A real finger then taps and turns the figure.
+At last a workout is used from outside the app: iOS' question about notifications, the Dynamic Island, the lock
+screen's list with **+30s** and **Skip rest**, the alert at the end of a rest, and Reduce Motion.
 On a Mac, `make -C app` runs these with `test-ios-simulator`, `save-ios-backup`, `start-ios-simulator`,
-`restore-ios-backup`, `sign-in-ios-simulator` and `browser-sign-in-ios-simulator`, in this order. They take
+`restore-ios-backup`, `sign-in-ios-simulator`, `browser-sign-in-ios-simulator` and `workout-ios-simulator`, in this order. They take
 `SIMULATOR`, the id of a booted simulator, and `ALKION_OUTPUT`, the full path of an empty folder (for the
 restore, the folder of the save; for the browser, that of the sign-in), and **remove the app and its
 data from that simulator**; only the restore leaves them, for the sign-in. Never run `app_flow.dart` on a
@@ -487,6 +489,8 @@ phone.
   places and goes on by itself, and only that list has Cancel. After an iOS or Xcode change look at the
   run's pictures first. The dialogs follow the simulator's language, which must be English. Ask an element
   whether it exists before anything else: XCTest ends the test over one that is not there yet.
+- The taps on a running workout (`ios_files/WorkoutTaps.swift`) have numbered parts that do not stop each other. Read
+  the failure's part, then `notes.txt`, the pictures and the `-system.txt` elements of the home screen's program.
 - Dart gives an app on iOS an empty `Platform.environment`; pass values in with a Dart define.
 - Flutter 3.44.0 does not build with Xcode 27.1 (trial 2026-12-24, run 51660095593: `Exited with
   status code 255`, no cause given). The App Store is reported to need the iOS 27 SDK from April 2027,

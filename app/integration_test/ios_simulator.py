@@ -22,6 +22,12 @@ browser  the app itself, freshly installed: real taps sign in through the
          same output folder, and find the workout in History. At last real
          touches (ios_files/FigureTaps.swift) select a muscle on the body figure
          and turn it.
+workout  the app itself, freshly installed: real taps
+         (ios_files/WorkoutTaps.swift) use a running workout from outside the
+         app: iOS' question about notifications, the Dynamic Island, the lock
+         screen's list with +30s and Skip rest, also after the app was ended,
+         the alert at the end of a rest, and Finish. notes.txt says what was
+         seen besides. Then, installed afresh, the app follows Reduce Motion.
 
 The two sign-in checks run their server on this machine, whose addresses the
 simulator shares, and stop it. The user and the password are made up.
@@ -65,6 +71,13 @@ SIGN_IN_PICTURES = ('1-name-and-password', '2-connected', '3-synced',
 BROWSER_PICTURES = ('1-sign-in-window', '2-window-closed', '3-connected',
                     '4-workout-in-history', '5-figure-tapped',
                     '6-figure-turned')
+WORKOUT_PICTURES = ('1-explanation', '1-question', '2-rest', '3-island',
+                    '3-island-open', '4-list', '5-more', '6-alert',
+                    '6-list-after-the-rest', '7-ended-more', '7-opened',
+                    '8-ended-skip', '8-opened', '9-finished', '9-list-empty')
+# Its rests run in real time.
+WORKOUT_SECONDS = 1200
+FIRST_SCREEN_SECONDS = 90
 SERVER_DATA = 'server-data.json'
 SERVER_SECONDS = 120
 USER, PASSWORD = 'sam', 'synthetic26'
@@ -185,15 +198,6 @@ def answer(simulator, output):
             # The figure loads again, under its skeleton: to look at, no proof.
             time.sleep(1)
             simulator.picture(output / 'figure-loading.png')
-        elif request.startswith('away '):
-            # Two pictures of what iOS shows of the app over another one.
-            name = request.split()[1]
-            simulator.open(OTHER_APP)
-            time.sleep(5)
-            simulator.picture(output / f'{name}.png')
-            time.sleep(20)
-            simulator.picture(output / f'{name}-later.png')
-            simulator.open(BUNDLE)
         elif request in ('background', 'end the page in the background'):
             simulator.open(OTHER_APP)
             time.sleep(BACKGROUND_SECONDS)
@@ -254,11 +258,11 @@ def flow(simulator, app, output):
             simulator.remove()
 
 
-def widgets():
+def widgets(port=VM_PORT):
     """The widget tree of the running debug app, from its Dart VM service."""
     def ask(method):
         with urllib.request.urlopen(
-                f'http://127.0.0.1:{VM_PORT}/{method}', timeout=60) as answer:
+                f'http://127.0.0.1:{port}/{method}', timeout=60) as answer:
             return json.load(answer)['result']
     isolates = ask('getVM')['isolates']
     main = next(i['id'] for i in isolates if i['name'] == 'main')
@@ -295,7 +299,8 @@ def start(simulator, app, output):
         simulator.remove()
 
 
-def xcodebuild(simulator, action, log, *arguments, given=None):
+def xcodebuild(simulator, action, log, *arguments, given=None,
+               seconds=TAPS_SECONDS):
     """Run the project of the taps; its whole output goes to [log].
 
     [given] are names and values for the tests, beside OUTPUT.
@@ -307,14 +312,14 @@ def xcodebuild(simulator, action, log, *arguments, given=None):
                  '-scheme', 'AlkionFiles',
                  '-destination', f'platform=iOS Simulator,id={simulator.id}',
                  '-derivedDataPath', str(TAPS_BUILD), *arguments],
-                stdout=file, stderr=subprocess.STDOUT, timeout=TAPS_SECONDS,
+                stdout=file, stderr=subprocess.STDOUT, timeout=seconds,
                 # xcodebuild hands them to the tests without the prefix.
                 env={**os.environ, 'TEST_RUNNER_OUTPUT': str(log.parent),
                      **{f'TEST_RUNNER_{name}': value
                         for name, value in (given or {}).items()}},
             ).returncode
         except subprocess.TimeoutExpired:
-            code = f'no end after {TAPS_SECONDS} seconds'
+            code = f'no end after {seconds} seconds'
     if code != 0:
         lines = log.read_text(errors='replace').splitlines()
         print('\n'.join([line for line in lines if 'error:' in line][:20]
@@ -324,7 +329,7 @@ def xcodebuild(simulator, action, log, *arguments, given=None):
 
 
 def taps(simulator, app, output, half, test, pictures, *, fresh, leave=False,
-         given=None):
+         given=None, seconds=TAPS_SECONDS):
     """Run one test of the taps; [leave] keeps the app after it passed."""
     passed = False
     # Nothing of an earlier run may pass for this one.
@@ -347,7 +352,7 @@ def taps(simulator, app, output, half, test, pictures, *, fresh, leave=False,
                        '-parallel-testing-enabled', 'NO',
                        # Else a failure first collects system logs for minutes.
                        '-collect-test-diagnostics', 'never',
-                       given=given)
+                       given=given, seconds=seconds)
         except Failed:
             simulator.picture(output / f'{half}-at-the-end.png')
             raise
@@ -451,7 +456,92 @@ def browser(simulator, app, output, dart):
              BROWSER_PICTURES, fresh=True, given={'SERVER': address})
 
 
-CHECKS = {'flow': flow, 'save': save, 'start': start, 'restore': restore}
+def workout(simulator, app, output):
+    if any(output.iterdir()):
+        sys.exit(f'{output} is not empty.')
+    failures = []
+    # Neither needs the other, so one run shows both.
+    for check in (workout_taps, reduced_motion):
+        try:
+            check(simulator, app, output)
+        except (Failed, subprocess.SubprocessError, OSError) as failure:
+            failures.append(f'{check.__name__}: {failure}')
+    if failures:
+        raise Failed('\n'.join(failures))
+
+
+def workout_taps(simulator, app, output):
+    try:
+        taps(simulator, app, output, 'workout', 'WorkoutTaps/testWorkout',
+             WORKOUT_PICTURES, fresh=True, seconds=WORKOUT_SECONDS)
+    finally:
+        notes = output / 'notes.txt'
+        print('What the taps noted:\n' + notes.read_text()
+              if notes.exists() else 'The taps noted nothing.')
+
+
+def reduced_motion(simulator, app, output):
+    """The app's screens get iOS' own switch, off and on.
+
+    Read in the app itself, because its binding (app/lib/util/reduced_motion.dart)
+    is what puts the switch at the root, and app_flow.dart brings one of its own.
+    simctl has no command for the switch, so it is written where iOS keeps it.
+    """
+    switch = 'com.apple.Accessibility', 'ReduceMotionEnabled'
+    try:
+        # A port of its own for each start: the first may not be free yet.
+        for on, port in ((False, VM_PORT), (True, VM_PORT + 1)):
+            simctl('spawn', simulator.id, 'defaults', 'write', *switch,
+                   '-bool', 'true' if on else 'false')
+            simulator.start(app, f'--vm-service-port={port}',
+                            '--disable-service-auth-codes')
+            tree = first_screen(simulator, port)
+            name = f'reduce-motion-{"on" if on else "off"}'
+            (output / f'{name}.txt').write_text(tree)
+            simulator.picture(output / f'{name}.png')
+            if stands_still(tree) != on:
+                raise Failed(
+                    'The app ignores Reduce Motion, or this iOS does not read '
+                    'the switch where it was written' if on else
+                    'The app stands still without Reduce Motion, or its widget '
+                    f'tree does not say; see {name}.txt.')
+        print('The app follows Reduce Motion.')
+    finally:
+        simulator.remove()
+        simctl('spawn', simulator.id, 'defaults', 'delete', *switch,
+               check=False)
+
+
+def first_screen(simulator, port):
+    """The widget tree, once it holds the first start screen."""
+    end = time.monotonic() + FIRST_SCREEN_SECONDS
+    seen = 'no answer'
+    while time.monotonic() < end:
+        # Until the app is up the service refuses, or knows no app yet.
+        try:
+            tree = widgets(port)
+            if 'FirstStartScreen' in tree:
+                return tree
+            seen = 'another screen'
+        except (OSError, KeyError, StopIteration, ValueError) as error:
+            seen = repr(error)
+        if not simulator.alive():
+            raise Failed('The app stopped while it started.')
+        time.sleep(1)
+    raise Failed(f'No first start screen after {FIRST_SCREEN_SECONDS} '
+                 f'seconds: {seen}')
+
+
+def stands_still(tree):
+    """What ReducedMotionQuery tells the screens below it; None if unknown."""
+    below = tree.partition('ReducedMotionQuery')[2]
+    # A long line is broken, with the tree's own lines at the start of the next.
+    said = re.search(r'disableAnimations:\W*(true|false)', below)
+    return said and said[1] == 'true'
+
+
+CHECKS = {'flow': flow, 'save': save, 'start': start, 'restore': restore,
+          'workout': workout}
 # These also start a server, a Dart program.
 SERVER_CHECKS = {'sign-in': sign_in, 'browser': browser}
 

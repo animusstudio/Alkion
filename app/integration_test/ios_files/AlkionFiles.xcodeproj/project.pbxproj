@@ -11,6 +11,7 @@
 		F11E0000000000000000000D /* Taps.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E0000000000000000000E /* Taps.swift */; };
 		F11E0000000000000000000F /* SignInTaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E00000000000000000010 /* SignInTaps.swift */; };
 		F11E00000000000000000011 /* FigureTaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E00000000000000000012 /* FigureTaps.swift */; };
+		F11E00000000000000000013 /* WorkoutTaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E00000000000000000014 /* WorkoutTaps.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -19,6 +20,7 @@
 		F11E0000000000000000000E /* Taps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Taps.swift; sourceTree = "<group>"; };
 		F11E00000000000000000010 /* SignInTaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInTaps.swift; sourceTree = "<group>"; };
 		F11E00000000000000000012 /* FigureTaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FigureTaps.swift; sourceTree = "<group>"; };
+		F11E00000000000000000014 /* WorkoutTaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutTaps.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -29,6 +31,7 @@
 				F11E0000000000000000000E /* Taps.swift */,
 				F11E00000000000000000010 /* SignInTaps.swift */,
 				F11E00000000000000000012 /* FigureTaps.swift */,
+				F11E00000000000000000014 /* WorkoutTaps.swift */,
 				F11E00000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -96,6 +99,7 @@
 				F11E0000000000000000000D /* Taps.swift in Sources */,
 				F11E0000000000000000000F /* SignInTaps.swift in Sources */,
 				F11E00000000000000000011 /* FigureTaps.swift in Sources */,
+				F11E00000000000000000013 /* WorkoutTaps.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
