@@ -460,9 +460,11 @@ phone.
 
 - `make -C app build-ios-preview` (on a Mac; the job `iphone-preview` of `ios.yml`) makes an unsigned
   release build for a real iPhone, `app/build/ios/preview/alkion-<version>-ios-preview.ipa`. Whoever
-  installs it signs it with their own Apple account, for example with Sideloadly or AltStore. It is the
-  development app, so a later store version is a separate app and takes its backup. Nobody has started
-  it on a real iPhone yet.
+  installs it signs it with their own Apple account, for example with Sideloadly or AltStore. With a free
+  account it opens for 7 days, then it must be signed and installed over itself again; removing it
+  removes its data. It is the development app: a store version for iOS does not exist yet, is meant to be
+  a separate app, and should take its backup as on Android. For a release take the file of a run on
+  `main`, never one of a pull request. Nobody has started it on a real iPhone yet.
 - Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
   functions (`open`, `fcntl`) must be declared with `VarArgs` there.
 - Add no Flutter plugin as a dev dependency, `integration_test` included: `pub get` writes it into
