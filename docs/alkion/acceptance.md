@@ -6,6 +6,43 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## A running workout outside the app, on the iOS simulator, 2026-12-28
+
+[Plan](../plans/2026-12-28-iphone-ready-for-testing.md) T1 to T7, branch `feat/iphone-ready-20261228`
+(baseline `1053675b`, code `1306528a`).
+
+- `ios.yml` run 52214446678 (macOS 26 on Apple silicon, iPhone 17 with iOS 26.5, debug, unsigned): pass.
+  Real taps through Apple's test tool; the pictures were looked at.
+- The explanation comes before iOS' question.
+- The rest counts down in the Dynamic Island, small and opened, and in the lock screen's list, with the next exercise.
+  At its end both say "Rest finished", and so does the alert on the home screen: seen 2 s after the end in one run, 7 s in
+  the other, slower one. How much of that is the test's own delay is not known.
+- **+30s** moved the clock and the alert without opening the app. With the app's process ended it added 30 seconds
+  once, and **Skip rest** took the rest and its alert away. A tap on the Live Activity then opened the workout, with the
+  same rest.
+- Finish removed the Live Activity, and no alert came afterwards.
+- The screen stays on in an open workout, the data folder is marked as not part of the iPhone's backup, and the app
+  reads the iPhone's Reduce Motion switch (seen in its widget tree; what then stands still is covered by the Dart tests).
+- `app-ci` run 52214446644 on the same commit: `analyze` and the full suite pass. Nothing under `app/android` changed.
+- The run before failed on the test program: it tapped the line right above the buttons, which iOS gives to **+30s**. Its picture
+  also showed the opened Dynamic Island cutting off corners; fixed.
+- Again with release 1.0.0 (`791f10ef`) taken in, at `71189b21`: `ios.yml` run 52270564046 and `app-ci` run 52270564048 pass, and the
+  pictures look the same.
+- That run also built the file for a real iPhone: unsigned, release mode, arm64, 104 MB, version 1.0.0 (38). The workout
+  for the lock screen is inside, with the app's own version. It has not been installed anywhere.
+- `ios.yml` run 52287747685 at `12c86775`, which changed documents only, failed: **Skip rest** opened the app. The test had
+  ended the app in front, about 5 s after a change of the rest, and more than ten seconds later iOS still showed the old time, dim and
+  under a spinner; until that is gone it takes no button. While the app lives, a change was drawn within about 2 s. The test now ends the
+  app in the background, once the lock screen's list shows the change.
+- `ios.yml` run 52298268133 at `f67ca401`: all nine parts of the workout passed in tries 3 and 4, yet both tries failed elsewhere. Try 3:
+  the simulator gave no picture within 120 s; it now gets a second try. Try 4: after the tap in the sign-in window the app waited more than
+  20 s and said "Couldn't reach the server". The cause is not known: this step had passed in the 14 runs before, the app's sign-in is the
+  one of public main, and 12,000 such requests to the same server program on Linux were answered within 0.05 s. The program now writes down each call,
+  so another case shows whether the request arrived.
+- Known: of two taps right behind each other the second can count as the same one, as on Android.
+- Not checked: that no alert comes with the workout on screen (Dart tests only); a real iPhone, so neither vibration, a locked phone, a Focus nor signing with a free account; a process
+  ended by hand in the app switcher; iOS 15 to 26.4. The list for it: [iPhone check](iphone-check.md).
+
 ## The body figure on the iOS simulator, 2026-12-27
 
 [Plan](../plans/2026-12-27-ios-body-figure.md) T1 to T3, branch `feat/ios-body-figure-20261227`

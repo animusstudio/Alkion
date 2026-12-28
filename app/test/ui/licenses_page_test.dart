@@ -5,6 +5,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/typography.dart';
 import 'package:alkion/ui/licenses_page.dart';
 import 'package:alkion/ui/profile_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -149,46 +150,58 @@ void main() {
     await harness.unmount(tester);
   });
 
-  testWidgets('every row opens a text that ships with the app', (tester) async {
-    await harness.open(tester, seed: (_) async {});
-    final l = lookupAppLocalizations(const Locale('en'));
-    for (final title in [
-      'Alkion',
-      l.licensesArtwork,
-      l.licensesCatalog,
-      l.licensesIcons,
-      l.licensesAndroid,
-      l.licensesBackground,
-      l.licensesFonts,
-    ]) {
-      await tester.pumpWidget(
-        harness.wrap(AlkionLicensesPage(key: ValueKey(title))),
-      );
-      await settleReal(tester, ticks: 3);
-      await scrollIntoView(
-        tester,
-        find.byType(AlkionLicensesPage),
-        find.text(title),
-      );
-      await tester.tap(find.text(title));
-      await settleUntilFound(
-        tester,
-        find.descendant(
-          of: find.byType(LicenseTextPage),
-          matching: find.byType(SelectionArea),
-        ),
-        where: title,
-      );
-      await settleUntilFound(
-        tester,
-        find.descendant(of: find.byType(ListView), matching: find.byType(Text)),
-        where: title,
-      );
-      expect(tester.takeException(), isNull, reason: title);
-      await tester.pumpWidget(const SizedBox.shrink());
-    }
-    await harness.unmount(tester);
-  });
+  testWidgets(
+    'every row opens a text that ships with the app',
+    (tester) async {
+      await harness.open(tester, seed: (_) async {});
+      final l = lookupAppLocalizations(const Locale('en'));
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      for (final title in [
+        'Alkion',
+        l.licensesArtwork,
+        l.licensesCatalog,
+        l.licensesIcons,
+        ios ? l.licensesIos : l.licensesAndroid,
+        l.licensesBackground,
+        l.licensesFonts,
+      ]) {
+        await tester.pumpWidget(
+          harness.wrap(AlkionLicensesPage(key: ValueKey(title))),
+        );
+        await settleReal(tester, ticks: 3);
+        await scrollIntoView(
+          tester,
+          find.byType(AlkionLicensesPage),
+          find.text(title),
+        );
+        if (ios) expect(find.textContaining('Android'), findsNothing);
+        await tester.tap(find.text(title));
+        await settleUntilFound(
+          tester,
+          find.descendant(
+            of: find.byType(LicenseTextPage),
+            matching: find.byType(SelectionArea),
+          ),
+          where: title,
+        );
+        await settleUntilFound(
+          tester,
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Text),
+          ),
+          where: title,
+        );
+        expect(tester.takeException(), isNull, reason: title);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+      await harness.unmount(tester);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
 
   test('the bundled license copies equal the repository files', () {
     for (final (copy, original) in const [
@@ -218,6 +231,7 @@ void main() {
       'assets/licenses/NOTICE.md',
       'assets/licenses/webgl-noise.txt',
       'assets/licenses/android-libraries.md',
+      'assets/licenses/ios-libraries.md',
       'assets/licenses/Apache-2.0.txt',
       'assets/licenses/GPL-2.0-Classpath.txt',
       'assets/licenses/AGPL-3.0.txt',

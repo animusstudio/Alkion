@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path/path.dart' as paths;
@@ -25,10 +26,12 @@ import 'recovery/profile_move_aside.dart';
 import 'recovery/recovery_host.dart';
 import 'recovery/restore.dart';
 import 'recovery/stored_copies.dart';
+import 'session/ios_notifications.dart';
 import 'session/notification_envelope.dart' show notificationJournalDirectory;
 import 'session/notification_journal.dart';
 import 'session/session_manager.dart';
 import 'session/workout_notification.dart';
+import 'shell/notification_explainer.dart';
 import 'shell/session_launcher.dart';
 import 'settings/settings_service.dart';
 import 'shell/app_shell.dart';
@@ -52,6 +55,7 @@ import 'ui/launch_failure_app.dart';
 import 'util/error_surface.dart';
 import 'util/motion_frame_rate.dart';
 import 'util/power_save.dart';
+import 'util/reduced_motion.dart';
 import 'util/timing_log.dart';
 import 'units/unit_service.dart';
 import 'widgets/kept_data_notice.dart';
@@ -576,7 +580,7 @@ Future<void> main() async {
   installReleaseErrorSurface();
   // Timing hooks exist only in the opt-in timing build.
   if (timingLogEnabled) markTimingMain();
-  WidgetsFlutterBinding.ensureInitialized();
+  AlkionBinding.ensureInitialized();
   if (timingLogEnabled) installFrameTimingLog();
   // Android only: the display's highest rate while the app moves.
   MotionFrameRate.install();
@@ -1171,7 +1175,11 @@ class _RuntimeNotificationNavigationState
         _shown = limitation;
         final l = AppLocalizations.of(navigation);
         final message = switch (limitation) {
+          NotificationLimitation.denied
+              when defaultTargetPlatform == TargetPlatform.iOS =>
+            l.alkionNotificationsDeniedIos,
           NotificationLimitation.denied => l.alkionNotificationsDenied,
+          NotificationLimitation.notAsked => l.alkionNotificationsNotAsked,
           NotificationLimitation.unavailable =>
             l.alkionNotificationsUnavailable,
         };
@@ -1179,7 +1187,12 @@ class _RuntimeNotificationNavigationState
           navigation,
           message,
           duration: const Duration(seconds: 8),
-          action: WToastAction(label: l.commonOk, onPressed: () {}),
+          action: limitation == NotificationLimitation.notAsked
+              ? WToastAction(
+                  label: l.trainingEnable,
+                  onPressed: () => unawaited(_turnOnNotifications()),
+                )
+              : WToastAction(label: l.commonOk, onPressed: () {}),
         );
       } else if (limitation == null) {
         _shown = null;
@@ -1196,6 +1209,23 @@ class _RuntimeNotificationNavigationState
         );
       }
     });
+  }
+
+  /// After "Not now" the explanation is known, so iOS asks at once. A workout
+  /// that came back with a backup has not shown it yet.
+  Future<void> _turnOnNotifications() async {
+    final navigation = appNavigatorKey.currentContext;
+    final sessions = widget.runtime.sessions;
+    if (await IosNotifications.saidNotNow()) {
+      return sessions.askForNotifications();
+    }
+    if (navigation == null || !navigation.mounted) return;
+    await explainNotificationsOnce(
+      navigation,
+      notifier: sessions.notifier,
+      settings: widget.runtime.settings,
+    );
+    await sessions.settleNotificationMirror();
   }
 
   @override

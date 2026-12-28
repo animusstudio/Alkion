@@ -18,6 +18,9 @@ import 'workout_notification_render.dart';
 /// Each delivery journals the tap, then either wakes the owner through
 /// [notificationPortName] or, with no owner, renders a provisional mirror
 /// folded from the journal, and re-checks the port after rendering.
+///
+/// The buttons of the Live Activity on iOS take the same path
+/// (`rest_buttons.dart`).
 
 /// Compiled in only for the local release test APK (`--dart-define`).
 const notificationTraceEnabled = bool.fromEnvironment(
@@ -125,16 +128,20 @@ final class NotificationBackground {
     void Function(String marker)? trace,
     this.platformTimeout = const Duration(seconds: 10),
     this.flushDirectory,
+    this.renderFirst = false,
   }) : clock = clock ?? (() => DateTime.now().toUtc()),
        newIntentId = newIntentId ?? const Uuid().v4,
        trace = trace ?? (notificationTraceEnabled ? _print : null);
 
   /// The production wiring: path_provider's support (files) directory, the
   /// `IsolateNameServer` port and [renderRestMirror] on the plugin as the
-  /// dispatcher registered it. [plugin] is injectable for channel tests.
+  /// dispatcher registered it. [plugin] is injectable for channel tests; iOS
+  /// has its own [render].
   factory NotificationBackground.platform({
     FlutterLocalNotificationsPlugin? plugin,
     Future<Directory> Function()? supportDirectory,
+    Future<void> Function(RestMirror mirror)? render,
+    bool renderFirst = false,
   }) {
     final notifications = plugin ?? FlutterLocalNotificationsPlugin();
     return NotificationBackground(
@@ -144,7 +151,8 @@ final class NotificationBackground {
         ),
       ),
       wakeOwner: wakeNotificationOwner,
-      render: (mirror) => renderRestMirror(notifications, mirror),
+      render: render ?? (mirror) => renderRestMirror(notifications, mirror),
+      renderFirst: renderFirst,
       exact: () async =>
           await notifications
               .resolvePlatformSpecificImplementation<
@@ -179,6 +187,12 @@ final class NotificationBackground {
 
   /// The journal's directory flush; null uses `flushDirectory`.
   final void Function(String path)? flushDirectory;
+
+  /// Renders even with an owner port, and wakes the owner only afterwards. For
+  /// an engine that runs while no owner can show the tap at once: one still
+  /// opening corrects the mirror when it is done, and the port of one that is
+  /// gone answers nobody.
+  final bool renderFirst;
 
   // ignore: avoid_print
   static void _print(String marker) => print(marker);
@@ -231,7 +245,7 @@ final class NotificationBackground {
       return NotificationBackgroundOutcome.notJournaled;
     }
     _mark('journaled', intent);
-    if (_wake()) {
+    if (!renderFirst && _wake()) {
       _mark('woke', intent);
       return NotificationBackgroundOutcome.handedOff;
     }
@@ -285,16 +299,19 @@ bool wakeNotificationOwner() {
 /// the plugin's dispatcher calls the handler without awaiting it.
 Future<void> _tail = Future<void>.value();
 
-/// Queues [response] on the module tail. `tapped_at` and the intent ID are
-/// taken on arrival. [background] defaults to the platform wiring.
+/// Queues [response] on the module tail. [tappedAt] and [intentId] are taken on
+/// arrival, unless the tap brings its own. [background] defaults to the
+/// platform wiring.
 Future<NotificationBackgroundOutcome> deliverNotificationResponse(
   NotificationResponse response, {
   NotificationBackground? background,
+  DateTime? tappedAt,
+  String? intentId,
 }) {
   final handler = background ?? NotificationBackground.platform();
-  final tappedAt = handler.clock().toUtc();
-  final intentId = handler.newIntentId();
-  final work = _tail.then((_) => handler._handle(response, tappedAt, intentId));
+  final at = (tappedAt ?? handler.clock()).toUtc();
+  final id = intentId ?? handler.newIntentId();
+  final work = _tail.then((_) => handler._handle(response, at, id));
   _tail = work.then<void>((_) {}, onError: (Object _) {});
   return work;
 }

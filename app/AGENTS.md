@@ -50,7 +50,8 @@ workflow, licensing/notices and publication boundaries apply.
   revisions, atomic data/outbox changes and local repositories.
 - `lib/recovery/`: manual backup/restore and quarantine. Generation
   replacement drains owners and watches first. `lib/export/`: the history export.
-- `lib/session/`: draft/finished-session workflows, rest timers and notifications.
+- `lib/session/`: draft/finished-session workflows, rest timers and notifications (on iOS also the Live Activity,
+  `ios/WorkoutActivity/`).
   `SessionManager` is owned above MaterialApp; minimize is distinct from finish.
 - `lib/sync/`: the sync connection (sign-in, tokens in the OS secret store), the
   engine, scheduler and record formats; `lib/ui/sync/` its screens. A profile

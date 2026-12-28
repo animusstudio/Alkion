@@ -2,6 +2,7 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -47,7 +48,8 @@ class FakeDraftStore extends DraftStore {
 }
 
 class FakeWorkoutNotification extends WorkoutNotification {
-  FakeWorkoutNotification({this.launch, this.problem}) : super(isAndroid: true);
+  FakeWorkoutNotification({this.launch, this.problem, bool isIOS = false})
+    : super(isAndroid: !isIOS, isIOS: isIOS);
   final NotificationResponse? launch;
   final NotificationLimitation? problem;
   @override
@@ -55,7 +57,13 @@ class FakeWorkoutNotification extends WorkoutNotification {
   final shown = <int>[];
   final next = <String?>[];
   final alerts = <bool>[];
-  int cancels = 0, closes = 0;
+  int cancels = 0, closes = 0, requests = 0;
+  @override
+  Future<bool> requestPermission() async {
+    requests++;
+    return false;
+  }
+
   @override
   Future<NotificationResponse?> init({
     required void Function(NotificationResponse) onResponse,
@@ -441,33 +449,73 @@ void main() {
     timeout: const Timeout(Duration(seconds: 45)),
   );
 
-  for (final problem in NotificationLimitation.values) {
-    testWidgets('runtime notification feedback for ${problem.name}', (
-      tester,
-    ) async {
+  for (final (problem, platform, saidNotNow) in const [
+    (NotificationLimitation.denied, TargetPlatform.android, false),
+    (NotificationLimitation.denied, TargetPlatform.iOS, false),
+    (NotificationLimitation.notAsked, TargetPlatform.iOS, true),
+    // A workout that came back with a backup: nothing was explained yet.
+    (NotificationLimitation.notAsked, TargetPlatform.iOS, false),
+    (NotificationLimitation.unavailable, TargetPlatform.android, false),
+  ]) {
+    testWidgets('runtime notification feedback for ${problem.name}'
+        '${saidNotNow ? ' after "Not now"' : ''}', (tester) async {
+      const own = MethodChannel('dev.animusstudio.alkion/notifications');
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(
+          own,
+          (call) async => switch (call.method) {
+            'notAskedYet' => problem == NotificationLimitation.notAsked,
+            'saidNotNow' => saidNotNow,
+            _ => true,
+          },
+        );
+      addTearDown(() => messenger.setMockMethodCallHandler(own, null));
       final temp = await tester.runAsync(
         () => Directory.systemTemp.createTemp('alkion-notification-feedback-'),
       );
       AlkionRuntime? runtime;
+      final notifier = FakeWorkoutNotification(
+        problem: problem,
+        isIOS: platform == TargetPlatform.iOS,
+      );
       try {
         await tester.runAsync(() async {
           await preloadAppFonts();
           runtime = await AlkionRuntime.open(
             Directory('${temp!.path}/${AlkionIdentity.applicationId}'),
-            notifications: FakeWorkoutNotification(problem: problem),
+            notifications: notifier,
           );
         });
         await mountReal(tester, AlkionApp(runtime: runtime!));
         await realSettle(tester, ticks: 5);
         final l = AppLocalizations.of(appNavigatorKey.currentContext!);
         expect(
-          find.text(
-            problem == NotificationLimitation.denied
-                ? l.alkionNotificationsDenied
-                : l.alkionNotificationsUnavailable,
-          ),
+          find.text(switch ((problem, platform)) {
+            (NotificationLimitation.denied, TargetPlatform.iOS) =>
+              l.alkionNotificationsDeniedIos,
+            (NotificationLimitation.denied, _) => l.alkionNotificationsDenied,
+            (NotificationLimitation.notAsked, _) =>
+              l.alkionNotificationsNotAsked,
+            (NotificationLimitation.unavailable, _) =>
+              l.alkionNotificationsUnavailable,
+          }),
           findsOneWidget,
         );
+        if (problem == NotificationLimitation.notAsked) {
+          expect(notifier.requests, 0);
+          await tester.tap(find.text(l.trainingEnable));
+          await realSettle(tester, ticks: 3);
+          if (!saidNotNow) {
+            expect(notifier.requests, 0);
+            expect(
+              find.text(l.alkionNotificationsExplainBodyIos),
+              findsOneWidget,
+            );
+            await tester.tap(find.text(l.alkionNotificationsExplainContinue));
+            await realSettle(tester, ticks: 3);
+          }
+          expect(notifier.requests, 1);
+        }
         expect(runtime!.sessions.notificationLimitation, problem);
       } finally {
         await mountReal(tester, const SizedBox());
@@ -477,7 +525,7 @@ void main() {
           await temp!.delete(recursive: true);
         });
       }
-    });
+    }, variant: TargetPlatformVariant.only(platform));
   }
 
   test('screenOpen flag notifies on change only', () {
@@ -727,6 +775,50 @@ void main() {
     expect(IsolateNameServer.lookupPortByName(notificationPortName), isNull);
   });
 
+  test(
+    'iOS learns that the owner takes the taps on the Live Activity only when '
+    'wake-ups drain at once',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('alkion-notif-taps-');
+      addTearDown(() => temp.delete(recursive: true));
+      const buttons = MethodChannel('dev.animusstudio.alkion/rest-buttons');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      late SessionManager m;
+      final modes = <NotificationPortMode>[];
+      messenger.setMockMethodCallHandler(buttons, (call) async {
+        if (call.method == 'listening') modes.add(m.notificationPortMode);
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(buttons, null);
+        buttons.setMethodCallHandler(null);
+      });
+      for (final isIOS in [false, true]) {
+        m = SessionManager(
+          notificationJournal: NotificationJournal(
+            Directory('${temp.path}/journal'),
+          ),
+        );
+        addTearDown(m.dispose);
+        m.registerNotificationPort();
+        await m.initializeNotifications(
+          _ReentrantNotification(
+            isIOS: isIOS,
+            onCancel: () {},
+            cancelled: () {},
+          ),
+        );
+        await m.settleNotificationMirror();
+        expect(modes, isEmpty);
+        await m.releaseOwedNotificationDrains();
+        await pumpEventQueue();
+        expect(modes, [if (isIOS) NotificationPortMode.immediate]);
+        m.unregisterNotificationPort();
+      }
+    },
+  );
+
   test('an owner port needs a journal: registering without one throws '
       'instead of silently skipping drains', () {
     final m = SessionManager();
@@ -768,8 +860,11 @@ void main() {
 /// A mirror whose cancel calls back into its owner before returning, then
 /// completes later.
 class _ReentrantNotification extends WorkoutNotification {
-  _ReentrantNotification({required this.onCancel, required this.cancelled})
-    : super(isAndroid: true);
+  _ReentrantNotification({
+    required this.onCancel,
+    required this.cancelled,
+    bool isIOS = false,
+  }) : super(isAndroid: !isIOS, isIOS: isIOS);
   final void Function() onCancel, cancelled;
   @override
   Future<NotificationResponse?> init({

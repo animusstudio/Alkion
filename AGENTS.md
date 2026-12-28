@@ -4,7 +4,8 @@ Alkion, by Animus, is an account-free workout app, version 1.0. The active runti
 Flutter over a standalone profile-scoped SQLite store. Android is the product
 target; Linux supports development and synthetic qualification. iOS is a start:
 `ios.yml` builds a development app and uses it on a simulator, with
-[gaps](docs/alkion/development.md#ios). Read
+[gaps](docs/alkion/development.md#ios) and a
+[check list for a real iPhone](docs/alkion/iphone-check.md). Read
 [development](docs/alkion/development.md), [acceptance](docs/alkion/acceptance.md)
 and the relevant approved plan before changing behavior; app rules are in
 [app/AGENTS.md](app/AGENTS.md). `CLAUDE.md` files delegate to these instructions.

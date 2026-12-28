@@ -215,7 +215,11 @@ void main() {
               File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync(),
             )
             .map((match) => match.group(1));
-        expect(identifiers.toSet(), {uri.scheme});
+        // The Live Activity's extension adds its own name to it.
+        expect(identifiers.toSet(), {
+          uri.scheme,
+          '${uri.scheme}.WorkoutActivity',
+        });
         expect(
           File('../docs/alkion/sync-protocol.md').readAsStringSync(),
           contains('| iOS, development builds | `$address` |'),

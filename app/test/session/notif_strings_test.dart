@@ -17,6 +17,13 @@ void main() {
       for (final language in ['en', 'de', 'es', 'it']) {
         final l = await AppLocalizations.delegate.load(Locale(language));
         denied.add(l.alkionNotificationsDenied);
+        // An iPhone's text names no Android, and only one that helps there.
+        expect(l.alkionNotificationsDeniedIos, contains('iPhone'));
+        expect(l.alkionNotificationsDeniedIos, isNot(contains('Android')));
+        expect(
+          l.alkionNotificationsDeniedIos,
+          startsWith(l.alkionNotificationsNotAsked),
+        );
         unavailable.add(l.alkionNotificationsUnavailable);
         expect(notifString(language, 'channel'), isNotEmpty);
       }

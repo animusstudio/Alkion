@@ -1286,6 +1286,14 @@
   "alkionFirstResumeBody": "Finish the restore to get your data back. Nothing from your earlier attempt was lost.",
   "alkionFirstReselectBody": "To finish the restore, choose the same backup again. Your earlier attempt is kept.",
   "alkionNotificationsDenied": "Notifications are off. Logging and your rest timer still work. Turn them on in Android settings.",
+  "alkionNotificationsDeniedIos": "Notifications are off. Logging and your rest timer still work. Turn them on in the iPhone's settings.",
+  "@alkionNotificationsDeniedIos": {
+    "description": "alkionNotificationsDenied on an iPhone."
+  },
+  "alkionNotificationsNotAsked": "Notifications are off. Logging and your rest timer still work.",
+  "@alkionNotificationsNotAsked": {
+    "description": "On an iPhone that has not asked for permission yet; the button beside it is trainingEnable."
+  },
   "alkionNotificationsUnavailable": "Workout notifications are unavailable. Logging and your saved rest deadline still work; reopen Alkion to check your rest.",
   "alkionNotificationsExplainTitle": "Rest timer notifications",
   "@alkionNotificationsExplainTitle": {
@@ -1295,13 +1303,17 @@
   "@alkionNotificationsExplainBody": {
     "description": "One-line reason shown before the notification permission prompt."
   },
+  "alkionNotificationsExplainBodyIos": "Alkion vibrates when your rest is over, even while your iPhone is locked.",
+  "@alkionNotificationsExplainBodyIos": {
+    "description": "The reason on an iPhone, before iOS asks about notifications."
+  },
   "alkionNotificationsExplainLater": "Not now",
   "@alkionNotificationsExplainLater": {
     "description": "Declines the notification explainer or the offer of exact alarms."
   },
   "alkionNotificationsExplainContinue": "Continue",
   "@alkionNotificationsExplainContinue": {
-    "description": "Continues to Android's notification prompt or to its page for exact alarms."
+    "description": "Continues to the system's notification prompt or to its page for exact alarms."
   },
   "exactAlarmsOfferTitle": "Rest alerts on time",
   "@exactAlarmsOfferTitle": {
@@ -1829,6 +1841,10 @@
   "licensesAndroid": "Android libraries",
   "@licensesAndroid": {
     "description": "Licenses page: the Android libraries inside the app."
+  },
+  "licensesIos": "iOS libraries",
+  "@licensesIos": {
+    "description": "Licenses page, on an iPhone: the native libraries inside the app."
   },
   "licensesBackground": "Background",
   "@licensesBackground": {

@@ -94,6 +94,8 @@ The app shows this credit, and those of its other parts, on the licenses page at
 foot of Profile. A new bundled part with its own license needs a row there. Android
 libraries are listed in `app/assets/licenses/android-libraries.md`; the release-mode
 build fails when one is missing there (`make -C app verify-android-libraries`).
+What the iPhone app contains beside the Dart packages is in
+`app/assets/licenses/ios-libraries.md`, read by hand; no build checks it.
 
 ## Exercise catalog data
 

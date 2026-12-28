@@ -125,25 +125,6 @@ final class SignInTaps: Taps {
     XCTAssertFalse(problem.exists, "the app does not accept the server's address")
   }
 
-  /// Any type: which one the system gives a Flutter text field is its own matter.
-  @MainActor private func field(_ label: String) -> XCUIElement {
-    app.descendants(matching: .any).matching(
-      NSPredicate(format: "label == %@", label)
-    ).firstMatch
-  }
-
-  @MainActor private func enter(_ text: String, into label: String) throws {
-    let target = field(label)
-    for _ in 0..<3 {
-      try wait("the field \(label), to take a tap") { isReady(target) }
-      target.tap()
-      if poll(10, { app.keyboards.firstMatch.exists }) { break }
-    }
-    // With a keyboard there already, nothing shows when this field has it.
-    _ = poll(2) { false }
-    app.typeText(text)
-  }
-
   // MARK: The system's sign-in window
 
   @MainActor private func link(in window: XCUIApplication) -> XCUIElement {

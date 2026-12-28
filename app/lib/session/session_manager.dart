@@ -16,6 +16,7 @@ import 'notification_action.dart';
 import 'notification_background.dart' show notificationTraceEnabled;
 import 'notification_envelope.dart';
 import 'notification_journal.dart';
+import 'rest_buttons.dart';
 import '../identity/alkion_identity.dart';
 
 /// The exercise the notification names as next: the catalog display label of
@@ -269,8 +270,8 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
     return result;
   }
 
-  /// Waits until no queued notification work is left (tests).
-  @visibleForTesting
+  /// Waits until no queued notification work is left, that of a wake-up sent
+  /// just before included: its message arrives before the timer below.
   Future<void> notificationWorkIdle() async {
     Future<void> seen;
     do {
@@ -415,12 +416,21 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
   /// Spec D6 step 10: while a wake-up arrived during the open, drains once
   /// more and settles the mirror again; then switches the port to immediate
   /// mode. The last check and the switch run with no await between them, so
-  /// no wake-up can fall into the gap.
+  /// no wake-up can fall into the gap. From then on this engine also takes the
+  /// taps on the Live Activity's buttons (iOS).
   Future<void> releaseOwedNotificationDrains() async {
     while (true) {
       if (!_drainOwed) {
         if (_portMode == NotificationPortMode.opening) {
           _portMode = NotificationPortMode.immediate;
+          if (notifier?.isIOS ?? false) {
+            unawaited(
+              listenForRestButtons(
+                background: iosNotificationBackground(),
+                ownerIdle: notificationWorkIdle,
+              ),
+            );
+          }
         }
         return;
       }
@@ -428,6 +438,13 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
       await drainNotificationIntents();
       await settleNotificationMirror();
     }
+  }
+
+  /// Lets the system ask for permission to notify, then renders the workout
+  /// with the answer. Never throws.
+  Future<void> askForNotifications() async {
+    await notifier?.requestPermission();
+    await settleNotificationMirror();
   }
 
   void _notificationStatusChanged() {

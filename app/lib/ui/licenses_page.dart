@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
@@ -99,17 +100,28 @@ class AlkionLicensesPage extends StatelessWidget {
               'assets/google_fonts/SpaceMono-OFL.txt',
             ]),
           ),
-          _CreditRow(
-            title: l.licensesAndroid,
-            credit:
-                'Android Jetpack, Kotlin, Tink, Gson, Okio and others. '
-                'Apache 2.0, BSD 3-Clause, GPL 2 with Classpath Exception.',
-            onTap: () => _read(context, l.licensesAndroid, const [
-              'assets/licenses/android-libraries.md',
-              'assets/licenses/Apache-2.0.txt',
-              'assets/licenses/GPL-2.0-Classpath.txt',
-            ]),
-          ),
+          // Each list names what the app of that system contains.
+          if (defaultTargetPlatform == TargetPlatform.android)
+            _CreditRow(
+              title: l.licensesAndroid,
+              credit:
+                  'Android Jetpack, Kotlin, Tink, Gson, Okio and others. '
+                  'Apache 2.0, BSD 3-Clause, GPL 2 with Classpath Exception.',
+              onTap: () => _read(context, l.licensesAndroid, const [
+                'assets/licenses/android-libraries.md',
+                'assets/licenses/Apache-2.0.txt',
+                'assets/licenses/GPL-2.0-Classpath.txt',
+              ]),
+            ),
+          if (defaultTargetPlatform == TargetPlatform.iOS)
+            _CreditRow(
+              title: l.licensesIos,
+              credit: 'Rust, lru. Apache 2.0, MIT.',
+              onTap: () => _read(context, l.licensesIos, const [
+                'assets/licenses/ios-libraries.md',
+                'assets/licenses/Apache-2.0.txt',
+              ]),
+            ),
           _CreditRow(
             title: l.licensesPackages,
             credit: 'Flutter, Dart',
