@@ -26,10 +26,12 @@ import 'recovery/profile_move_aside.dart';
 import 'recovery/recovery_host.dart';
 import 'recovery/restore.dart';
 import 'recovery/stored_copies.dart';
+import 'session/ios_notifications.dart';
 import 'session/notification_envelope.dart' show notificationJournalDirectory;
 import 'session/notification_journal.dart';
 import 'session/session_manager.dart';
 import 'session/workout_notification.dart';
+import 'shell/notification_explainer.dart';
 import 'shell/session_launcher.dart';
 import 'settings/settings_service.dart';
 import 'shell/app_shell.dart';
@@ -1188,7 +1190,7 @@ class _RuntimeNotificationNavigationState
           action: limitation == NotificationLimitation.notAsked
               ? WToastAction(
                   label: l.trainingEnable,
-                  onPressed: () => unawaited(sessions.askForNotifications()),
+                  onPressed: () => unawaited(_turnOnNotifications()),
                 )
               : WToastAction(label: l.commonOk, onPressed: () {}),
         );
@@ -1207,6 +1209,23 @@ class _RuntimeNotificationNavigationState
         );
       }
     });
+  }
+
+  /// After "Not now" the explanation is known, so iOS asks at once. A workout
+  /// that came back with a backup has not shown it yet.
+  Future<void> _turnOnNotifications() async {
+    final navigation = appNavigatorKey.currentContext;
+    final sessions = widget.runtime.sessions;
+    if (await IosNotifications.saidNotNow()) {
+      return sessions.askForNotifications();
+    }
+    if (navigation == null || !navigation.mounted) return;
+    await explainNotificationsOnce(
+      navigation,
+      notifier: sessions.notifier,
+      settings: widget.runtime.settings,
+    );
+    await sessions.settleNotificationMirror();
   }
 
   @override

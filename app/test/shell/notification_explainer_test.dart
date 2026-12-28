@@ -180,6 +180,13 @@ void main() {
     ) async {
       await settings.setNotificationsExplained().catchError((Object _) {});
       await mount(tester, using: await iosNotifier());
+      expect(
+        find.text(
+          'Alkion vibrates when your rest is over, even while your iPhone is '
+          'locked.',
+        ),
+        findsOneWidget,
+      );
       expect(asked(), 0);
       await tester.tap(find.text('Continue'));
       await tester.pump(const Duration(milliseconds: 400));

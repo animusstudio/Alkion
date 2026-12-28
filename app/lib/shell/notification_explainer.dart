@@ -33,7 +33,9 @@ Future<void> explainNotificationsOnce(
   final allow = await showWDialog<bool>(
     context,
     title: l.alkionNotificationsExplainTitle,
-    message: l.alkionNotificationsExplainBody,
+    message: notifier.isIOS
+        ? l.alkionNotificationsExplainBodyIos
+        : l.alkionNotificationsExplainBody,
     actions: [
       WDialogAction(label: l.alkionNotificationsExplainLater, value: false),
       WDialogAction(label: l.alkionNotificationsExplainContinue, value: true),

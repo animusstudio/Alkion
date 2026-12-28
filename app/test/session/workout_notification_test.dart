@@ -619,8 +619,18 @@ void main() {
       expect(did(), ['removeDelivered', 'zonedSchedule']);
     });
 
-    test('a skipped rest takes its alert along', () async {
+    test('a skipped rest takes its alert along, also just before its '
+        'end', () async {
       await show(alert: true);
+      did();
+      await show(rest: null, alert: true);
+      expect(did(), ['cancelAllPendingNotifications']);
+
+      await show(
+        rest: 60,
+        restStart: DateTime.now().subtract(const Duration(milliseconds: 59500)),
+        alert: true,
+      );
       did();
       await show(rest: null, alert: true);
       expect(did(), ['cancelAllPendingNotifications']);

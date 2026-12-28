@@ -48,7 +48,8 @@ class FakeDraftStore extends DraftStore {
 }
 
 class FakeWorkoutNotification extends WorkoutNotification {
-  FakeWorkoutNotification({this.launch, this.problem}) : super(isAndroid: true);
+  FakeWorkoutNotification({this.launch, this.problem, bool isIOS = false})
+    : super(isAndroid: !isIOS, isIOS: isIOS);
   final NotificationResponse? launch;
   final NotificationLimitation? problem;
   @override
@@ -448,21 +449,38 @@ void main() {
     timeout: const Timeout(Duration(seconds: 45)),
   );
 
-  for (final (problem, platform) in const [
-    (NotificationLimitation.denied, TargetPlatform.android),
-    (NotificationLimitation.denied, TargetPlatform.iOS),
-    (NotificationLimitation.notAsked, TargetPlatform.iOS),
-    (NotificationLimitation.unavailable, TargetPlatform.android),
+  for (final (problem, platform, saidNotNow) in const [
+    (NotificationLimitation.denied, TargetPlatform.android, false),
+    (NotificationLimitation.denied, TargetPlatform.iOS, false),
+    (NotificationLimitation.notAsked, TargetPlatform.iOS, true),
+    // A workout that came back with a backup: nothing was explained yet.
+    (NotificationLimitation.notAsked, TargetPlatform.iOS, false),
+    (NotificationLimitation.unavailable, TargetPlatform.android, false),
   ]) {
     testWidgets(
-      'runtime notification feedback for ${problem.name}',
+      'runtime notification feedback for ${problem.name}'
+      '${saidNotNow ? ' after "Not now"' : ''}',
       (tester) async {
+        const own = MethodChannel('dev.animusstudio.alkion/notifications');
+        final messenger = tester.binding.defaultBinaryMessenger
+          ..setMockMethodCallHandler(
+            own,
+            (call) async => switch (call.method) {
+              'notAskedYet' => problem == NotificationLimitation.notAsked,
+              'saidNotNow' => saidNotNow,
+              _ => true,
+            },
+          );
+        addTearDown(() => messenger.setMockMethodCallHandler(own, null));
         final temp = await tester.runAsync(
           () =>
               Directory.systemTemp.createTemp('alkion-notification-feedback-'),
         );
         AlkionRuntime? runtime;
-        final notifier = FakeWorkoutNotification(problem: problem);
+        final notifier = FakeWorkoutNotification(
+          problem: problem,
+          isIOS: platform == TargetPlatform.iOS,
+        );
         try {
           await tester.runAsync(() async {
             await preloadAppFonts();
@@ -490,6 +508,15 @@ void main() {
             expect(notifier.requests, 0);
             await tester.tap(find.text(l.trainingEnable));
             await realSettle(tester, ticks: 3);
+            if (!saidNotNow) {
+              expect(notifier.requests, 0);
+              expect(
+                find.text(l.alkionNotificationsExplainBodyIos),
+                findsOneWidget,
+              );
+              await tester.tap(find.text(l.alkionNotificationsExplainContinue));
+              await realSettle(tester, ticks: 3);
+            }
             expect(notifier.requests, 1);
           }
           expect(runtime!.sessions.notificationLimitation, problem);

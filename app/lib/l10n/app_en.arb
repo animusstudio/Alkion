@@ -1303,6 +1303,10 @@
   "@alkionNotificationsExplainBody": {
     "description": "One-line reason shown before the notification permission prompt."
   },
+  "alkionNotificationsExplainBodyIos": "Alkion vibrates when your rest is over, even while your iPhone is locked.",
+  "@alkionNotificationsExplainBodyIos": {
+    "description": "The reason on an iPhone, before iOS asks about notifications."
+  },
   "alkionNotificationsExplainLater": "Not now",
   "@alkionNotificationsExplainLater": {
     "description": "Declines the notification explainer without asking for permission."

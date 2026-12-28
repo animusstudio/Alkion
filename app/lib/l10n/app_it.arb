@@ -572,6 +572,7 @@
   "alkionNotificationsUnavailable": "Le notifiche di allenamento non sono disponibili. Il registro e la scadenza salvata del recupero funzionano ancora. Riapri Alkion per controllare il recupero.",
   "alkionNotificationsExplainTitle": "Notifiche del recupero",
   "alkionNotificationsExplainBody": "Alkion mostra il timer di recupero in una notifica e vibra quando il recupero finisce.",
+  "alkionNotificationsExplainBodyIos": "Alkion vibra quando il recupero finisce, anche con l'iPhone bloccato.",
   "alkionNotificationsExplainLater": "Non ora",
   "alkionNotificationsExplainContinue": "Continua",
   "sessionSaveFailedMessage": "Impossibile salvare l’allenamento. Riprova.",

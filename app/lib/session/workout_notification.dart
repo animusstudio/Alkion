@@ -291,8 +291,8 @@ class WorkoutNotification extends ChangeNotifier {
     }
   });
 
-  /// When iOS shows the alert planned last.
-  DateTime? _iosAlertAt;
+  /// The end of the rest whose alert was planned last on iOS.
+  DateTime? _iosRestEnd;
 
   /// iOS: while a rest counts down its alert is planned, also with the workout
   /// on screen, so nothing has to happen as the app leaves the screen. One
@@ -303,15 +303,13 @@ class WorkoutNotification extends ChangeNotifier {
       await IosNotifications.removeDelivered(_kNotifId);
     }
     if (resting) {
-      _iosAlertAt = iosRestAlertAt(mirror.mode.when);
+      _iosRestEnd = mirror.mode.when;
       return planIosRestAlert(_plugin, mirror);
     }
     // A rest that ran out leaves its alert, which can still be up to a second
-    // away; a skipped one takes it along.
-    final due = _iosAlertAt?.difference(mirror.now);
-    if (mirror.alertAtRestEnd &&
-        due != null &&
-        due <= const Duration(seconds: 1)) {
+    // away; a skipped one takes it along, also in its last second.
+    final end = _iosRestEnd;
+    if (mirror.alertAtRestEnd && end != null && !mirror.now.isBefore(end)) {
       return;
     }
     await _plugin.cancelAllPendingNotifications();
