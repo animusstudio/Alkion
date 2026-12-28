@@ -11,7 +11,7 @@ override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
 .PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
-	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator, restore-ios-backup, sign-in-ios-simulator and browser-sign-in-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
+	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, test-ios-simulator, save-ios-backup, start-ios-simulator, restore-ios-backup, sign-in-ios-simulator, browser-sign-in-ios-simulator and workout-ios-simulator SIMULATOR=<booted id> ALKION_OUTPUT=<folder>, build-ios-simulator, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
 	$(FLUTTER) pub get --offline --enforce-lockfile
 # Explicit connected bootstrap for a fresh dependency cache; never upgrades.
@@ -76,9 +76,12 @@ test-bundles-check:
 # browser-sign-in, after sign-in and with its ALKION_OUTPUT: a fresh install, the
 # system's sign-in window (tool/oidc_code_stand_in.dart) and the workout back,
 # then a real tap and drag on the body figure.
-# The last five build the app first, unless IOS_APP names a built one.
+# workout: a fresh install and real taps on what iOS shows of a running workout
+# outside the app; needs an iPhone with a Dynamic Island and iOS 17 or newer.
+# Then the app with Reduce Motion off and on. To an empty ALKION_OUTPUT.
+# The last six build the app first, unless IOS_APP names a built one.
 # build-ios-simulator also checks the body figure's files in the built app.
-.PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup sign-in-ios-simulator browser-sign-in-ios-simulator
+.PHONY: test-ios-simulator build-ios-simulator save-ios-backup start-ios-simulator restore-ios-backup sign-in-ios-simulator browser-sign-in-ios-simulator workout-ios-simulator
 IOS_SIMULATOR_APP := build/ios/iphonesimulator/Runner.app
 IOS_APP ?=
 IOS_SIMULATOR_BUILD = $(FLUTTER) build ios --simulator --debug --no-pub
@@ -108,6 +111,8 @@ sign-in-ios-simulator: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,sign-in)
 browser-sign-in-ios-simulator: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,browser)
+workout-ios-simulator: $(L10N_OUTPUT)
+	$(call IOS_SIMULATOR_RUN,workout)
 format:
 	$(DART) format --output=none --set-exit-if-changed .
 fmt:
