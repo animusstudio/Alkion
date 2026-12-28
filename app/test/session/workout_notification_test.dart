@@ -477,9 +477,13 @@ void main() {
   group('iOS, over the installed plugin', () {
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
     const own = MethodChannel('dev.animusstudio.alkion/notifications');
+    const live = MethodChannel('dev.animusstudio.alkion/workout-activity');
     late List<MethodCall> calls;
+    late List<MethodCall> liveCalls;
+    late Object? Function(MethodCall call) liveAnswer;
     late bool enabled, notAsked, failSchedule;
     late WorkoutNotification notifier;
+    late List<NotificationResponse> responses;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
@@ -514,8 +518,15 @@ void main() {
         calls.add(call);
         return call.method == 'notAskedYet' ? notAsked : null;
       });
+      liveCalls = [];
+      liveAnswer = (call) => call.method == 'show' ? 'shown' : null;
+      messenger.setMockMethodCallHandler(live, (call) async {
+        liveCalls.add(call);
+        return liveAnswer(call);
+      });
+      responses = [];
       notifier = WorkoutNotification(isAndroid: false, isIOS: true);
-      final launch = await notifier.init(onResponse: (_) {});
+      final launch = await notifier.init(onResponse: responses.add);
       expect(launch!.payload, 'tapped');
       expect(notifier.limitation, isNull);
     });
@@ -523,7 +534,8 @@ void main() {
       await notifier.close();
       messenger
         ..setMockMethodCallHandler(channel, null)
-        ..setMockMethodCallHandler(own, null);
+        ..setMockMethodCallHandler(own, null)
+        ..setMockMethodCallHandler(live, null);
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -649,6 +661,93 @@ void main() {
       await show(rest: 630, alert: true);
       expect(did(), ['removeDelivered', 'zonedSchedule', 'cancel']);
       expect(notifier.limitation, NotificationLimitation.unavailable);
+    });
+
+    group('the Live Activity', () {
+      setUp(() => liveCalls.clear());
+
+      test('needs no permission to notify, and comes first', () async {
+        enabled = false;
+        var asked = false;
+        liveAnswer = (call) {
+          asked = calls.any((c) => c.method == 'checkPermissions');
+          return 'shown';
+        };
+        calls.clear();
+        await show();
+        expect(liveCalls.single.method, 'show');
+        final values = liveCalls.single.arguments as Map;
+        expect(values['name'], 'Synthetic');
+        expect(values['next'], 'Next · Bench Press');
+        expect(values['rest_start'], start.millisecondsSinceEpoch);
+        expect(asked, isFalse);
+      });
+
+      test('also hears of a rest that is over', () async {
+        await show(
+          rest: 60,
+          restStart: DateTime.now().subtract(const Duration(minutes: 2)),
+        );
+        expect((liveCalls.single.arguments as Map)['rest_end'], isNotNull);
+      });
+
+      test('that iOS does not show is no limitation', () async {
+        for (final answer in ['off', 'unsupported', 'failed']) {
+          liveAnswer = (_) => answer;
+          await show();
+          expect(notifier.limitation, isNull, reason: answer);
+        }
+        liveAnswer = (_) => throw PlatformException(code: 'any');
+        await show();
+        expect(notifier.limitation, isNull);
+      });
+
+      test('comes without the notification package', () async {
+        final other = WorkoutNotification(isAndroid: false, isIOS: true);
+        messenger.setMockMethodCallHandler(
+          channel,
+          (_) async => throw PlatformException(code: 'no'),
+        );
+        final opened = <NotificationResponse>[];
+        liveAnswer = (call) =>
+            call.method == 'takeOpened' ? {'payload': 'live'} : 'shown';
+        expect(await other.init(onResponse: opened.add), isNull);
+        expect(opened.single.payload, 'live');
+        expect(opened.single.actionId, isNull);
+        await other.showFor(name: 'Synthetic', startedAt: start);
+        expect(liveCalls.map((c) => c.method), ['takeOpened', 'show']);
+        await other.cancel();
+        expect(liveCalls.last.method, 'end');
+      });
+
+      test('opens the workout with a tap', () async {
+        liveAnswer = (call) =>
+            call.method == 'takeOpened' ? {'payload': 'live'} : null;
+        await messenger.handlePlatformMessage(
+          live.name,
+          live.codec.encodeMethodCall(const MethodCall('opened')),
+          (_) {},
+        );
+        expect(responses.single.payload, 'live');
+        expect(
+          responses.single.notificationResponseType,
+          NotificationResponseType.selectedNotification,
+        );
+      });
+
+      test('ends with the notification, and a failure stays owed', () async {
+        liveAnswer = (_) => throw PlatformException(code: 'any');
+        await notifier.cancel();
+        expect(liveCalls.single.method, 'end');
+        expect(calls.last.method, 'cancel');
+        expect(notifier.cancelOwed, isTrue);
+        liveAnswer = (_) => null;
+        await notifier.close();
+        expect(liveCalls.map((c) => c.method), ['end', 'end']);
+        expect(notifier.cancelOwed, isFalse);
+        await show();
+        expect(liveCalls, hasLength(2), reason: 'closed');
+      });
     });
   });
 }

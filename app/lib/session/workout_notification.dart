@@ -6,6 +6,7 @@ import '../identity/alkion_identity.dart';
 import 'ios_notifications.dart';
 import 'notification_background.dart';
 import 'notification_envelope.dart';
+import 'workout_activity.dart';
 import 'workout_notification_render.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 
@@ -22,8 +23,9 @@ const kNotificationSmallIcon = '@drawable/ic_stat_alkion';
 /// has not asked and has no switch in its settings to point to.
 enum NotificationLimitation { denied, notAsked, unavailable }
 
-/// The owner's OS mirror. iOS gets only the alert at the end of a rest
-/// ([_renderIos]); the rest describes Android. It posts the payload envelope
+/// The owner's OS mirror. iOS gets the alert at the end of a rest
+/// ([_renderIos]) and the workout as a Live Activity ([WorkoutActivity]); the
+/// rest describes Android. It posts the payload envelope
 /// (token, next step and view) and registers the background handler; it never
 /// writes SQL.
 /// +30s and Skip rest are background actions: the plugin hands them to
@@ -35,8 +37,10 @@ class WorkoutNotification extends ChangeNotifier {
     @visibleForTesting FlutterLocalNotificationsPlugin? plugin,
     @visibleForTesting bool? isAndroid,
     @visibleForTesting bool? isIOS,
+    @visibleForTesting WorkoutActivity? activity,
     @visibleForTesting void Function(String marker)? trace,
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+       _activity = activity ?? WorkoutActivity(isIOS: isIOS),
        _isAndroid = isAndroid ?? Platform.isAndroid,
        isIOS = isIOS ?? Platform.isIOS,
        _trace = trace ?? (notificationTraceEnabled ? _print : null);
@@ -46,6 +50,7 @@ class WorkoutNotification extends ChangeNotifier {
   final void Function(String marker)? _trace;
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final WorkoutActivity _activity;
   final bool _isAndroid;
   final bool isIOS;
   bool get supported => _isAndroid || isIOS;
@@ -65,6 +70,23 @@ class WorkoutNotification extends ChangeNotifier {
     required void Function(NotificationResponse) onResponse,
   }) async {
     if (!supported || _closed) return null;
+    final launch = await _initPlugin(onResponse);
+    // A tap on the Live Activity opens the workout as one on the notification.
+    await _activity.listen(
+      (payload) => onResponse(
+        NotificationResponse(
+          notificationResponseType:
+              NotificationResponseType.selectedNotification,
+          payload: payload,
+        ),
+      ),
+    );
+    return launch;
+  }
+
+  Future<NotificationResponse?> _initPlugin(
+    void Function(NotificationResponse) onResponse,
+  ) async {
     try {
       final initialized = await _plugin.initialize(
         settings: const InitializationSettings(
@@ -176,6 +198,9 @@ class WorkoutNotification extends ChangeNotifier {
   /// An unchanged mirror is not posted again unless [force]: the owner forces
   /// a render after every decided intent and at open, so a provisional
   /// mirror the background posted is always replaced.
+  ///
+  /// The Live Activity needs no permission to notify, so it comes first. How
+  /// that ends is never a [limitation]: the settings of iOS decide about it.
   Future<void> showFor({
     required String name,
     required DateTime startedAt,
@@ -188,6 +213,16 @@ class WorkoutNotification extends ChangeNotifier {
     bool force = false,
   }) => _serialize(() async {
     if (force) _lastShown = null;
+    if (_closed) return;
+    final view = workoutNotificationView(
+      name: name,
+      startedAt: startedAt,
+      restStart: restStart,
+      restTotal: restTotal,
+      nextName: nextName,
+      locale: locale,
+    );
+    await _activity.show(view, action: action, step: step);
     if (!_ready || _closed) return;
     try {
       final enabled = await _enabled() == true;
@@ -202,14 +237,6 @@ class WorkoutNotification extends ChangeNotifier {
         return;
       }
       final now = DateTime.now();
-      final view = workoutNotificationView(
-        name: name,
-        startedAt: startedAt,
-        restStart: restStart,
-        restTotal: restTotal,
-        nextName: nextName,
-        locale: locale,
-      );
       final posted = workoutNotificationPayload(action, step, view);
       final mirror = RestMirror(
         view: view,
@@ -290,14 +317,18 @@ class WorkoutNotification extends ChangeNotifier {
     await _plugin.cancelAllPendingNotifications();
   }
 
+  /// The last [cancel] left something on the phone: the notification or the
+  /// Live Activity.
   bool get cancelOwed => _cancelOwed;
   bool _cancelOwed = false;
   Future<void> cancel() => _serialize(() async {
     _lastShown = null;
+    final ended = await _activity.end();
+    if (!ended) _cancelOwed = true;
     if (!_ready) return;
     try {
       await _plugin.cancel(id: _kNotifId);
-      _cancelOwed = false;
+      if (ended) _cancelOwed = false;
     } catch (_) {
       _cancelOwed = true;
       _status(NotificationLimitation.unavailable);
