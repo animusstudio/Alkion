@@ -185,6 +185,15 @@ def answer(simulator, output):
             # The figure loads again, under its skeleton: to look at, no proof.
             time.sleep(1)
             simulator.picture(output / 'figure-loading.png')
+        elif request.startswith('away '):
+            # Two pictures of what iOS shows of the app over another one.
+            name = request.split()[1]
+            simulator.open(OTHER_APP)
+            time.sleep(5)
+            simulator.picture(output / f'{name}.png')
+            time.sleep(20)
+            simulator.picture(output / f'{name}-later.png')
+            simulator.open(BUNDLE)
         elif request in ('background', 'end the page in the background'):
             simulator.open(OTHER_APP)
             time.sleep(BACKGROUND_SECONDS)
