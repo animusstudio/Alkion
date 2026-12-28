@@ -330,6 +330,16 @@ final class _Flow {
     // Its artwork loads while the opening moves.
     await tester.pump(const Duration(seconds: 2));
     await _picture('1-first-screen');
+    if (Platform.isIOS) {
+      _step('the data stays out of the backup');
+      expect(
+        await const MethodChannel(
+          'dev.animusstudio.alkion/backup-exclusion',
+        ).invokeMethod<bool>('isExcluded'),
+        isTrue,
+        reason: "the app's data would go into the iPhone's backup",
+      );
+    }
 
     _step('start on this phone');
     await tester.tap(start);
@@ -338,6 +348,12 @@ final class _Flow {
     _step('a workout with one set');
     await _tap(find.byKey(const Key('today-start')));
     final l = AppLocalizations.of(tester.element(find.byType(TodayScreen)));
+    if (Platform.isIOS) {
+      // A fresh installation was never asked, so the explanation comes first.
+      await _tap(find.text(l.alkionNotificationsExplainLater));
+    }
+    await _waitFor(find.text(l.sessionAddExercise), 'the open workout');
+    await _expectScreenKeptOn(true);
     await _tap(find.text(l.sessionAddExercise));
     final search = find.byKey(const Key('catalog-search'));
     await _waitFor(search.hitTestable(), 'the exercise picker');
@@ -370,6 +386,7 @@ final class _Flow {
       find.byType(SessionSummaryScreen),
       timeout: _patience,
     );
+    await _expectScreenKeptOn(false);
     await _expectInHistory(workout, name);
 
     _step('close and open again');
@@ -499,6 +516,20 @@ final class _Flow {
       trained: true,
     );
     await _tap(resume);
+  }
+
+  /// What the iPhone itself says; the app sends its wish without waiting.
+  Future<void> _expectScreenKeptOn(bool wanted) async {
+    if (!Platform.isIOS) return;
+    const channel = MethodChannel('dev.animusstudio.alkion/keep-screen-on');
+    final waited = Stopwatch()..start();
+    while (waited.elapsed < _patience) {
+      if (await channel.invokeMethod<bool>('isOn') == wanted) return;
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    fail(
+      'The iPhone does not ${wanted ? 'keep' : 'stop keeping'} its screen on.',
+    );
   }
 
   Finder _bodyIn(Finder screen) =>
