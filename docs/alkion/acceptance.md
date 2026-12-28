@@ -6,6 +6,30 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## A running workout outside the app, on the iOS simulator, 2026-12-28
+
+[Plan](../plans/2026-12-28-iphone-ready-for-testing.md) T1 to T5, branch `feat/iphone-ready-20261228`
+(baseline `1053675b`, code `1306528a`).
+
+- `ios.yml` run 52214446678 (macOS 26 on Apple silicon, iPhone 17 with iOS 26.5, debug, unsigned): pass.
+  Real taps through Apple's test tool; the pictures were looked at.
+- The explanation comes before iOS' question. With the workout on screen no alert is shown.
+- The rest counts down in the Dynamic Island, small and opened, and in the lock screen's list, with the next exercise.
+  At its end both say "Rest finished", and so does the alert on the home screen: seen 2 s after the end in one run, 7 s in
+  the other, slower one. How much of that is the test's own delay is not known.
+- **+30s** moved the clock and the alert without opening the app. With the app's process ended it added 30 seconds
+  once, and **Skip rest** took the rest and its alert away. A tap on the Live Activity then opened the workout, with the
+  same rest.
+- Finish removed the Live Activity, and no alert came afterwards.
+- The screen stays on in an open workout, the data folder is marked as not part of the iPhone's backup, and with Reduce Motion the
+  moving background stands still.
+- `app-ci` run 52214446644 on the same commit: `analyze` and the full suite pass. Nothing under `app/android` changed.
+- The run before failed on the test program: it tapped the line right above the buttons, which iOS gives to **+30s**. Its picture
+  also showed the opened Dynamic Island cutting off corners; fixed.
+- Known: of two taps right behind each other the second can count as the same one, as on Android.
+- Not checked: a real iPhone, so neither vibration, a locked phone, a Focus nor signing with a free account; a process
+  ended by hand in the app switcher; iOS 15 to 26.4. The list for it: [iPhone check](iphone-check.md).
+
 ## The body figure on the iOS simulator, 2026-12-27
 
 [Plan](../plans/2026-12-27-ios-body-figure.md) T1 to T3, branch `feat/ios-body-figure-20261227`

@@ -81,15 +81,15 @@ page, the Flutter upgrade for Xcode 27 (it also touches Android).
 
 ## Tasks
 
-- [ ] **T1 Alert, permission, screen on** (D1 to D3, D7; A1, A2, A6, A7). `lib/session/workout_notification*.dart`, `lib/util/keep_screen_on.dart`,
+- [x] **T1 Alert, permission, screen on** (D1 to D3, D7; A1, A2, A6, A7). `lib/session/workout_notification*.dart`, `lib/util/keep_screen_on.dart`,
   `lib/shell/notification_explainer.dart`, `lib/main.dart`, the ARB files, `ios/Runner/`, the Xcode project, their tests. Standard code.
-- [ ] **T2 Small things** (D8 to D10; A9 to A11). `lib/util/power_save.dart`, `lib/theme/app_theme.dart`, the root in `lib/main.dart`,
+- [x] **T2 Small things** (D8 to D10; A9 to A11). `lib/util/power_save.dart`, `lib/theme/app_theme.dart`, the root in `lib/main.dart`,
   `lib/ui/licenses_page.dart`, `assets/licenses/`, `ios/Runner/`, their tests. Simple code.
-- [ ] **T3 The Live Activity** (D4, D6, D12; A3, A5, A8). New `ios/WorkoutActivity/`, `ios/Runner/IosWorkoutActivity.swift`, `Info.plist`, the
+- [x] **T3 The Live Activity** (D4, D6, D12; A3, A5, A8). New `ios/WorkoutActivity/`, `ios/Runner/IosWorkoutActivity.swift`, `Info.plist`, the
   Xcode project, `lib/session/workout_activity.dart` and its test. Standard code.
-- [ ] **T4 The buttons** (D5; A4). Two actions in Swift, `lib/session/notification_background.dart`, their tests, the import guard
+- [x] **T4 The buttons** (D5; A4). Two actions in Swift, `lib/session/notification_background.dart`, their tests, the import guard
   included. Standard code, at the higher effort: it touches the rest the user sees.
-- [ ] **T5 The check** (A1 to A10). A step with real taps in `integration_test/`, `Makefile`, `ios.yml`: explanation and Apple's question, a
+- [x] **T5 The check** (A1 to A10). A step with real taps in `integration_test/`, `Makefile`, `ios.yml`: explanation and Apple's question, a
   rest, the alert on the home screen, the lock screen's list, both buttons, the app ended and a tap, Finish; Reduce Motion;
   the mark of the folder. Pictures of the lock screen and the Dynamic Island. Standard code.
 - [ ] **T6 The file and the check list** (D11; A12). The preview build with the Live Activity, checked inside the file; install steps;
@@ -122,4 +122,9 @@ together, then T3 to T6. The tests of a task run once, by its implementer, and C
   The app asks for that. If iOS refuses, Face ID comes first.
 - **"Rest finished" on the lock screen can be late.** The alert does not depend on it. A Focus silences the alert, as on Android.
 
-Next: T1 with T2, and T3 beside them.
+## State
+
+T1 to T5 done: [results](../alkion/acceptance.md). Two reviews passed with small findings, all handled. Of T6 the install steps and the
+[check list](../alkion/iphone-check.md) are written, of T7 everything but the last results.
+
+Next: the merge of the release work into `main`, taken in here; then the file for iPhones with the Live Activity inside (T6).
