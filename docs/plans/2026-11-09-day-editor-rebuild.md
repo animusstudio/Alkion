@@ -1,6 +1,6 @@
 # Day editor rebuild
 
-Date: 2026-11-09. Lane: **Standard**. Status: **Approved** by the owner on 2026-11-09.
+Date: 2026-11-09. Lane: **Standard**. Status: **Done** 2026-11-11, accepted by the owner on 2026-11-12. Before that: **Approved** by the owner on 2026-11-09.
 Parent: [development](../alkion/development.md).
 Baseline: `458aac6`; branch `feat/day-editor-rebuild-20261109`.
 Ordering: after the approved audit-batch plans P1 to P8 have merged, and after

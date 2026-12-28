@@ -1,6 +1,6 @@
 # Live workout: fixes from the first real workout
 
-2026-12-18 · Standard lane · **Approved** (owner, 2026-12-18: "I approve the plan"). Started on 2026-12-21 at the owner's word ("Ok, start"), on branch `feat/live-workout-usability-20261218` from `a7cf9cb8`, with three additions of the same day: A17, the removal named in D5 and the rail's contrast check in A15. T1 to T4 are implemented on that branch; not yet delivered. The owner trained with Alkion for the first time on 2026-12-18 and reported the findings below. Decisions D1, D6 and D10 are the owner's answers of the same day.
+2026-12-18 · Standard lane · **Done** 2026-12-21 (PR #67). **Approved** (owner, 2026-12-18: "I approve the plan"). Started on 2026-12-21 at the owner's word ("Ok, start"), on branch `feat/live-workout-usability-20261218` from `a7cf9cb8`, with three additions of the same day: A17, the removal named in D5 and the rail's contrast check in A15. T1 to T4 are implemented on that branch; not yet delivered. The owner trained with Alkion for the first time on 2026-12-18 and reported the findings below. Decisions D1, D6 and D10 are the owner's answers of the same day.
 
 Parent: [Today and the live workout in the shared look](2026-12-17-today-ui.md), decision D10. Related: the [live set focus design](../superpowers/specs/2026-09-24-live-set-focus-design.md), the [workout usability brief](../alkion/workout-usability-brief.md) and the [glass study](../design/glass-study/README.md).
 

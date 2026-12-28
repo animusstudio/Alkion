@@ -1,11 +1,13 @@
 ---
 type: plan
-status: approved
+status: superseded
 created: 2026-10-23
-updated: 2026-10-23
+updated: 2026-12-28
 ---
 
 # Contour-derived rotating ASCII body experiment
+
+Status: **Superseded** by the [new body figure](2026-12-23-body-figure-replacement.md) (PR #80).
 
 ## Outcome and owner direction
 

@@ -1,6 +1,6 @@
 # Sync reference server and wire suite
 
-2026-12-21 · Standard lane · **Approved** (owner, 2026-12-21).
+2026-12-21 · Standard lane · **Done** 2026-12-22 (PR #69). **Approved** (owner, 2026-12-21).
 Parent: [development](../alkion/development.md). Contract: [Alkion sync protocol](../alkion/sync-protocol.md).
 
 ## Outcome and why

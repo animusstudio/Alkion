@@ -1,6 +1,6 @@
 # Store follow-ups
 
-2026-12-05 · Full lane (recovery, local-state retention) · **Approved** by the owner on 2026-12-05, with all D4 behavior changes. Code-complete on 2026-12-05, local only.
+2026-12-05 · Full lane (recovery, local-state retention) · **Done** 2026-12-11 (PR #57). **Approved** by the owner on 2026-12-05, with all D4 behavior changes. Code-complete on 2026-12-05, local only.
 Spec: [store follow-ups](../specs/2026-12-05-store-follow-ups.md).
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 3). Branch
 `fix/store-followups-20261205` from `98ab1889`.

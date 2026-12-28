@@ -1,7 +1,7 @@
 # Catalog in the normal Alkion Dev app
 
 Date: 2026-10-30. Lane: **Full — durable identity, measurements and preservation.**
-Status: **Source and synthetic qualification PASS; PR delivery and authorized phone update pending.**
+Status: **Done** 2026-10-30 (PR #41). Before that: **Source and synthetic qualification PASS; PR delivery and authorized phone update pending.**
 Owner direction: “I want the new catalog on Alkion dev.” This supersedes the earlier
 trial-only rollout restriction; it does not publish the private catalog dataset.
 Parent: [development](../alkion/development.md). Related: [concrete design](../specs/2026-10-30-catalog-in-alkion-dev.md),

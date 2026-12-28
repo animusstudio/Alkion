@@ -1,7 +1,7 @@
 # Alkion native exercise catalog integration
 
 Date: 2026-10-29. Lane: **Full** overall; isolated native trial is standard UI.
-Status: **Approved by owner 2026-10-29; first native checkpoint ready.**
+Status: **Done** 2026-10-30 (PRs #38, #41). Before that: **Approved by owner 2026-10-29; first native checkpoint ready.**
 
 Parent: [development guide](../alkion/development.md). Related:
 [specification and acceptance A1–A13](../specs/2026-10-29-exercise-catalog-integration.md),

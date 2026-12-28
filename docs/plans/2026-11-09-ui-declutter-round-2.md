@@ -1,6 +1,6 @@
 # UI declutter round 2: owner device feedback
 
-Date: 2026-11-09. Lane: **Standard**. Status: **Approved** by the owner on 2026-11-09 (toast durations confirmed; the card element is the field label above each ruler).
+Date: 2026-11-09. Lane: **Standard**. Status: **Done** 2026-11-11, accepted by the owner on 2026-11-12. Before that: **Approved** by the owner on 2026-11-09 (toast durations confirmed; the card element is the field label above each ruler).
 Parent: [development](../alkion/development.md).
 Baseline: `feat/ui-declutter-20261109` at `aad1a4a` (the audit plans P1–P8 plus
 [toast](2026-11-09-toast-redesign.md), [live workout](2026-11-09-live-workout-declutter.md),

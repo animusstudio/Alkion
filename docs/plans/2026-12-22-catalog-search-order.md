@@ -1,6 +1,6 @@
 # Common exercises first in catalog search
 
-2026-12-22 · Standard lane · **Approved** by the owner on 2026-12-22. Branch `feat/catalog-search-priority-20261222` from `a8ee89a4`. `lib/` and `test/` paths are relative to `app/`.
+2026-12-22 · Standard lane · **Done** 2026-12-22 (PR #72). **Approved** by the owner on 2026-12-22. Branch `feat/catalog-search-priority-20261222` from `a8ee89a4`. `lib/` and `test/` paths are relative to `app/`.
 Parent: [public catalog bundle](2026-11-23-public-catalog-bundle.md). Contract: [exercise catalog, search and presentation](../alkion/exercise-catalog.md#search-and-presentation).
 
 ## Outcome and why
