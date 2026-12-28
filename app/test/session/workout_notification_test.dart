@@ -473,4 +473,182 @@ void main() {
       );
     });
   });
+
+  group('iOS, over the installed plugin', () {
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    const own = MethodChannel('dev.animusstudio.alkion/notifications');
+    late List<MethodCall> calls;
+    late bool enabled, notAsked, failSchedule;
+    late WorkoutNotification notifier;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+    setUp(() async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      IOSFlutterLocalNotificationsPlugin.registerWith();
+      calls = [];
+      enabled = true;
+      notAsked = failSchedule = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return switch (call.method) {
+          // What iOS answers when no permission is asked for.
+          'initialize' => false,
+          'checkPermissions' => {'isEnabled': enabled},
+          'requestPermissions' => true,
+          'zonedSchedule' when failSchedule => throw PlatformException(
+            code: 'no',
+          ),
+          'getNotificationAppLaunchDetails' => {
+            'notificationLaunchedApp': true,
+            'notificationResponse': {
+              'notificationId': 4101,
+              'payload': 'tapped',
+              'notificationResponseType': 0,
+            },
+          },
+          _ => null,
+        };
+      });
+      messenger.setMockMethodCallHandler(own, (call) async {
+        calls.add(call);
+        return call.method == 'notAskedYet' ? notAsked : null;
+      });
+      notifier = WorkoutNotification(isAndroid: false, isIOS: true);
+      final launch = await notifier.init(onResponse: (_) {});
+      expect(launch!.payload, 'tapped');
+      expect(notifier.limitation, isNull);
+    });
+    tearDown(() async {
+      await notifier.close();
+      messenger
+        ..setMockMethodCallHandler(channel, null)
+        ..setMockMethodCallHandler(own, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    final start = DateTime.now();
+    Future<void> show({
+      int? rest = 600,
+      DateTime? restStart,
+      bool alert = false,
+      String? next = 'Bench Press',
+    }) => notifier.showFor(
+      name: 'Synthetic',
+      startedAt: start,
+      restStart: rest == null ? null : restStart ?? start,
+      restTotal: rest ?? 0,
+      nextName: next,
+      alertAtRestEnd: alert,
+    );
+
+    /// The calls since the last time, without the question for permission.
+    List<String> did() {
+      final methods = [
+        for (final call in calls)
+          if (call.method != 'checkPermissions') call.method,
+      ];
+      calls.clear();
+      return methods;
+    }
+
+    Map<dynamic, dynamic> planned() =>
+        calls.lastWhere((c) => c.method == 'zonedSchedule').arguments as Map;
+
+    test(
+      'starting asks for no permission; asking takes the sound along',
+      () async {
+        final settings =
+            calls.firstWhere((c) => c.method == 'initialize').arguments as Map;
+        for (final kind in ['Alert', 'Sound', 'Badge']) {
+          expect(settings['request${kind}Permission'], isFalse, reason: kind);
+        }
+        expect(await notifier.requestPermission(), isTrue);
+        final asked = calls.last.arguments as Map;
+        expect(asked['alert'], isTrue);
+        expect(asked['sound'], isTrue);
+        expect(asked['badge'], isFalse);
+      },
+    );
+
+    test('a rest plans one alert, shown over Alkion only off the workout '
+        'screen, and a change replaces it with no gap', () async {
+      calls.clear();
+      await show();
+      var alert = planned();
+      expect(alert['id'], 4101);
+      expect(alert['title'], 'Rest finished');
+      expect(alert['body'], 'Next · Bench Press');
+      final at = DateTime.parse(alert['scheduledDateTimeISO8601'] as String);
+      final end = start.add(const Duration(seconds: 600));
+      expect(at.isBefore(end), isFalse, reason: 'never early');
+      expect(at.difference(end), lessThan(const Duration(seconds: 1)));
+      expect(at.microsecondsSinceEpoch % 1000000, 0);
+      Object? shown(String what) =>
+          (alert['platformSpecifics'] as Map)['present$what'];
+      const ways = ['Banner', 'List', 'Sound'];
+      expect(ways.map(shown), everyElement(isFalse));
+      expect(alert['platformSpecifics']['sound'], iosSilentSound);
+      expect(did(), ['removeDelivered', 'zonedSchedule']);
+
+      await show();
+      expect(did(), isEmpty, reason: 'nothing changed');
+
+      await show(alert: true);
+      alert = planned();
+      expect(ways.map(shown), everyElement(isTrue));
+      expect(did(), ['removeDelivered', 'zonedSchedule']);
+
+      await show(rest: 630, alert: true);
+      final later = DateTime.parse(
+        planned()['scheduledDateTimeISO8601'] as String,
+      );
+      expect(later.difference(at), const Duration(seconds: 30));
+      expect(did(), ['removeDelivered', 'zonedSchedule']);
+    });
+
+    test('a skipped rest takes its alert along', () async {
+      await show(alert: true);
+      did();
+      await show(rest: null, alert: true);
+      expect(did(), ['cancelAllPendingNotifications']);
+    });
+
+    test('a rest that ran out leaves its alert until the workout is back on '
+        'screen', () async {
+      // Ends within the second, so its alert may still be on its way.
+      await show(
+        rest: 60,
+        restStart: DateTime.now().subtract(const Duration(milliseconds: 59900)),
+        alert: true,
+      );
+      did();
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await show(rest: null, alert: true);
+      expect(did(), isEmpty);
+      await show(rest: null);
+      expect(did(), ['removeDelivered', 'cancelAllPendingNotifications']);
+    });
+
+    test('without permission it says whether iOS was asked', () async {
+      enabled = false;
+      notAsked = true;
+      await show();
+      expect(notifier.limitation, NotificationLimitation.notAsked);
+      notAsked = false;
+      await show();
+      expect(notifier.limitation, NotificationLimitation.denied);
+      expect(calls.where((c) => c.method == 'zonedSchedule'), isEmpty);
+      expect(calls.where((c) => c.method == 'requestPermissions'), isEmpty);
+    });
+
+    test('a failed plan leaves no alert at an old time', () async {
+      await show(alert: true);
+      did();
+      failSchedule = true;
+      await show(rest: 630, alert: true);
+      expect(did(), ['removeDelivered', 'zonedSchedule', 'cancel']);
+      expect(notifier.limitation, NotificationLimitation.unavailable);
+    });
+  });
 }

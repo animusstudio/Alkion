@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path/path.dart' as paths;
@@ -52,8 +53,8 @@ import 'ui/launch_failure_app.dart';
 import 'util/error_surface.dart';
 import 'util/motion_frame_rate.dart';
 import 'util/power_save.dart';
-import 'util/timing_log.dart';
 import 'util/reduced_motion.dart';
+import 'util/timing_log.dart';
 import 'units/unit_service.dart';
 import 'widgets/kept_data_notice.dart';
 import 'widgets/pending_input.dart';
@@ -1172,7 +1173,11 @@ class _RuntimeNotificationNavigationState
         _shown = limitation;
         final l = AppLocalizations.of(navigation);
         final message = switch (limitation) {
+          NotificationLimitation.denied
+              when defaultTargetPlatform == TargetPlatform.iOS =>
+            l.alkionNotificationsDeniedIos,
           NotificationLimitation.denied => l.alkionNotificationsDenied,
+          NotificationLimitation.notAsked => l.alkionNotificationsNotAsked,
           NotificationLimitation.unavailable =>
             l.alkionNotificationsUnavailable,
         };
@@ -1180,7 +1185,12 @@ class _RuntimeNotificationNavigationState
           navigation,
           message,
           duration: const Duration(seconds: 8),
-          action: WToastAction(label: l.commonOk, onPressed: () {}),
+          action: limitation == NotificationLimitation.notAsked
+              ? WToastAction(
+                  label: l.trainingEnable,
+                  onPressed: () => unawaited(sessions.askForNotifications()),
+                )
+              : WToastAction(label: l.commonOk, onPressed: () {}),
         );
       } else if (limitation == null) {
         _shown = null;

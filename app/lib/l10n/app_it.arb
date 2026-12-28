@@ -567,6 +567,8 @@
   "alkionFirstResumeBody": "Termina il ripristino per riavere i tuoi dati. Niente del tentativo precedente è andato perso.",
   "alkionFirstReselectBody": "Per terminare il ripristino, scegli di nuovo lo stesso backup. Il tentativo precedente è conservato.",
   "alkionNotificationsDenied": "Le notifiche sono disattivate. Registrazione e timer di recupero funzionano ancora. Puoi attivarle nelle impostazioni di Android.",
+  "alkionNotificationsDeniedIos": "Le notifiche sono disattivate. Registrazione e timer di recupero funzionano ancora. Puoi attivarle nelle impostazioni dell'iPhone.",
+  "alkionNotificationsNotAsked": "Le notifiche sono disattivate. Registrazione e timer di recupero funzionano ancora.",
   "alkionNotificationsUnavailable": "Le notifiche di allenamento non sono disponibili. Il registro e la scadenza salvata del recupero funzionano ancora. Riapri Alkion per controllare il recupero.",
   "alkionNotificationsExplainTitle": "Notifiche del recupero",
   "alkionNotificationsExplainBody": "Alkion mostra il timer di recupero in una notifica e vibra quando il recupero finisce.",

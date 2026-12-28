@@ -567,6 +567,8 @@
   "alkionFirstResumeBody": "Termina la restauración para recuperar tus datos. No se perdió nada del intento anterior.",
   "alkionFirstReselectBody": "Para terminar la restauración, elige de nuevo la misma copia. El intento anterior se conserva.",
   "alkionNotificationsDenied": "Las notificaciones están desactivadas. El registro y el temporizador de descanso siguen funcionando. Actívalas en los ajustes de Android.",
+  "alkionNotificationsDeniedIos": "Las notificaciones están desactivadas. El registro y el temporizador de descanso siguen funcionando. Actívalas en los ajustes del iPhone.",
+  "alkionNotificationsNotAsked": "Las notificaciones están desactivadas. El registro y el temporizador de descanso siguen funcionando.",
   "alkionNotificationsUnavailable": "Las notificaciones de entrenamiento no están disponibles. El registro y el fin guardado del descanso siguen funcionando. Abre Alkion para comprobar tu descanso.",
   "alkionNotificationsExplainTitle": "Notificaciones del descanso",
   "alkionNotificationsExplainBody": "Alkion muestra el temporizador de descanso en una notificación y vibra cuando termina el descanso.",

@@ -567,6 +567,8 @@
   "alkionFirstResumeBody": "Schließe die Wiederherstellung ab, um deine Daten zurückzubekommen. Vom früheren Versuch ging nichts verloren.",
   "alkionFirstReselectBody": "Wähle zum Abschließen dasselbe Backup erneut aus. Der frühere Versuch bleibt erhalten.",
   "alkionNotificationsDenied": "Benachrichtigungen sind aus. Erfassen und Pausentimer funktionieren weiter. Schalte sie in den Android-Einstellungen ein.",
+  "alkionNotificationsDeniedIos": "Benachrichtigungen sind aus. Erfassen und Pausentimer funktionieren weiter. Schalte sie in den iPhone-Einstellungen ein.",
+  "alkionNotificationsNotAsked": "Benachrichtigungen sind aus. Erfassen und Pausentimer funktionieren weiter.",
   "alkionNotificationsUnavailable": "Trainingsbenachrichtigungen sind nicht verfügbar. Training und gespeicherte Pausenzeit funktionieren weiter. Öffne Alkion, um deine Pause zu prüfen.",
   "alkionNotificationsExplainTitle": "Pausen-Benachrichtigungen",
   "alkionNotificationsExplainBody": "Alkion zeigt den Pausentimer in einer Benachrichtigung und vibriert, wenn die Pause endet.",

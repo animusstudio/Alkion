@@ -55,7 +55,13 @@ class FakeWorkoutNotification extends WorkoutNotification {
   final shown = <int>[];
   final next = <String?>[];
   final alerts = <bool>[];
-  int cancels = 0, closes = 0;
+  int cancels = 0, closes = 0, requests = 0;
+  @override
+  Future<bool> requestPermission() async {
+    requests++;
+    return false;
+  }
+
   @override
   Future<NotificationResponse?> init({
     required void Function(NotificationResponse) onResponse,
@@ -441,43 +447,62 @@ void main() {
     timeout: const Timeout(Duration(seconds: 45)),
   );
 
-  for (final problem in NotificationLimitation.values) {
-    testWidgets('runtime notification feedback for ${problem.name}', (
-      tester,
-    ) async {
-      final temp = await tester.runAsync(
-        () => Directory.systemTemp.createTemp('alkion-notification-feedback-'),
-      );
-      AlkionRuntime? runtime;
-      try {
-        await tester.runAsync(() async {
-          await preloadAppFonts();
-          runtime = await AlkionRuntime.open(
-            Directory('${temp!.path}/${AlkionIdentity.applicationId}'),
-            notifications: FakeWorkoutNotification(problem: problem),
-          );
-        });
-        await mountReal(tester, AlkionApp(runtime: runtime!));
-        await realSettle(tester, ticks: 5);
-        final l = AppLocalizations.of(appNavigatorKey.currentContext!);
-        expect(
-          find.text(
-            problem == NotificationLimitation.denied
-                ? l.alkionNotificationsDenied
-                : l.alkionNotificationsUnavailable,
-          ),
-          findsOneWidget,
+  for (final (problem, platform) in const [
+    (NotificationLimitation.denied, TargetPlatform.android),
+    (NotificationLimitation.denied, TargetPlatform.iOS),
+    (NotificationLimitation.notAsked, TargetPlatform.iOS),
+    (NotificationLimitation.unavailable, TargetPlatform.android),
+  ]) {
+    testWidgets(
+      'runtime notification feedback for ${problem.name}',
+      (tester) async {
+        final temp = await tester.runAsync(
+          () =>
+              Directory.systemTemp.createTemp('alkion-notification-feedback-'),
         );
-        expect(runtime!.sessions.notificationLimitation, problem);
-      } finally {
-        await mountReal(tester, const SizedBox());
-        await realSettle(tester, ticks: 3);
-        await tester.runAsync(() async {
-          await runtime?.close();
-          await temp!.delete(recursive: true);
-        });
-      }
-    });
+        AlkionRuntime? runtime;
+        final notifier = FakeWorkoutNotification(problem: problem);
+        try {
+          await tester.runAsync(() async {
+            await preloadAppFonts();
+            runtime = await AlkionRuntime.open(
+              Directory('${temp!.path}/${AlkionIdentity.applicationId}'),
+              notifications: notifier,
+            );
+          });
+          await mountReal(tester, AlkionApp(runtime: runtime!));
+          await realSettle(tester, ticks: 5);
+          final l = AppLocalizations.of(appNavigatorKey.currentContext!);
+          expect(
+            find.text(switch ((problem, platform)) {
+              (NotificationLimitation.denied, TargetPlatform.iOS) =>
+                l.alkionNotificationsDeniedIos,
+              (NotificationLimitation.denied, _) => l.alkionNotificationsDenied,
+              (NotificationLimitation.notAsked, _) =>
+                l.alkionNotificationsNotAsked,
+              (NotificationLimitation.unavailable, _) =>
+                l.alkionNotificationsUnavailable,
+            }),
+            findsOneWidget,
+          );
+          if (problem == NotificationLimitation.notAsked) {
+            expect(notifier.requests, 0);
+            await tester.tap(find.text(l.trainingEnable));
+            await realSettle(tester, ticks: 3);
+            expect(notifier.requests, 1);
+          }
+          expect(runtime!.sessions.notificationLimitation, problem);
+        } finally {
+          await mountReal(tester, const SizedBox());
+          await realSettle(tester, ticks: 3);
+          await tester.runAsync(() async {
+            await runtime?.close();
+            await temp!.delete(recursive: true);
+          });
+        }
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
   }
 
   test('screenOpen flag notifies on change only', () {

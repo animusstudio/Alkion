@@ -1286,6 +1286,14 @@
   "alkionFirstResumeBody": "Finish the restore to get your data back. Nothing from your earlier attempt was lost.",
   "alkionFirstReselectBody": "To finish the restore, choose the same backup again. Your earlier attempt is kept.",
   "alkionNotificationsDenied": "Notifications are off. Logging and your rest timer still work. Turn them on in Android settings.",
+  "alkionNotificationsDeniedIos": "Notifications are off. Logging and your rest timer still work. Turn them on in the iPhone's settings.",
+  "@alkionNotificationsDeniedIos": {
+    "description": "alkionNotificationsDenied on an iPhone."
+  },
+  "alkionNotificationsNotAsked": "Notifications are off. Logging and your rest timer still work.",
+  "@alkionNotificationsNotAsked": {
+    "description": "On an iPhone that has not asked for permission yet; the button beside it is trainingEnable."
+  },
   "alkionNotificationsUnavailable": "Workout notifications are unavailable. Logging and your saved rest deadline still work; reopen Alkion to check your rest.",
   "alkionNotificationsExplainTitle": "Rest timer notifications",
   "@alkionNotificationsExplainTitle": {
@@ -1301,7 +1309,7 @@
   },
   "alkionNotificationsExplainContinue": "Continue",
   "@alkionNotificationsExplainContinue": {
-    "description": "Continues to the Android notification permission prompt."
+    "description": "Continues to the system's notification permission prompt."
   },
   "sessionSaveFailedMessage": "Couldn't save your workout. Try again.",
   "bodyViewFront": "Front",

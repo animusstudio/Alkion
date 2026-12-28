@@ -237,9 +237,56 @@ AndroidNotificationDetails buildRestEndAndroidDetails({
   );
 }
 
+/// The silent sound of the rest-end alert in the iOS app's bundle
+/// (`tool/make_silent_alert.py`): iOS vibrates only for an alert with a sound,
+/// and this one, as on Android, must not be heard.
+const iosSilentSound = 'silent_alert.wav';
+
+/// The rest-end alert on iOS. [show] decides only what happens while Alkion is
+/// in front: with the workout on screen iOS then keeps the alert to itself.
+DarwinNotificationDetails buildRestEndIosDetails({required bool show}) =>
+    DarwinNotificationDetails(
+      presentAlert: show,
+      presentBanner: show,
+      presentList: show,
+      presentSound: show,
+      presentBadge: false,
+      sound: iosSilentSound,
+    );
+
+/// When iOS shows the alert of a rest that ends at [end]: iOS plans by whole
+/// seconds and drops the rest of one, so the next is taken, never an early one.
+DateTime iosRestAlertAt(DateTime end) {
+  const second = Duration.microsecondsPerSecond;
+  return DateTime.fromMicrosecondsSinceEpoch(
+    (end.microsecondsSinceEpoch + second - 1) ~/ second * second,
+  );
+}
+
+/// Plans the alert at the end of the running rest of [state] on iOS, which has
+/// no lasting notification to mirror the workout in. It replaces the planned
+/// one under the same ID, so there is always exactly one. Like
+/// [renderRestMirror] it asks for nothing and stores nothing.
+Future<void> planIosRestAlert(
+  FlutterLocalNotificationsPlugin plugin,
+  RestMirror state,
+) => plugin.zonedSchedule(
+  id: workoutNotificationId,
+  title: notifString(state.view.locale, 'restEnd'),
+  body: state.view.elapsedBody,
+  scheduledDate: tz.TZDateTime.from(iosRestAlertAt(state.mode.when), tz.UTC),
+  notificationDetails: NotificationDetails(
+    iOS: buildRestEndIosDetails(show: state.alertAtRestEnd),
+  ),
+  payload: state.payload,
+  // Asked for on every platform, used on Android only.
+  androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+);
+
 /// What one render posts. [payload] is posted exactly as given; [actionable]
 /// allows the actions on a live countdown; [alertAtRestEnd] schedules the
-/// rest-end alert variant instead of the quiet elapsed mirror; [exact] picks
+/// rest-end alert variant instead of the quiet elapsed mirror (on iOS it only
+/// shows the alert over Alkion itself); [exact] picks
 /// the exact alarm mode (with an inexact fallback).
 final class RestMirror {
   const RestMirror({

@@ -133,4 +133,77 @@ void main() {
     expect(find.text('Continue'), findsNothing);
     expect(calls, isEmpty);
   }, variant: android);
+
+  group('iOS', () {
+    const own = MethodChannel('dev.animusstudio.alkion/notifications');
+    late bool notAsked, notNow;
+    final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
+
+    Future<WorkoutNotification> iosNotifier() async {
+      IOSFlutterLocalNotificationsPlugin.registerWith();
+      notAsked = true;
+      notNow = false;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'requestPermissions') notAsked = false;
+        return switch (call.method) {
+          'initialize' || 'requestPermissions' => false,
+          _ => null,
+        };
+      });
+      messenger.setMockMethodCallHandler(own, (call) async {
+        if (call.method == 'rememberNotNow') notNow = true;
+        return switch (call.method) {
+          'notAskedYet' => notAsked,
+          'saidNotNow' => notNow,
+          _ => true,
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(own, null));
+      final value = WorkoutNotification(isAndroid: false, isIOS: true);
+      await value.init(onResponse: (_) {});
+      return value;
+    }
+
+    int asked() => calls.where((c) => c == 'requestPermissions').length;
+
+    testWidgets('a restored "explained" does not keep iOS from asking, once', (
+      tester,
+    ) async {
+      await settings.setNotificationsExplained().catchError((Object _) {});
+      await mount(tester, using: await iosNotifier());
+      expect(asked(), 0);
+      await tester.tap(find.text('Continue'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await running;
+      expect(asked(), 1);
+      expect(notNow, isFalse);
+
+      // Refused in Apple's question: the next workout just starts.
+      await tester.tap(find.text('start'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await running;
+      expect(find.text('Continue'), findsNothing);
+      expect(asked(), 1);
+    }, variant: ios);
+
+    testWidgets('"Not now" is remembered here, not in the settings', (
+      tester,
+    ) async {
+      await mount(tester, using: await iosNotifier());
+      await tester.tap(find.text('Not now'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await running;
+      expect(asked(), 0);
+      expect(notNow, isTrue);
+      expect(settings.notificationsExplained, isFalse);
+      await tester.tap(find.text('start'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await running;
+      expect(find.text('Not now'), findsNothing);
+      expect(asked(), 0);
+    }, variant: ios);
+  });
 }

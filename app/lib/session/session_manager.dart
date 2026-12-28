@@ -430,6 +430,13 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Lets the system ask for permission to notify, then renders the workout
+  /// with the answer. Never throws.
+  Future<void> askForNotifications() async {
+    await notifier?.requestPermission();
+    await settleNotificationMirror();
+  }
+
   void _notificationStatusChanged() {
     if (!_disposed) notifyListeners();
   }
