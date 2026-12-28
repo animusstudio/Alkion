@@ -1,6 +1,6 @@
 # Ship the public catalog in every build
 
-2026-11-23 · **Full lane** · **Approved** (owner; CC BY-SA 4.0 for the data).
+2026-11-23 · **Full lane** · **Done** 2026-12-11 (PR #57). **Approved** (owner; CC BY-SA 4.0 for the data).
 Revised after design review 2026-11-23; re-check passed.
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 3). Baseline: `104232d`.
 Why Full: the loader and staging contract change (public format, new manifest, lineage check without

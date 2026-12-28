@@ -1,6 +1,6 @@
 # Sync engine: two-way sync with any server
 
-2026-12-21 · Full lane (migration, data preservation) · **Approved** (owner, 2026-12-21).
+2026-12-21 · Full lane (migration, data preservation) · **Done** 2026-12-22 (PRs #70, #71). **Approved** (owner, 2026-12-21).
 Parent: [development](../alkion/development.md). Contract: [Alkion sync protocol](../alkion/sync-protocol.md), sections 6 to 11 and 15. Builds on the [sync connection](2026-12-21-sync-connection.md) and is tested against the [reference server](2026-12-21-sync-reference-server.md).
 
 ## Outcome and why

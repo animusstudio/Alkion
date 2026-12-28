@@ -1,6 +1,6 @@
 # Explore muscles 3D gestures and zoom controls
 
-Date: 2026-11-07. Lane: **Standard**. Status: **Approved** by the owner on 2026-11-07.
+Date: 2026-11-07. Lane: **Standard**. Status: **Done** 2026-11-07. Before that: **Approved** by the owner on 2026-11-07.
 Parent: [development](../alkion/development.md).
 Baseline: `3a38ba6`; branch `feat/explore-gestures-20261107`.
 

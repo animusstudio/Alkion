@@ -1,6 +1,6 @@
 # Latest artwork review filter and ordering
 
-Date: 2026-11-11. Lane: Standard. Status: Approved by the owner's direct
+Date: 2026-11-11. Lane: Standard. Status: **Done** 2026-11-19 (PR #48). Before that: Approved by the owner's direct
 request to filter/order newly generated images.
 
 ## Outcome

@@ -1,5 +1,5 @@
 # Fuller character-body physique
-Date: 2026-10-24. Lane: **standard**. Status: **Implemented and independently reviewed; owner visual acceptance pending**.
+Date: 2026-10-24. Lane: **standard**. Status: **Superseded** by the [new body figure](2026-12-23-body-figure-replacement.md) (PR #80). Before that: **Implemented and independently reviewed; owner visual acceptance pending**.
 Baseline: `a4611f0`, accepted density implementation `f5b6fba`; [density plan](2026-10-24-character-body-density.md). Owner explicitly asks fresh Astra High to make the body bulkier while keeping all shapes and structures.
 Outcome: a visibly fuller, stronger physique with the same recognizable anatomical surface, muscle separation, pose and character engraving.
 Decisions: use one bounded, continuous source-space volume transform, independent of muscle IDs/workload/theme. Prefer modest transverse width/depth gains with unchanged height over remeshing or separate muscle inflation. Correct transformed normals mathematically; use transformed bounds consistently for depth and all-angle framing. Preserve source vertex/index/UV correspondence and source files; document artistic proportions separately from original-source fidelity.

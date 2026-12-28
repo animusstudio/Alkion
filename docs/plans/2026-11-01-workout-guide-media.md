@@ -1,7 +1,7 @@
 # Offline Workout Guide exercise media
 
 Date: 2026-11-01. Lane: **Standard**.
-Status: **Approved scope** by the owner on 2026-11-01: “Workout guide ok. It
+Status: **Superseded** by the app's own [pictures and films](2026-12-26-exercise-films.md) (PR #93). Before that: **Approved scope** by the owner on 2026-11-01: “Workout guide ok. It
 can be a starting point, but later should be adapted to my design language.
 Let's start with that for now.” This records that initial integration; later
 artwork restyling is separate. Parent: [development](../alkion/development.md).

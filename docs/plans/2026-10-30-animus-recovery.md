@@ -1,14 +1,14 @@
 ---
 type: plan
-status: approved
+status: superseded
 created: 2026-10-30
-updated: 2026-11-01
+updated: 2026-12-28
 tags: [animus, recovery, preservation]
 ---
 
 # Preserve manual workout attempts across server recovery
 
-Status: Owner-approved prerequisite scope; paired design/fix review passed on
+Status: **Superseded** by the [sync engine](2026-12-21-sync-engine.md): sending by hand and its recovery were removed on 2026-12-22 (PR #71). Before that: Owner-approved prerequisite scope; paired design/fix review passed on
 2026-10-30 and the current artifact passed review on 2026-11-01.
 C-T1–C-T3 independently PASS; C-T4 paired host qualification PASS on 2026-11-01.
 Final review and delivery remain pending.

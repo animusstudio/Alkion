@@ -1,6 +1,6 @@
 # A calmer toast
 
-Date: 2026-11-09. Lane: **Standard**. Status: **Approved** by the owner on 2026-11-09.
+Date: 2026-11-09. Lane: **Standard**. Status: **Done** 2026-11-11, accepted by the owner on 2026-11-12. Before that: **Approved** by the owner on 2026-11-09.
 Parent: [development](../alkion/development.md).
 Baseline: `458aac6`; branch `feat/toast-redesign-20261109`.
 Ordering: **after** [error messages and toasts](2026-11-08-error-messages-and-toasts.md)

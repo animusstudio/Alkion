@@ -1,6 +1,6 @@
 # Catalog muscle profiles in workout body views
 
-Status: **Approved** on 2026-11-03: “Ok, I approve the plan”. Full lane.
+Status: **Done** 2026-11-06. Before that: **Approved** on 2026-11-03: “Ok, I approve the plan”. Full lane.
 Completed locally on 2026-11-04: 43 focused and 2,551 full serial tests pass (three
 existing skips), with actual-760 staging, independent set-count oracle and SQLite
 lifecycle/isolation checks. Independent reviews pass. On 2026-11-06 the owner

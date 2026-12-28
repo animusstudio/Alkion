@@ -1,6 +1,6 @@
 # Files and backups on iOS
 
-Date: 2026-12-24. Lane: **Standard**. Status: **Approved** by the owner 2026-12-24, with O1; **Done** the same day, not merged.
+Date: 2026-12-24. Lane: **Standard**. Status: **Done** 2026-12-25 (PR #89). Before that: **Approved** by the owner 2026-12-24, with O1; **Done** the same day, not merged.
 Parent: [development](../alkion/development.md#ios).
 Related: [first start on iOS](2026-12-24-ios-first-start.md), [backup](../alkion/backup.md),
 [recovery](../alkion/recovery.md), [exports](../alkion/exports.md).

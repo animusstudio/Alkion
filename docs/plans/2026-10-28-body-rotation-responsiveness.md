@@ -1,6 +1,6 @@
 # Body rotation responsiveness
 
-Date: 2026-10-28. Lane: standard. Status: Implemented and reviewed; delivery in progress.
+Date: 2026-10-28. Lane: standard. Status: **Done** 2026-10-28 (PR #32). Before that: Implemented and reviewed; delivery in progress.
 Continuation of the approved native body and body-controls UI work. Owner reports slow, clunky drag/rotation and directs merging the UI into main afterward, then proceeding to the separate Animus connection.
 
 ## Outcome and decisions

@@ -1,7 +1,7 @@
 # Copyleft licensing and publication snapshot
 
 Date: 2026-11-04. Lane: **Full — licensing/publication policy.**
-Status: **Approved**; independent design review PASS; owner approved on 2026-11-04.
+Status: **Done** in November 2026; the licenses are in use. Before that: **Approved**; independent design review PASS; owner approved on 2026-11-04.
 Parent: [development](../alkion/development.md).
 Acceptance: [specification A1–A7](../specs/2026-11-04-copyleft-licensing-and-publication.md).
 
