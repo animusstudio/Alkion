@@ -92,10 +92,10 @@ page, the Flutter upgrade for Xcode 27 (it also touches Android).
 - [x] **T5 The check** (A1 to A10). A step with real taps in `integration_test/`, `Makefile`, `ios.yml`: explanation and Apple's question, a
   rest, the alert on the home screen, the lock screen's list, both buttons, the app ended and a tap, Finish; Reduce Motion;
   the mark of the folder. Pictures of the lock screen and the Dynamic Island. Standard code.
-- [ ] **T6 The file and the check list** (D11; A12). The preview build with the Live Activity, checked inside the file; install steps;
+- [x] **T6 The file and the check list** (D11; A12). The preview build with the Live Activity, checked inside the file; install steps;
   `docs/alkion/iphone-check.md`: vibration, silent mode, locked phone and buttons, a rest of several minutes, a whole workout on battery,
   speed and warmth with the figure and films, 120 frames, iCloud Drive, sign-in, restart, a backup saved and restored. Simple.
-- [ ] **T7 Record.** [Acceptance](../alkion/acceptance.md), [notification actions](../alkion/recovery.md#notification-actions), development, `AGENTS.md` files. Docs.
+- [x] **T7 Record.** [Acceptance](../alkion/acceptance.md), [notification actions](../alkion/recovery.md#notification-actions), development, `AGENTS.md` files. Docs.
 
 T1, then T3 with an early push of an almost empty Live Activity, which answers the first two risks. T2 can run beside them. T4, T5, T6
 follow. The release work changes some of the same files, so its merge is taken in as soon as it is on `main`; T6 needs it. Review: T1 and T2
@@ -124,7 +124,6 @@ together, then T3 to T6. The tests of a task run once, by its implementer, and C
 
 ## State
 
-T1 to T5 done: [results](../alkion/acceptance.md). Two reviews passed with small findings, all handled. Of T6 the install steps and the
-[check list](../alkion/iphone-check.md) are written, of T7 everything but the last results.
+T1 to T7 done: [results](../alkion/acceptance.md). Two reviews passed with small findings, all handled. Release 1.0.0 is taken in.
 
-Next: the merge of the release work into `main`, taken in here; then the file for iPhones with the Live Activity inside (T6).
+Next: the owner's word for the merge; then the trial on a real iPhone with the [check list](../alkion/iphone-check.md).

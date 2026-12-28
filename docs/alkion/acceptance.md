@@ -8,7 +8,7 @@ observed: 2026-11-11
 
 ## A running workout outside the app, on the iOS simulator, 2026-12-28
 
-[Plan](../plans/2026-12-28-iphone-ready-for-testing.md) T1 to T5, branch `feat/iphone-ready-20261228`
+[Plan](../plans/2026-12-28-iphone-ready-for-testing.md) T1 to T7, branch `feat/iphone-ready-20261228`
 (baseline `1053675b`, code `1306528a`).
 
 - `ios.yml` run 52214446678 (macOS 26 on Apple silicon, iPhone 17 with iOS 26.5, debug, unsigned): pass.
@@ -26,6 +26,10 @@ observed: 2026-11-11
 - `app-ci` run 52214446644 on the same commit: `analyze` and the full suite pass. Nothing under `app/android` changed.
 - The run before failed on the test program: it tapped the line right above the buttons, which iOS gives to **+30s**. Its picture
   also showed the opened Dynamic Island cutting off corners; fixed.
+- Again with release 1.0.0 (`791f10ef`) taken in, at `71189b21`: `ios.yml` run 52270564046 and `app-ci` run 52270564048 pass, and the
+  pictures look the same.
+- That run also built the file for a real iPhone: unsigned, release mode, arm64, 104 MB, version 1.0.0 (38). The workout
+  for the lock screen is inside, with the app's own version. It has not been installed anywhere.
 - Known: of two taps right behind each other the second can count as the same one, as on Android.
 - Not checked: that no alert comes with the workout on screen (Dart tests only); a real iPhone, so neither vibration, a locked phone, a Focus nor signing with a free account; a process
   ended by hand in the app switcher; iOS 15 to 26.4. The list for it: [iPhone check](iphone-check.md).
