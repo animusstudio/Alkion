@@ -1,6 +1,6 @@
 # Alkion development and qualified driver handoff
 
-2026-12-28 · [Alkion ready for a real iPhone](../plans/2026-12-28-iphone-ready-for-testing.md) · Proposed.
+2026-12-28 · [Alkion ready for a real iPhone](../plans/2026-12-28-iphone-ready-for-testing.md) · Approved.
 2026-12-27 · [The body figure on iOS](../plans/2026-12-27-ios-body-figure.md) · Done.
 2026-12-25 · [Sign-in and sync on iOS](../plans/2026-12-25-ios-sign-in-and-sync.md) · Done.
 2026-12-24 · [Files and backups on iOS](../plans/2026-12-24-ios-files-and-backups.md) · Done.

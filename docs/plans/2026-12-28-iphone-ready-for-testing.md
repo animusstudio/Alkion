@@ -1,6 +1,6 @@
 # Alkion ready for a real iPhone
 
-Date: 2026-12-28. Lane: **Standard**. Status: **Proposed**.
+Date: 2026-12-28. Lane: **Standard**. Status: **Approved** by the owner on 2026-12-28, with O1 to O3 as proposed.
 Parent: [development](../alkion/development.md#ios).
 Related: [rest alert on Android](2026-11-08-rest-alerts-and-notifications.md),
 [background actions on Android](2026-11-08-background-notification-actions.md),
@@ -122,4 +122,4 @@ together, then T3 to T6. The tests of a task run once, by its implementer, and C
   The app asks for that. If iOS refuses, Face ID comes first.
 - **"Rest finished" on the lock screen can be late.** The alert does not depend on it. A Focus silences the alert, as on Android.
 
-Next: the owner's approval.
+Next: T1 with T2, and T3 beside them.
