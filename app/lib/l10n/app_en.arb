@@ -1830,6 +1830,10 @@
   "@licensesAndroid": {
     "description": "Licenses page: the Android libraries inside the app."
   },
+  "licensesIos": "iOS libraries",
+  "@licensesIos": {
+    "description": "Licenses page, on an iPhone: the native libraries inside the app."
+  },
   "licensesBackground": "Background",
   "@licensesBackground": {
     "description": "Licenses page: the moving dots behind the app's screens."
