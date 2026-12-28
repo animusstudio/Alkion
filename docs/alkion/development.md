@@ -491,6 +491,19 @@ phone.
   whether it exists before anything else: XCTest ends the test over one that is not there yet.
 - The taps on a running workout (`ios_files/WorkoutTaps.swift`) have numbered parts that do not stop each other. Read
   the failure's part, then `notes.txt`, the pictures and the `-system.txt` elements of the home screen's program.
+- The running workout is a Live Activity: the small program `ios/WorkoutActivity/` draws it, `ios/Runner/IosWorkoutActivity.swift`
+  starts and ends it, `lib/session/workout_activity.dart` says what it shows. No App Group and no entitlement, so any Apple account
+  can sign it. Its bundle ID starts with the app's; change both together. How its buttons work:
+  [notification actions](recovery.md#notification-actions).
+- A button of a Live Activity also takes a tap on the line right above it, and the open Dynamic Island cuts off what reaches into its
+  round corners (both seen on iOS 26.5).
+- The alert at the end of a rest is planned when the rest starts, with a silent sound (`ios/Runner/silent_alert.wav`, made by
+  `tool/make_silent_alert.py`): without a sound iOS is reported not to vibrate.
+- iOS asks about notifications once per installation. Whether it has asked decides about the explanation, not the setting, which a
+  backup brings along.
+- Alkion's data folder is marked as not part of the iPhone's own backup, as on Android: two phones must never share one installation
+  identity.
+- Flutter reports iOS' Reduce Motion apart from Android's setting. Ask `lib/util/reduced_motion.dart`, or `MediaQuery` below the root.
 - Dart gives an app on iOS an empty `Platform.environment`; pass values in with a Dart define.
 - Flutter 3.44.0 does not build with Xcode 27.1 (trial 2026-12-24, run 51660095593: `Exited with
   status code 255`, no cause given). The App Store is reported to need the iOS 27 SDK from April 2027,
@@ -500,11 +513,9 @@ phone.
 
 Missing, in likely order:
 
-1. The workout notification, the screen staying on, the frame rate, battery saver and reduced motion.
-2. A real iPhone, signing, the `supported` variant, speed (the body figure's too), iCloud Drive, the question about the local
-   network, sign-in on a locked phone. All of it is unproven. To decide
-   before: whether the phone's own iCloud backup includes Alkion's data. iOS includes it unless told
-   otherwise, Android is told not to, and a copied phone would share the installation identity.
+1. A real iPhone, with the [check list](iphone-check.md): installing, vibration, the buttons on a locked phone, speed (the body
+   figure's too), iCloud Drive, the question about the local network, sign-in on a locked phone. All of it is unproven.
+2. The App Store: a paid account and signing, the final app ID, the `supported` variant, Apple's privacy file, the Flutter upgrade.
 
 ## Current standalone development
 

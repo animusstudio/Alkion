@@ -477,6 +477,12 @@ the only rest truth and the app's main isolate its only writer.
   notifications ([backup](backup.md)). After a restore, old-generation entries
   are refused and removed.
 
+- **On iOS** (since 2026-12-28, iOS 17 or newer) the same two buttons are on the Live Activity. iOS runs them in the app's process,
+  without a screen if the app had ended. `ios/Runner/IosRestButtons.swift` gives a tap its ID and time once and hands it to
+  `lib/session/rest_buttons.dart`: in the app's own Dart if that listens, else in a second Flutter without a screen, which never opens
+  the store. From there on it is the code above: the same journal, the same drain, the same receipts. So a tap handed over
+  twice counts once. If the first tap uses up the 30 seconds iOS gives, one waiting behind it can be lost.
+
 Device evidence (owner's phone, 2026-11-11): foreground, backgrounded and a
 swiped-away process; see [acceptance](acceptance.md#f2-background-notification-actions--2026-11-11).
 Lock screen, Doze, frozen and restricted-bucket processes, taps during a cold
