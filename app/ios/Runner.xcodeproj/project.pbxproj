@@ -31,6 +31,11 @@
 		A1D0C55C2EC3CC0700C636F2 /* SpaceGrotesk-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1D0C55B2EC3CC0400C636F2 /* SpaceGrotesk-Medium.ttf */; };
 		A1D0C55E2EC3CC0700C636F2 /* SpaceGrotesk-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1D0C55D2EC3CC0400C636F2 /* SpaceGrotesk-Regular.ttf */; };
 		A1D0C5602EC3CC0700C636F2 /* SpaceMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1D0C55F2EC3CC0400C636F2 /* SpaceMono-Regular.ttf */; };
+		A1D0C5712EC3CC0700C636F2 /* IosRestButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5702EC3CC0400C636F2 /* IosRestButtons.swift */; };
+		A1D0C5732EC3CC0700C636F2 /* WorkoutActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5722EC3CC0400C636F2 /* WorkoutActivityIntents.swift */; };
+		A1D0C5742EC3CC0700C636F2 /* WorkoutActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C5722EC3CC0400C636F2 /* WorkoutActivityIntents.swift */; };
+		A1D0C5762EC3CC0700C636F2 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1D0C5752EC3CC0400C636F2 /* AppIntents.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
+		A1D0C5772EC3CC0700C636F2 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1D0C5752EC3CC0400C636F2 /* AppIntents.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +104,9 @@
 		A1D0C55B2EC3CC0400C636F2 /* SpaceGrotesk-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "SpaceGrotesk-Medium.ttf"; path = "../assets/google_fonts/SpaceGrotesk-Medium.ttf"; sourceTree = SOURCE_ROOT; };
 		A1D0C55D2EC3CC0400C636F2 /* SpaceGrotesk-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "SpaceGrotesk-Regular.ttf"; path = "../assets/google_fonts/SpaceGrotesk-Regular.ttf"; sourceTree = SOURCE_ROOT; };
 		A1D0C55F2EC3CC0400C636F2 /* SpaceMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "SpaceMono-Regular.ttf"; path = "../assets/google_fonts/SpaceMono-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		A1D0C5702EC3CC0400C636F2 /* IosRestButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosRestButtons.swift; sourceTree = "<group>"; };
+		A1D0C5722EC3CC0400C636F2 /* WorkoutActivityIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivityIntents.swift; sourceTree = "<group>"; };
+		A1D0C5752EC3CC0400C636F2 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -109,6 +117,7 @@
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				A1D0C5482EC3CC0700C636F2 /* ActivityKit.framework in Frameworks */,
 				A1D0C54A2EC3CC0700C636F2 /* WidgetKit.framework in Frameworks */,
+				A1D0C5762EC3CC0700C636F2 /* AppIntents.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -116,6 +125,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1D0C5772EC3CC0700C636F2 /* AppIntents.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -169,6 +179,7 @@
 				A1D0C5032EC3CC0400C636F2 /* IosSecureWindow.swift */,
 				A1D0C5052EC3CC0400C636F2 /* IosCharacterBody.swift */,
 				A1D0C5452EC3CC0400C636F2 /* IosWorkoutActivity.swift */,
+				A1D0C5702EC3CC0400C636F2 /* IosRestButtons.swift */,
 				A1D0C5072EC3CC0400C636F2 /* body_models */,
 				A1D0C5102EC3CC0400C636F2 /* IosSystem.swift */,
 				A1D0C5122EC3CC0400C636F2 /* silent_alert.wav */,
@@ -181,6 +192,7 @@
 			isa = PBXGroup;
 			children = (
 				A1D0C5402EC3CC0400C636F2 /* WorkoutActivityAttributes.swift */,
+				A1D0C5722EC3CC0400C636F2 /* WorkoutActivityIntents.swift */,
 				A1D0C5432EC3CC0400C636F2 /* WorkoutActivityWidget.swift */,
 				A1D0C54B2EC3CC0400C636F2 /* Info.plist */,
 				A1D0C55B2EC3CC0400C636F2 /* SpaceGrotesk-Medium.ttf */,
@@ -195,6 +207,7 @@
 			children = (
 				A1D0C5472EC3CC0400C636F2 /* ActivityKit.framework */,
 				A1D0C5492EC3CC0400C636F2 /* WidgetKit.framework */,
+				A1D0C5752EC3CC0400C636F2 /* AppIntents.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -358,7 +371,9 @@
 				A1D0C5062EC3CC0700C636F2 /* IosCharacterBody.swift in Sources */,
 				A1D0C5112EC3CC0700C636F2 /* IosSystem.swift in Sources */,
 				A1D0C5462EC3CC0700C636F2 /* IosWorkoutActivity.swift in Sources */,
+				A1D0C5712EC3CC0700C636F2 /* IosRestButtons.swift in Sources */,
 				A1D0C5412EC3CC0700C636F2 /* WorkoutActivityAttributes.swift in Sources */,
+				A1D0C5732EC3CC0700C636F2 /* WorkoutActivityIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -367,6 +382,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1D0C5422EC3CC0700C636F2 /* WorkoutActivityAttributes.swift in Sources */,
+				A1D0C5742EC3CC0700C636F2 /* WorkoutActivityIntents.swift in Sources */,
 				A1D0C5442EC3CC0700C636F2 /* WorkoutActivityWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

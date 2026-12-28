@@ -15,9 +15,10 @@ final class IosWorkoutActivity: NSObject, FlutterSceneLifeCycleDelegate {
   /// The Live Activity was tapped and Dart has not asked for it yet.
   private var opened = false
 
-  init(registrar: FlutterPluginRegistrar) {
+  /// Without a screen there is no tap to hear of (`IosRestButtons.swift`).
+  init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(
-      name: "dev.animusstudio.alkion/workout-activity", binaryMessenger: registrar.messenger())
+      name: "dev.animusstudio.alkion/workout-activity", binaryMessenger: messenger)
     super.init()
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else {
@@ -26,6 +27,10 @@ final class IosWorkoutActivity: NSObject, FlutterSceneLifeCycleDelegate {
       }
       self.handle(call, result)
     }
+  }
+
+  convenience init(registrar: FlutterPluginRegistrar) {
+    self.init(messenger: registrar.messenger())
     registrar.addSceneDelegate(self)
   }
 

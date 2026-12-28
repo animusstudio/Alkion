@@ -954,6 +954,28 @@ void main() {
       expect(calls, isEmpty);
       expect(await entries(), isEmpty);
     });
+
+    test('Dart and Swift use the same names', () {
+      String swift(String path) => File('ios/$path').readAsStringSync();
+      final host = swift('Runner/IosRestButtons.swift');
+      for (final name in [
+        buttons.name,
+        'tap',
+        'listening',
+        'id',
+        'tapped_at',
+        'button',
+        'payload',
+        'restButtonsMain',
+        'package:alkion/session/rest_buttons.dart',
+      ]) {
+        expect(host, contains('"$name"'));
+      }
+      final intents = swift('WorkoutActivity/WorkoutActivityIntents.swift');
+      for (final kind in NotificationIntentKind.values) {
+        expect(intents, contains('deliver("${kind.wire}"'));
+      }
+    });
   });
 
   group('A10 process death', () {

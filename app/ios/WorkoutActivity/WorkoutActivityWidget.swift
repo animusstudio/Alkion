@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -30,8 +31,10 @@ struct WorkoutActivityWidget: Widget {
           WorkoutClock(moment: moment, size: 26)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(alignment: .leading, spacing: 8) {
-            if let subtitle = moment.subtitle {
+          // With the buttons there is no room for the name; the lock screen
+          // shows it.
+          VStack(alignment: .leading, spacing: 6) {
+            if moment.rest == nil, let subtitle = moment.subtitle {
               Text(subtitle)
                 .font(.regular(13))
                 .foregroundStyle(Color.quiet)
@@ -40,6 +43,7 @@ struct WorkoutActivityWidget: Widget {
             NextExercise(moment: moment)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
+          .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
       } compactLeading: {
         Sign(moment: moment)
@@ -83,13 +87,13 @@ private struct Moment {
   }
 }
 
-/// iOS cuts off what is higher than 160 points. This is about 112 at the
-/// largest text allowed here, which leaves 40 for the buttons.
+/// iOS cuts off what is higher than 160 points. With the buttons this is about
+/// 154 at the largest text allowed here.
 private struct LockScreen: View {
   let moment: Moment
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 12) {
         VStack(alignment: .leading, spacing: 2) {
           Text(moment.headline)
@@ -112,7 +116,7 @@ private struct LockScreen: View {
       NextExercise(moment: moment)
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 14)
+    .padding(.vertical, 12)
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 }
@@ -139,15 +143,51 @@ private struct NextExercise: View {
   }
 }
 
-/// The place of the two buttons, +30s and Skip rest. Their labels are
-/// `state.addRestLabel` and `state.skipRestLabel`; what they hand to Dart is
-/// `state.action`.
+/// +30s and Skip rest. Before iOS 17 a Live Activity has no buttons, and
+/// without a payload Dart could not tell which rest a tap meant.
 private struct RestButtons: View {
   let state: WorkoutActivityAttributes.ContentState
 
   var body: some View {
-    EmptyView()
+    if #available(iOS 17.0, *), let action = state.action {
+      HStack(spacing: 8) {
+        Button(intent: AddRestIntent(payload: action)) {
+          RestButtonLabel(text: state.addRestLabel)
+        }
+        Button(intent: SkipRestIntent(payload: action)) {
+          RestButtonLabel(text: state.skipRestLabel)
+        }
+      }
+      .buttonStyle(.plain)
+    }
   }
+}
+
+/// The outlined button of the app (`outlinedButtonTheme` in
+/// `lib/theme/app_theme.dart`).
+private struct RestButtonLabel: View {
+  let text: String
+
+  var body: some View {
+    Text(text)
+      .font(.medium(15))
+      .foregroundStyle(.white)
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
+      .padding(.horizontal, 8)
+      .frame(maxWidth: .infinity)
+      .frame(height: 44)
+      .overlay {
+        RoundedRectangle(cornerRadius: 8).strokeBorder(Color.outline, lineWidth: 1)
+      }
+      .contentShape(Rectangle())
+  }
+}
+
+/// Only for `WorkoutActivityIntents.swift` to compile here: iOS runs those
+/// intents in the app, never in the extension.
+enum RestButtonTaps {
+  static func deliver(_ button: String, payload: String) async {}
 }
 
 /// The countdown of a rest, else the time since the start. iOS counts by itself
@@ -237,6 +277,7 @@ extension Color {
   fileprivate static let clock = Color(red: 1, green: 104 / 255, blue: 53 / 255)
   fileprivate static let quiet = Color(white: 0.62)
   fileprivate static let hairline = Color(white: 0.25)
+  fileprivate static let outline = Color(red: 118 / 255, green: 118 / 255, blue: 130 / 255)
 }
 
 /// The app's own type, from the app's font files.

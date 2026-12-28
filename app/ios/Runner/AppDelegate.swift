@@ -30,5 +30,8 @@ import UserNotifications
     // Only a plugin's registrar passes on the scene's events.
     workoutActivity = engineBridge.pluginRegistry.registrar(forPlugin: "IosWorkoutActivity")
       .map { IosWorkoutActivity(registrar: $0) }
+    RestButtonTaps.register(
+      engine: engineBridge.pluginRegistry,
+      messenger: engineBridge.applicationRegistrar.messenger())
   }
 }
