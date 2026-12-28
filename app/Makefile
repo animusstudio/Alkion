@@ -107,6 +107,7 @@ build-ios-simulator: $(L10N_OUTPUT)
 .PHONY: build-ios-preview
 IOS_PREVIEW_APP := build/ios/iphoneos/Runner.app
 IOS_PREVIEW_FOLDER := build/ios/preview
+IOS_PREVIEW_ACTIVITY := Payload/Runner.app/PlugIns/WorkoutActivity.appex/WorkoutActivity
 IOS_PREVIEW_NAME = $(notdir $(STORE_CHECKED))-ios-preview.ipa
 build-ios-preview: $(L10N_OUTPUT)
 	@test ! -e $(IOS_PREVIEW_FOLDER) || (echo 'app/$(IOS_PREVIEW_FOLDER) exists already; use a fresh checkout.' >&2; exit 2)
@@ -116,7 +117,9 @@ build-ios-preview: $(L10N_OUTPUT)
 	python3 tool/verify_body_models.py --ios-app $(IOS_PREVIEW_APP)
 	mkdir -p $(IOS_PREVIEW_FOLDER)/Payload
 	cp -R $(IOS_PREVIEW_APP) $(IOS_PREVIEW_FOLDER)/Payload/
-	cd $(IOS_PREVIEW_FOLDER) && zip -qry $(IOS_PREVIEW_NAME) Payload && shasum -a 256 $(IOS_PREVIEW_NAME)
+	cd $(IOS_PREVIEW_FOLDER) && zip -qry $(IOS_PREVIEW_NAME) Payload
+	@cd $(IOS_PREVIEW_FOLDER) && unzip -l $(IOS_PREVIEW_NAME) $(IOS_PREVIEW_ACTIVITY) || (echo 'The file lacks the lock screen view (WorkoutActivity).' >&2; exit 1)
+	cd $(IOS_PREVIEW_FOLDER) && shasum -a 256 $(IOS_PREVIEW_NAME)
 save-ios-backup: $(L10N_OUTPUT)
 	$(call IOS_SIMULATOR_RUN,save)
 start-ios-simulator: $(L10N_OUTPUT)

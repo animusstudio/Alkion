@@ -12,7 +12,9 @@ the iPhone model, the iOS version, the file's name, and for each point what happ
 - A Windows PC or a Mac, a cable, and [Sideloadly](https://sideloadly.io/) or [AltStore](https://altstore.io/). On Windows they need
   iTunes from Apple's website, not from the Microsoft Store.
 - An Apple account to sign with. A free one is enough; one made only for this is best, because its password goes into that program.
-- The file `alkion-<version>-ios-preview.ipa`: the result `iphone-preview` of an `ios.yml` run on GitHub.
+- The file `alkion-<version>-ios-preview.ipa`: the result `iphone-preview` of an `ios.yml` run on `main` on
+  GitHub. One built from release 1.0.0 has the same
+  name, but no workout on the lock screen.
 
 ## Installing
 
