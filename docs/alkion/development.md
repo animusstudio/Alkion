@@ -464,7 +464,8 @@ phone.
   account it opens for 7 days, then it must be signed and installed over itself again; removing it
   removes its data. It is the development app: a store version for iOS does not exist yet, is meant to be
   a separate app, and should take its backup as on Android. For a release take the file of a run on
-  `main`, never one of a pull request. Nobody has started it on a real iPhone yet.
+  `main`, never one of a pull request. A tester reported
+  on 2026-12-28 that the app starts on a real iPhone; nothing beyond that is checked there.
 - Apple systems have their own native calls in `lib/files/native_libc.dart` and its users. Variadic C
   functions (`open`, `fcntl`) must be declared with `VarArgs` there.
 - Add no Flutter plugin as a dev dependency, `integration_test` included: `pub get` writes it into
